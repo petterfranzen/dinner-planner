@@ -42,6 +42,7 @@ export function RecipeImport({ onImported }: Props) {
       <div className="import-row">
         <input
           type="url"
+          aria-label="Recipe link"
           placeholder="https://www.bbcgoodfood.com/recipes/..."
           value={url}
           onChange={(e) => setUrl(e.target.value)}

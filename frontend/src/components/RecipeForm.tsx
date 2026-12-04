@@ -87,25 +87,33 @@ export function RecipeForm({ onCreated }: Props) {
       {rows.map((row, i) => (
         <div className="ingredient-row" key={i}>
           <input
+            aria-label={`Quantity, ingredient ${i + 1}`}
             placeholder="qty"
             className="ingredient-qty"
             value={row.quantity}
             onChange={(e) => updateRow(i, "quantity", e.target.value)}
           />
           <input
+            aria-label={`Unit, ingredient ${i + 1}`}
             placeholder="unit"
             className="ingredient-unit"
             value={row.unit}
             onChange={(e) => updateRow(i, "unit", e.target.value)}
           />
           <input
+            aria-label={`Name, ingredient ${i + 1}`}
             placeholder="ingredient name"
             className="ingredient-name"
             value={row.name}
             onChange={(e) => updateRow(i, "name", e.target.value)}
           />
-          <button type="button" className="link-button" onClick={() => removeRow(i)}>
-            ✕
+          <button
+            type="button"
+            aria-label={`Remove ingredient ${i + 1}`}
+            className="link-button"
+            onClick={() => removeRow(i)}
+          >
+            <span aria-hidden="true">✕</span>
           </button>
         </div>
       ))}
