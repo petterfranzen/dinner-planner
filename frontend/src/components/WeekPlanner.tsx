@@ -98,6 +98,7 @@ function FragmentRow({
         return (
           <div className="week-cell" key={day}>
             <select
+              aria-label={`${DAY_NAMES[day]} ${mealType} recipe`}
               value={entry?.recipe_id ?? ""}
               onChange={(e) => onSetRecipe(day, mealType, e.target.value ? Number(e.target.value) : null)}
             >
@@ -110,6 +111,7 @@ function FragmentRow({
             </select>
             <input
               className="week-cell-note"
+              aria-label={`${DAY_NAMES[day]} ${mealType} note`}
               placeholder="note (e.g. leftovers)"
               defaultValue={entry?.note ?? ""}
               onBlur={(e) => onSetNote(day, mealType, e.target.value)}
