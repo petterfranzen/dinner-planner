@@ -74,11 +74,11 @@ export function ShoppingList({ weekStart }: Props) {
     <div>
       <div className="shopping-list-actions">
         <button onClick={copyToClipboard}>Copy list</button>
-        <a href={api.exportUrl(weekStart, "txt")}>
-          <button type="button">Download .txt</button>
+        <a className="button-link" href={api.exportUrl(weekStart, "txt")} download>
+          Download .txt
         </a>
-        <a href={api.exportUrl(weekStart, "csv")}>
-          <button type="button">Download .csv</button>
+        <a className="button-link" href={api.exportUrl(weekStart, "csv")} download>
+          Download .csv
         </a>
         {copyStatus && <span className="copy-status">{copyStatus}</span>}
       </div>

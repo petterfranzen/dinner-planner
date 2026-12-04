@@ -34,10 +34,18 @@ export default function App() {
       <header>
         <h1>🍽️ Dinner Planner</h1>
         <nav>
-          <button className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>
+          <button
+            className={tab === "plan" ? "active" : ""}
+            aria-pressed={tab === "plan"}
+            onClick={() => setTab("plan")}
+          >
             This week's plan
           </button>
-          <button className={tab === "recipes" ? "active" : ""} onClick={() => setTab("recipes")}>
+          <button
+            className={tab === "recipes" ? "active" : ""}
+            aria-pressed={tab === "recipes"}
+            onClick={() => setTab("recipes")}
+          >
             Recipes
           </button>
         </nav>
