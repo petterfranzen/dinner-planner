@@ -82,8 +82,11 @@ button:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.8rem;
-  color: var(--text);
+  color: #000;
+  font-family: Arial;
   font-size: 0.9rem;
+  line-height: normal;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
