@@ -69,7 +69,9 @@ button {
   border-radius: 6px;
   padding: 0.4rem 0.8rem;
   cursor: pointer;
+  font: inherit;
   font-size: 0.9rem;
+  color: var(--text);
 }
 
 button:hover {
@@ -82,8 +84,8 @@ button:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.8rem;
-  color: #000;
-  font-family: Arial;
+  color: var(--text);
+  font: inherit;
   font-size: 0.9rem;
   line-height: normal;
   text-align: center;
