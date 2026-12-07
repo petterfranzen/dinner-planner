@@ -263,7 +263,7 @@ label {
 
 .add-recipe-section {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
 }
 
@@ -284,6 +284,7 @@ label {
 
 .ingredient-name {
   flex: 1;
+  min-width: 0;
 }
 
 .import-row {
@@ -293,6 +294,7 @@ label {
 
 .import-row input {
   flex: 1;
+  min-width: 0;
 }
 
 .error {
@@ -317,6 +319,6 @@ footer {
 
 @media (max-width: 700px) {
   .add-recipe-section {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
