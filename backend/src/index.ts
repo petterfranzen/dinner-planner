@@ -9,6 +9,7 @@ import { createTokenGate } from "./middleware/tokenGate.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
+import { pantryRouter } from "./routes/pantryRoute.js";
 import { corsOrigin, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 
 const app = express();
@@ -53,6 +54,7 @@ app.use(
 app.use("/api/recipes", recipesRouter);
 app.use("/api/meal-plan", mealPlanRouter);
 app.use("/api/shopping-list", shoppingListRouter);
+app.use("/api/shopping-list", pantryRouter);
 
 // Centralized error handler as a last resort - individual routes already
 // catch their own errors, this is just a safety net.

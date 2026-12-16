@@ -322,3 +322,129 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- Pantry "Have it" toggle --- */
+
+.shopping-category ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem 0;
+}
+
+.shopping-category li {
+  padding: 0.15rem 0;
+}
+
+.shopping-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.shopping-name {
+  line-height: 2.75;   /* gives the row a 44 px tap-friendly height */
+}
+
+.pantry-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pantry-toggle:hover {
+  border-color: var(--accent);
+}
+
+.pantry-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pantry-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.pantry-toggle[aria-pressed="mixed"] {
+  opacity: 0.6;
+}
+
+.pantry-toggle:disabled {
+  cursor: wait;
+}
+
+.pantry-toggle-icon {
+  font-size: 0.85rem;
+}
+
+.pantry-toggle-label {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pantry-toggle-label {
+    display: inline;
+  }
+}
+
+/* --- Already have section --- */
+
+.already-have {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.already-have-toggle {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.8rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--muted);
+  width: 100%;
+  text-align: left;
+}
+
+.already-have-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.already-have-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.already-have-body {
+  margin-top: 0.5rem;
+}
+
+.already-have-body .shopping-category.already h3 {
+  color: var(--muted);
+}
+
+.already-have-body .shopping-category.already .shopping-name {
+  color: var(--muted);
+}
+
+.clear-pantry {
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--danger);
+}

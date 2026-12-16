@@ -49,5 +49,15 @@ export const api = {
 
   getShoppingList: (week: string) =>
     request<{ weekStartDate: string; items: ShoppingListItem[] }>(`/shopping-list?week=${week}`),
+
+  getPantry: () =>
+    request<{ names: string[] }>("/shopping-list/pantry"),
+  setPantry: (name: string) =>
+    request<{ have: boolean }>("/shopping-list/pantry", {
+      method: "PUT",
+      body: JSON.stringify({ name }),
+    }),
+  clearPantry: () =>
+    request<{}>("/shopping-list/pantry", { method: "DELETE" }),
   exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}`,
 };
