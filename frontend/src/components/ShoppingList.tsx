@@ -14,45 +14,92 @@ function formatQty(item: ShoppingListItem): string {
 
 export function ShoppingList({ weekStart }: Props) {
   const [items, setItems] = useState<ShoppingListItem[]>([]);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [pantryNames, setPantryNames] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [alreadyOpen, setAlreadyOpen] = useState(false);
+  const [toggling, setToggling] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setLoading(true);
-    setChecked(new Set());
-    api
-      .getShoppingList(weekStart)
-      .then((res) => setItems(res.items))
+    setAlreadyOpen(false);
+    Promise.all([
+      api.getShoppingList(weekStart).then((res) => setItems(res.items)),
+      api.getPantry().then((res) => setPantryNames(new Set(res.names))),
+    ])
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, [weekStart]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, ShoppingListItem[]>();
+  const { need, have } = useMemo(() => {
+    const need: ShoppingListItem[] = [];
+    const have: ShoppingListItem[] = [];
     for (const item of items) {
-      const list = map.get(item.category) ?? [];
-      list.push(item);
-      map.set(item.category, list);
+      if (pantryNames.has(item.name)) {
+        have.push(item);
+      } else {
+        need.push(item);
+      }
+    }
+    return { need, have };
+  }, [items, pantryNames]);
+
+  function groupItems(list: ShoppingListItem[]) {
+    const map = new Map<string, ShoppingListItem[]>();
+    for (const item of list) {
+      const entry = map.get(item.category) ?? [];
+      entry.push(item);
+      map.set(item.category, entry);
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items]);
+  }
 
-  function toggle(key: string) {
-    setChecked((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const needGrouped = useMemo(() => groupItems(need), [need]);
+  const haveGrouped = useMemo(() => groupItems(have), [have]);
+
+  async function togglePantry(name: string) {
+    setToggling((prev) => new Set(prev).add(name));
+    try {
+      const res = await api.setPantry(name);
+      setPantryNames((prev) => {
+        const next = new Set(prev);
+        if (res.have) next.add(name);
+        else next.delete(name);
+        return next;
+      });
+    } catch (e) {
+      // If it fails the toggle just snaps back — the catch here prevents an
+      // unhandled rejection but we don't surface a toast (out of scope).
+    } finally {
+      setToggling((prev) => {
+        const next = new Set(prev);
+        next.delete(name);
+        return next;
+      });
+    }
+  }
+
+  async function clearAll() {
+    setToggling((prev) => new Set([...prev, ...pantryNames]));
+    try {
+      await api.clearPantry();
+      setPantryNames(new Set());
+      setAlreadyOpen(false);
+    } catch {
+      // silently ignore
+    } finally {
+      setToggling(new Set());
+    }
   }
 
   async function copyToClipboard() {
-    const text = grouped
+    const text = needGrouped
       .map(
         ([category, categoryItems]) =>
-          `${category}\n${categoryItems.map((i) => `- ${i.name}${formatQty(i) ? ` (${formatQty(i)})` : ""}`).join("\n")}`,
+          `${category}\n${categoryItems
+            .map((i) => `- ${i.name}${formatQty(i) ? ` (${formatQty(i)})` : ""}`)
+            .join("\n")}`,
       )
       .join("\n\n");
     try {
@@ -86,25 +133,86 @@ export function ShoppingList({ weekStart }: Props) {
         No official ICA integration exists (see README) — use these to paste into notes or search item-by-item in
         the ICA app.
       </p>
-      {grouped.map(([category, categoryItems]) => (
-        <div className="shopping-category" key={category}>
-          <h3>{category}</h3>
-          <ul>
-            {categoryItems.map((item) => {
-              const key = `${category}|${item.name}|${item.unit ?? ""}`;
-              return (
-                <li key={key} className={checked.has(key) ? "checked" : ""}>
-                  <label>
-                    <input type="checkbox" checked={checked.has(key)} onChange={() => toggle(key)} />
-                    {item.name}
-                    {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
-                  </label>
+
+      {need.length === 0 ? (
+        <p>Everything on this week's list is already at home. Nothing to buy!</p>
+      ) : (
+        needGrouped.map(([category, categoryItems]) => (
+          <div className="shopping-category" key={category}>
+            <h3>{category}</h3>
+            <ul>
+              {categoryItems.map((item) => (
+                <li key={`${category}|${item.name}|${item.unit ?? ""}`}>
+                  <div className="shopping-row">
+                    <button
+                      className="pantry-toggle"
+                      aria-pressed={toggling.has(item.name) ? "mixed" : false}
+                      disabled={toggling.has(item.name)}
+                      onClick={() => togglePantry(item.name)}
+                    >
+                      <span className="pantry-toggle-icon" aria-hidden="true">
+                        {toggling.has(item.name) ? "…" : "✓"}
+                      </span>
+                      <span className="pantry-toggle-label">Have it</span>
+                    </button>
+                    <span className="shopping-name">
+                      {item.name}
+                      {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
+                    </span>
+                  </div>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+
+      {have.length > 0 && (
+        <div className="already-have">
+          <button
+            className="already-have-toggle"
+            aria-expanded={alreadyOpen}
+            onClick={() => setAlreadyOpen((o) => !o)}
+          >
+            Already have ({have.length} item{have.length !== 1 ? "s" : ""})
+          </button>
+          {alreadyOpen && (
+            <div className="already-have-body">
+              <button className="clear-pantry" onClick={clearAll}>
+                Clear all
+              </button>
+              {haveGrouped.map(([category, categoryItems]) => (
+                <div className="shopping-category already" key={category}>
+                  <h3>{category}</h3>
+                  <ul>
+                    {categoryItems.map((item) => (
+                      <li key={`have|${category}|${item.name}|${item.unit ?? ""}`}>
+                        <div className="shopping-row">
+                          <button
+                            className="pantry-toggle"
+                            aria-pressed={toggling.has(item.name) ? "mixed" : true}
+                            disabled={toggling.has(item.name)}
+                            onClick={() => togglePantry(item.name)}
+                          >
+                            <span className="pantry-toggle-icon" aria-hidden="true">
+                              {toggling.has(item.name) ? "…" : "✓"}
+                            </span>
+                            <span className="pantry-toggle-label">Have it</span>
+                          </button>
+                          <span className="shopping-name">
+                            {item.name}
+                            {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      ))}
+      )}
     </div>
   );
 }

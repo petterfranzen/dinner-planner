@@ -47,3 +47,12 @@ CREATE TABLE IF NOT EXISTS meal_plan_entry (
 
 CREATE INDEX IF NOT EXISTS idx_meal_plan_entry_week
     ON meal_plan_entry(week_start_date);
+
+-- One row per ingredient the household already has at home.  The name is
+-- the normalised ingredient name (lowercase, singularised, see
+-- ingredientParser.normalizeIngredientName) so it matches across weeks
+-- and regardless of how different recipes spell it.
+CREATE TABLE IF NOT EXISTS pantry_have (
+    name    TEXT PRIMARY KEY,
+    have    INTEGER NOT NULL DEFAULT 1    -- 1 = "have it", 0 = removed (row kept so we don't lose the toggle)
+);
