@@ -26,10 +26,10 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
     return entries.find((e) => e.day_of_week === day && e.meal_type === mealType);
   }
 
-  async function setRecipe(day: number, mealType: MealType, recipeId: number | null) {
+  async function setRecipe(day: number, mealType: MealType, recipeId: number | null, servingsOverride: number | null = null) {
     const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
       recipeId,
-      servingsOverride: null,
+      servingsOverride,
       note: null,
     });
     setEntries((prev) => {
@@ -38,10 +38,24 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
     });
   }
 
-  async function setNote(day: number, mealType: MealType, note: string) {
+  async function setServings(day: number, mealType: MealType, servingsOverride: number) {
+    const existing = entryFor(day, mealType);
     const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
-      recipeId: null,
-      servingsOverride: null,
+      recipeId: existing?.recipe_id ?? null,
+      servingsOverride,
+      note: existing?.note ?? null,
+    });
+    setEntries((prev) => {
+      const rest = prev.filter((e) => !(e.day_of_week === day && e.meal_type === mealType));
+      return [...rest, updated];
+    });
+  }
+
+  async function setNote(day: number, mealType: MealType, note: string) {
+    const existing = entryFor(day, mealType);
+    const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
+      recipeId: existing?.recipe_id ?? null,
+      servingsOverride: existing?.servings_override ?? null,
       note: note || null,
     });
     setEntries((prev) => {
@@ -70,6 +84,7 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
           entryFor={entryFor}
           recipes={recipes}
           onSetRecipe={setRecipe}
+          onSetServings={setServings}
           onSetNote={setNote}
         />
       ))}
@@ -82,12 +97,14 @@ function FragmentRow({
   entryFor,
   recipes,
   onSetRecipe,
+  onSetServings,
   onSetNote,
 }: {
   mealType: MealType;
   entryFor: (day: number, mealType: MealType) => MealPlanEntry | undefined;
   recipes: Recipe[];
-  onSetRecipe: (day: number, mealType: MealType, recipeId: number | null) => void;
+  onSetRecipe: (day: number, mealType: MealType, recipeId: number | null, servingsOverride?: number | null) => void;
+  onSetServings: (day: number, mealType: MealType, servingsOverride: number) => void;
   onSetNote: (day: number, mealType: MealType, note: string) => void;
 }) {
   return (
@@ -100,7 +117,11 @@ function FragmentRow({
             <select
               aria-label={`${DAY_NAMES[day]} ${mealType} recipe`}
               value={entry?.recipe_id ?? ""}
-              onChange={(e) => onSetRecipe(day, mealType, e.target.value ? Number(e.target.value) : null)}
+              onChange={(e) => {
+                const id = e.target.value ? Number(e.target.value) : null;
+                const recipe = id ? recipes.find((r) => r.id === id) : null;
+                onSetRecipe(day, mealType, id, recipe?.servings ?? null);
+              }}
             >
               <option value="">— none —</option>
               {recipes.map((r) => (
@@ -109,6 +130,12 @@ function FragmentRow({
                 </option>
               ))}
             </select>
+            {entry?.recipe_id != null && (
+              <ServingsStepper
+                value={entry.servings_override ?? entry.recipe_servings ?? 1}
+                onChange={(v) => onSetServings(day, mealType, v)}
+              />
+            )}
             <input
               className="week-cell-note"
               aria-label={`${DAY_NAMES[day]} ${mealType} note`}
@@ -120,5 +147,17 @@ function FragmentRow({
         );
       })}
     </>
+  );
+}
+
+function ServingsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const down = () => onChange(Math.max(1, value - 1));
+  const up = () => onChange(Math.min(12, value + 1));
+  return (
+    <div className="servings-stepper">
+      <button className="servings-btn" aria-label="Fewer servings" onClick={down} disabled={value <= 1}>−</button>
+      <span className="servings-value" aria-label={`${value} servings`}>{value}</span>
+      <button className="servings-btn" aria-label="More servings" onClick={up} disabled={value >= 12}>+</button>
+    </div>
   );
 }
