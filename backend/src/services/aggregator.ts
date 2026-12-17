@@ -64,7 +64,7 @@ interface Bucket {
  *         never summed (nothing is guessed).
  *   - A bucket that spans more than one unit is reported in the family base
  *     unit (g or ml); a bucket that used a single unit keeps that unit.
- *   - Quantities are rounded to two decimals.
+ *   - Quantities are rounded sensibly: counts (unitless) round up to whole, grams round to whole, others to two decimals.
  *   - A recipe planned in several meals contributes once per meal, with its
  *     `servingsOverride` scaling applied to each.
  */
@@ -168,11 +168,22 @@ function reportedAmount(bucket: Bucket): { quantity: number | null; unit: string
   };
 }
 
+/** Round a quantity sensibly for a shopping list:
+ *  - Counts (unitless items like "2 eggs") round UP to whole integers.
+ *  - Grams round to the nearest whole number.
+ *  - Everything else keeps two-decimal precision. */
+function roundQuantity(quantity: number, unit: string | null): number {
+  // Subtract a hair first: scaling 3 eggs by 4/3 gives 4.000000000000001, which must stay 4.
+  if (unit === null) return Math.ceil(quantity - 1e-9);
+  if (unit === "g") return Math.round(quantity);
+  return Math.round(quantity * 100) / 100;
+}
+
 function toItem(bucket: Bucket): ShoppingListItem {
   const { quantity, unit } = reportedAmount(bucket);
   return {
     name: bucket.name,
-    quantity: quantity != null ? Math.round(quantity * 100) / 100 : null,
+    quantity: quantity != null ? roundQuantity(quantity, unit) : null,
     unit,
     category: bucket.category,
     sources: Array.from(bucket.sources),

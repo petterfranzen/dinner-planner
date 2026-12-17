@@ -182,10 +182,35 @@ describe("aggregateIngredients - repeated meals (regression)", () => {
 describe("aggregateIngredients - rounding and edges", () => {
   it("rounds floating point sums to two decimals", () => {
     const items = aggregateOne([
-      row({ name: "stock", quantity: 0.1, unit: null }),
-      row({ name: "stock", quantity: 0.2, unit: null }),
+      row({ name: "stock", quantity: 0.1, unit: "dl" }),
+      row({ name: "stock", quantity: 0.2, unit: "dl" }),
     ]);
     expect(items[0].quantity).toBe(0.3);
+  });
+
+  it("rounds whole counts (unitless) up to nearest integer", () => {
+    const items = aggregateOne([
+      row({ name: "egg", quantity: 0.6, unit: null }),
+      row({ name: "egg", quantity: 0.6, unit: null }),
+    ]);
+    expect(items[0].quantity).toBe(2); // 1.2 → Math.ceil → 2
+  });
+
+  it("rounds grams to nearest whole number", () => {
+    const items = aggregateOne([
+      row({ name: "flour", quantity: 100.4, unit: "g" }),
+      row({ name: "flour", quantity: 100.5, unit: "g" }),
+    ]);
+    expect(items[0].quantity).toBe(201); // 200.9 → Math.round → 201
+  });
+
+  it("rounds millilitres to two decimals", () => {
+    const items = aggregateOne([
+      row({ name: "oil", quantity: 0.33, unit: "ml" }),
+      row({ name: "oil", quantity: 0.33, unit: "ml" }),
+      row({ name: "oil", quantity: 0.34, unit: "ml" }),
+    ]);
+    expect(items[0].quantity).toBe(1);
   });
 
   it("rounds repeating decimals", () => {
@@ -195,6 +220,12 @@ describe("aggregateIngredients - rounding and edges", () => {
       row({ name: "apple", quantity: 1 / 3, unit: null }),
     ]);
     expect(items[0].quantity).toBe(1);
+  });
+
+  it("does not round a count up because of floating-point error", () => {
+    // 3 eggs for 3 servings, planned for 4: 3 * (4 / 3) = 4.000000000000001.
+    const items = aggregateOne([row({ name: "egg", quantity: 3 * (4 / 3), unit: null })]);
+    expect(items[0].quantity).toBe(4);
   });
 
   it("returns an empty list for an empty plan", () => {

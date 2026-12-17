@@ -184,6 +184,54 @@ label {
   font-size: 0.75rem;
 }
 
+/* --- Servings stepper in week planner --- */
+
+.servings-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.servings-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.servings-btn:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.servings-btn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.servings-value {
+  min-width: 36px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 44px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
 .shopping-list-actions {
   display: flex;
   align-items: center;
