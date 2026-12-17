@@ -173,7 +173,8 @@ function reportedAmount(bucket: Bucket): { quantity: number | null; unit: string
  *  - Grams round to the nearest whole number.
  *  - Everything else keeps two-decimal precision. */
 function roundQuantity(quantity: number, unit: string | null): number {
-  if (unit === null) return Math.ceil(quantity);
+  // Subtract a hair first: scaling 3 eggs by 4/3 gives 4.000000000000001, which must stay 4.
+  if (unit === null) return Math.ceil(quantity - 1e-9);
   if (unit === "g") return Math.round(quantity);
   return Math.round(quantity * 100) / 100;
 }

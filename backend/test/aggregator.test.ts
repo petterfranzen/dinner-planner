@@ -222,6 +222,12 @@ describe("aggregateIngredients - rounding and edges", () => {
     expect(items[0].quantity).toBe(1);
   });
 
+  it("does not round a count up because of floating-point error", () => {
+    // 3 eggs for 3 servings, planned for 4: 3 * (4 / 3) = 4.000000000000001.
+    const items = aggregateOne([row({ name: "egg", quantity: 3 * (4 / 3), unit: null })]);
+    expect(items[0].quantity).toBe(4);
+  });
+
   it("returns an empty list for an empty plan", () => {
     expect(aggregateIngredients([], new Map())).toEqual([]);
   });
