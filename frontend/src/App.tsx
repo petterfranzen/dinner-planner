@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api/client";
+import { api, type AuthProviders, type AuthUser } from "./api/client";
 import { RecipeForm } from "./components/RecipeForm";
 import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
@@ -16,6 +16,22 @@ export default function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipesError, setRecipesError] = useState<string | null>(null);
 
+  // Auth state
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined); // undefined = loading
+  const [providers, setProviders] = useState<AuthProviders | null>(null);
+
+  // Check auth on mount
+  useEffect(() => {
+    Promise.all([api.me(), api.providers()]).then(([u, p]) => {
+      setUser(u);
+      setProviders(p);
+    });
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    api.logout().then(() => setUser(null));
+  }, []);
+
   const loadRecipes = useCallback(() => {
     api
       .listRecipes()
@@ -24,9 +40,57 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadRecipes();
-  }, [loadRecipes]);
+    if (user) loadRecipes();
+  }, [loadRecipes, user]);
 
+  // Loading
+  if (user === undefined) {
+    return (
+      <div className="app">
+        <header>
+          <h1>🍽️ Dinner Planner</h1>
+        </header>
+        <main>
+          <p>Loading…</p>
+        </main>
+      </div>
+    );
+  }
+
+  // Signed out — landing page
+  if (!user) {
+    const providerList = providers?.providers ?? [];
+    return (
+      <div className="app">
+        <header>
+          <h1>🍽️ Dinner Planner</h1>
+        </header>
+        <main className="landing">
+          <section>
+            <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
+            <p>Sign in to get started.</p>
+          </section>
+          {providerList.length > 0 ? (
+            <section className="sign-in-buttons">
+              {providerList.map((p) => (
+                <a key={p.id} href={`/api/auth/login/${p.id}`} className={`btn sign-in sign-in-${p.id}`}>
+                  Sign in with {p.name}
+                </a>
+              ))}
+            </section>
+          ) : null}
+        </main>
+        <footer>
+          <p>
+            No sign-in providers configured — add GOOGLE_CLIENT_ID/SECRET or GITHUB_CLIENT_ID/SECRET, plus
+            PUBLIC_URL and SESSION_SECRET, then restart. See the README.
+          </p>
+        </footer>
+      </div>
+    );
+  }
+
+  // Signed in — full app
   const weekEnd = addDays(weekStart, 6);
 
   return (
@@ -49,6 +113,13 @@ export default function App() {
             Recipes
           </button>
         </nav>
+        <span className="user-info">
+          {user.displayName}
+          {" "}
+          <button className="btn-logout" onClick={handleLogout}>
+            Sign out
+          </button>
+        </span>
       </header>
 
       {tab === "plan" && (
@@ -90,8 +161,10 @@ export default function App() {
 
       <footer>
         <p>
-          Runs privately for your household — no accounts, shared by everyone who can reach this app on your
-          network. See the README for details and limitations.
+          Signed in as {user.displayName} via {user.provider}.{" "}
+          <button className="btn-logout" onClick={handleLogout}>
+            Sign out
+          </button>
         </p>
       </footer>
     </div>
