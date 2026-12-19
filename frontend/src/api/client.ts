@@ -6,6 +6,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!res.ok) {
+    if (res.status === 401) {
+      // Session expired or signed out — reload to show the landing page.
+      window.location.reload();
+      throw new Error("Session expired");
+    }
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -17,6 +22,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+async function requestNoReload<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export interface AuthUser {
+  id: number;
+  provider: string;
+  displayName: string;
+}
+
+export interface AuthProviders {
+  providers: { id: string; name: string }[];
 }
 
 export const api = {
@@ -60,4 +85,9 @@ export const api = {
   clearPantry: () =>
     request<{}>("/shopping-list/pantry", { method: "DELETE" }),
   exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}`,
+
+  // Auth (no reload on 401 — the landing page checks these).
+  me: () => requestNoReload<AuthUser>("/auth/me").catch(() => null),
+  providers: () => requestNoReload<AuthProviders>("/auth/providers"),
+  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
 };

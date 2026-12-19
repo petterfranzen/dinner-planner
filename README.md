@@ -108,6 +108,19 @@ a non-Docker run).
   logged. Note that the browser UI does not send a token, so this gate is for
   non-browser clients (curl, scripts) or for a token-checking proxy in front —
   it does **not** put a login in front of the web UI.
+- `PUBLIC_URL` — the public-facing origin, used to build OAuth2 redirect
+  URIs when social login is configured. No trailing slash. Required
+  only when `GOOGLE_CLIENT_ID` or `GITHUB_CLIENT_ID` is set.
+- `SESSION_SECRET` — random string used to sign session cookies
+  (generate with `openssl rand -hex 32`). Required only when social
+  login is configured.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth2 credentials
+  from the Google Cloud Console. Optional.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — OAuth2 credentials
+  from GitHub Developer Settings. Optional.
+- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — override the OIDC
+  discovery endpoint (defaults to `https://accounts.google.com` and
+  `https://github.com`). Only needed for testing with a fake provider.
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
   client IP may make per window. Default `10`.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
@@ -129,6 +142,50 @@ volume created by an older, root-run image keeps root-owned files; hand it to
 These are hardening, not a login: `docker compose up` keeps working unchanged
 for the household, and the question of exposing the app beyond the LAN is
 still [an open decision](#needs-a-human-decision-not-decided-unilaterally).
+
+
+## Social login (optional)
+
+The app supports signing in with a Google or GitHub account via OAuth2/OIDC
+(`openid-client`). It is completely optional: leave all social-login
+environment variables unset and the app works exactly as before (no
+auth routes, no user/session tables populated, no login landing page).
+
+When one or both providers are configured the backend adds:
+
+- a `user` table (`id`, `provider`, `provider_subject`, `display_name`, `created_at`)
+- a `session` table (`user_id`, `token` (PK), `expires_at`)
+- `/api/auth/providers`, `/api/auth/login/:provider`,
+  `/api/auth/callback/:provider`, `/api/auth/me`, `/api/auth/logout`
+- an httpOnly, Secure, SameSite=Lax session cookie (`dp_sid`)
+- CSRF protection on state-changing routes (SameSite + Origin check)
+
+A provider with no `CLIENT_ID`/`CLIENT_SECRET` is simply not offered.
+The existing `API_TOKEN` gate (bearer token) keeps working alongside
+sessions: provide either a valid `dp_sid` cookie *or* a valid bearer token
+to access `/api` routes.
+
+### Configuration
+
+Set these in the backend's environment (compose `environment:` or a shell):
+
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth2 credentials from
+  the Google Cloud Console. Optional; unset hides the provider.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — OAuth2 credentials from
+  GitHub Developer Settings. Optional; unset hides the provider.
+- `PUBLIC_URL` — the public-facing origin of the app, used to build
+  OAuth2 redirect URIs (e.g. `https://dinner.sectionnine.dev`). No
+  trailing slash.
+- `SESSION_SECRET` — a random string used to sign session tokens
+  (keeps them opaque). Generate one with `openssl rand -hex 32`.
+- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — override the OIDC
+  discovery endpoint (defaults to `https://accounts.google.com` and
+  `https://github.com` respectively). Only needed for testing with
+  a fake provider; leave unset in production.
+
+No real credentials are committed anywhere. The app never logs tokens
+or emails, and the `user` table stores an email only when the provider
+gives no stable `sub` claim.
 
 ## ICA export research findings
 
@@ -182,7 +239,13 @@ ordinary log lines.
 ## Data model / where things live
 
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
-  `recipe_ingredient`, `meal_plan_entry`). No user table.
+  `recipe_ingredient`, `meal_plan_entry`, `user`, `session`).
+  The `user` and `session` tables support optional social login; see
+  [Social login](#social-login-optional) below.
+- `backend/src/auth.ts` — OAuth2/OIDC social login (Google, GitHub)
+  via `openid-client`. A provider with no client id/secret is skipped.
+- `backend/src/middleware/sessionGate.ts` — session cookie gate;
+  accepts either a valid `dp_sid` session or a valid `API_TOKEN` bearer.
 - `backend/src/services/recipeImport.ts` — URL allowlist, JSON-LD
   extraction/parsing, schema.org → internal recipe mapping.
 - `backend/src/services/ingredientParser.ts` — free-text ingredient line →
@@ -201,14 +264,15 @@ ordinary log lines.
 
 Read this before trusting the app with real weekly planning:
 
-- **No accounts, no login, shared state.** This assumes it runs privately
-  on the household's own network (or the couple's own tunnel/VPN), the
-  same way `flight-tracker` has no login and is just reachable on the
-  LAN. Anyone who can reach the URL can see and edit everything —
-  recipes and the plan are a single shared household resource, not
-  per-person. If either of you ever wants to expose this outside your
-  own network, it needs real auth first — **not done here, flag if you
-  want it.**
+- **No accounts, no login, shared state** — unless social login is
+  configured (see [Social login](#social-login-optional)). Without it,
+  the app assumes it runs privately on the household's own network (or
+  the couple's own tunnel/VPN), the same way `flight-tracker` has no
+  login and is just reachable on the LAN. Anyone who can reach the URL
+  can see and edit everything — recipes and the plan are a single shared
+  household resource, not per-person. With social login enabled the web
+  UI shows a sign-in landing page; every `/api` route except auth and
+  health then requires a session.
 - **Meal-plan edits aren't real-time/collaborative.** Both people see the
   same data, but there's no live sync (websockets, etc.) — if you both
   edit the same day/slot within moments of each other, last save wins,
@@ -283,12 +347,10 @@ Read this before trusting the app with real weekly planning:
   this — decide if that trade-off is ever worth it to you; the honest
   text/CSV export is the fallback either way.
 - **Whether/how to expose this beyond your own LAN** (a tunnel, port
-  forward, etc.) — doing so with the current no-login model means anyone
-  with the link has full read/write access. If you want outside access,
-  put real auth at the edge first. The app now ships an optional
-  API-token gate plus a locked-down CORS/header baseline (see
-  [Configuration](#configuration-environment-variables)), but that is
-  defence in depth, not a login — the web UI still has no accounts.
+  forward, etc.) — with social login enabled (see
+  [Social login](#social-login-optional)) the app is safe to expose
+  publicly. Without it, anyone with the link has full read/write access,
+  same as the original no-login model.
 - **Apple News import is unverified** — if it doesn't work with a real
   link when you try it, that's expected per the limitation above; let me
   know what page/link it fails on and I can adjust the parser.

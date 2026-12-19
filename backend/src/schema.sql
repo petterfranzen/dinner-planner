@@ -1,9 +1,8 @@
 -- SQLite schema for the household dinner planner.
 --
--- No user/auth tables on purpose: this app assumes it runs privately on the
--- household's own network (or their own tunnel), shared by both people with
--- no login, the same way flight-tracker has no login. See README for that
--- assumption spelled out.
+-- User and session tables for social login (Google, GitHub). When no provider
+-- is configured the auth routes are not mounted and the app behaves exactly as
+-- before. See README for the new auth configuration.
 
 CREATE TABLE IF NOT EXISTS recipe (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,3 +55,29 @@ CREATE TABLE IF NOT EXISTS pantry_have (
     name    TEXT PRIMARY KEY,
     have    INTEGER NOT NULL DEFAULT 1    -- 1 = "have it", 0 = removed (row kept so we don't lose the toggle)
 );
+-- Social login: one row per authenticated user. provider identifies the
+-- OAuth2/OIDC provider (google, github). provider_subject is the stable
+-- user identifier from that provider (the sub claim for OIDC, or the
+-- numeric id for GitHub). display_name is the human-readable name shown
+-- in the UI. Email is deliberately not stored.
+CREATE TABLE IF NOT EXISTS user (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider          TEXT NOT NULL,
+    provider_subject  TEXT NOT NULL,
+    display_name      TEXT NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (provider, provider_subject)
+);
+
+-- One row per active server-side session. The session id is a random token
+-- stored in an httpOnly Secure SameSite=Lax cookie. On sign-out the row is
+-- deleted and the cookie cleared.
+CREATE TABLE IF NOT EXISTS session (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    expires_at  TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_token ON session(token);

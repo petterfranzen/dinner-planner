@@ -60,3 +60,22 @@ export function varyOrigin(_req: Request, res: Response, next: NextFunction): vo
   res.setHeader("Vary", "Origin");
   next();
 }
+
+/**
+ * CSRF check for state-changing routes (POST, PUT, DELETE, PATCH).
+ * Rejects requests whose Origin header (when present) does not match the
+ * configured PUBLIC_URL. Together with the SameSite=Lax session cookie this
+ * blocks cross-origin state changes. Requests without an Origin header
+ * (same-origin, curl) pass through.
+ */
+export function csrfCheck() {
+  const publicUrl = (process.env.PUBLIC_URL ?? "").replace(/\/+$/, "");
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const origin = req.get("origin");
+    if (origin && publicUrl && origin !== publicUrl) {
+      res.status(403).json({ error: "Cross-origin request rejected" });
+      return;
+    }
+    next();
+  };
+}

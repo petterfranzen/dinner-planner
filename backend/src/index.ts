@@ -4,13 +4,14 @@ import { Phase, setPhase } from "./phase.js";
 
 setPhase(Phase.StartingUp, "applying schema");
 import "./db.js"; // ensures schema is applied before routes touch it
+import { authRouter } from "./auth.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
-import { createTokenGate } from "./middleware/tokenGate.js";
+import { createSessionGate } from "./middleware/sessionGate.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
 import { pantryRouter } from "./routes/pantryRoute.js";
-import { corsOrigin, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
+import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 
 const app = express();
 
@@ -34,12 +35,19 @@ app.use(cors({ origin: corsOrigin(parseOrigins(process.env.CORS_ORIGINS)) }));
 app.use(express.json({ limit: "1mb" }));
 
 // /api/health stays open (registered before the gate below) so the compose
-// healthcheck keeps working even when a token is configured.
+// healthcheck keeps working even when a token or session is configured.
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
-// Optional bearer-token gate. With no API_TOKEN it is a no-op, so the
-// household's LAN behaviour is unchanged.
-app.use("/api", createTokenGate(process.env.API_TOKEN));
+// Auth routes are open — they handle their own authentication.
+app.use(authRouter());
+
+// CSRF protection on state-changing API routes. Together with the
+// SameSite=Lax session cookie this blocks cross-origin mutations.
+app.use("/api", csrfCheck());
+
+// Session gate (with API_TOKEN fallback). Runs on every /api route except
+// the health and auth routes already mounted above.
+app.use("/api", createSessionGate(process.env.API_TOKEN));
 
 // The URL importer is the one route that makes an outbound fetch, so it is the
 // one place worth a per-IP cap. Other routes are cheap local reads/writes.
