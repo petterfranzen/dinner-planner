@@ -33,16 +33,10 @@ function parseCookies(req: Request): Record<string, string> {
   for (const part of header.split(";")) {
     const eq = part.indexOf("=");
     if (eq < 0) continue;
-    out[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+    const raw = part.slice(eq + 1).trim();
+    try { out[part.slice(0, eq).trim()] = decodeURIComponent(raw); } catch { out[part.slice(0, eq).trim()] = raw; }
   }
   return out;
-}
-
-// ---- redirect_uri builder ----
-
-function redirectUri(provider: string): string {
-  const base = (process.env.PUBLIC_URL ?? "").replace(/\/+$/, "");
-  return `${base}/api/auth/callback/${provider}`;
 }
 
 // ---- provider configs ----
@@ -141,8 +135,13 @@ async function handleLogin(req: Request, res: Response, config: ProviderConfig):
     maxAge: 10 * 60 * 1000, // 10 min
   });
 
+  // Build the redirect URI. Use PUBLIC_URL when configured, otherwise the
+  // request's own origin so the OAuth flow works in dev/testing.
+  const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  const redirect_uri = `${base}/api/auth/callback/${config.id}`;
+
   const redirectUrl = oidc.buildAuthorizationUrl(cfg, {
-    redirect_uri: redirectUri(config.id),
+    redirect_uri,
     scope: params.scope ?? "",
     state,
     ...params,
@@ -175,9 +174,14 @@ async function handleCallback(req: Request, res: Response, config: ProviderConfi
 
   const cfg = await getOidcClient(config);
 
+  // Build the full callback URL. Use PUBLIC_URL when configured; otherwise
+  // fall back to the request's own origin so token exchange works in dev/test.
+  const callbackBase = (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  const callbackUrl = `${callbackBase}/api/auth/callback/${config.id}?${new URLSearchParams(req.query as Record<string, string>).toString()}`;
+
   let tokens: oidc.TokenEndpointResponse;
   try {
-    tokens = await oidc.authorizationCodeGrant(cfg, new URL(`${redirectUri(config.id)}?${new URLSearchParams(req.query as Record<string, string>).toString()}`), {
+    tokens = await oidc.authorizationCodeGrant(cfg, new URL(callbackUrl), {
       pkceCodeVerifier: statePayload.verifier,
       expectedState: statePayload.state,
     });
