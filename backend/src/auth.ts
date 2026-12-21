@@ -1,309 +1,326 @@
 import crypto from "node:crypto";
-import type { Request, Response, Router } from "express";
+import type { Request, RequestHandler, Response, Router } from "express";
 import { Router as createRouter } from "express";
 import * as oidc from "openid-client";
 import { db } from "./db.js";
+import { COOKIE_OPTIONS, deleteExpiredSessions, endSession, readCookie, sessionUser, startSession } from "./session.js";
 
-// ---- helpers ----
+// ---- configuration ----
 
-export interface ProviderConfig {
+interface Profile {
+  subject: string;
+  displayName: string;
+}
+
+interface Provider {
   id: string;
   name: string;
-  clientId: string;
-  clientSecret: string;
-  issuerUrl: string;
-  /** Additional params sent with the authorization request (e.g. scope). */
-  authParams: Record<string, string>;
-  /** Extract subject and display name from the userinfo response. */
-  extractProfile: (userinfo: unknown) => { subject: string; displayName: string };
+  scope: string;
+  /** True for OIDC providers: sends a nonce and requires an ID token. */
+  openid: boolean;
+  /** Resolves the client; discovery (a network call) happens here, if any. */
+  connect: () => Promise<oidc.Configuration>;
+  fetchProfile: (cfg: oidc.Configuration, tokens: Tokens) => Promise<Profile>;
 }
 
-function sessionExpiresAt(): string {
-  return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+type Tokens = Awaited<ReturnType<typeof oidc.authorizationCodeGrant>>;
+
+export interface LoginConfig {
+  providers: Provider[];
+  sessionSecret: string;
+  /** Origin of PUBLIC_URL, or null when unset (then only loopback works). */
+  publicOrigin: string | null;
 }
 
-function generateToken(): string {
-  return crypto.randomBytes(32).toString("hex");
-}
+const HTTP_TIMEOUT_S = 10;
 
-function parseCookies(req: Request): Record<string, string> {
-  const header = req.headers.cookie;
-  if (!header) return {};
-  const out: Record<string, string> = {};
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq < 0) continue;
-    const raw = part.slice(eq + 1).trim();
-    try { out[part.slice(0, eq).trim()] = decodeURIComponent(raw); } catch { out[part.slice(0, eq).trim()] = raw; }
-  }
-  return out;
-}
+const isLoopback = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
-// ---- provider configs ----
+/** Plain http is only ever for a local fake provider, never for a real one. */
+const insecureExtensions = (issuer: URL) => (issuer.protocol === "http:" ? [oidc.allowInsecureRequests] : []);
 
-function googleConfig(): ProviderConfig | null {
-  const id = process.env.GOOGLE_CLIENT_ID;
-  const secret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!id || !secret) return null;
+function googleProvider(clientId: string, clientSecret: string, issuer: URL): Provider {
   return {
     id: "google",
     name: "Google",
-    clientId: id,
-    clientSecret: secret,
-    issuerUrl: process.env.GOOGLE_ISSUER_URL || "https://accounts.google.com",
-    authParams: { scope: "openid profile" },
-    extractProfile: (u: unknown) => {
-      const p = u as Record<string, unknown>;
-      return { subject: String(p.sub), displayName: String(p.name ?? p.sub) };
+    scope: "openid profile",
+    openid: true,
+    connect: () =>
+      oidc.discovery(issuer, clientId, undefined, oidc.ClientSecretPost(clientSecret), {
+        execute: insecureExtensions(issuer),
+        timeout: HTTP_TIMEOUT_S,
+      }),
+    fetchProfile: async (cfg, tokens) => {
+      const subject = tokens.claims()?.sub;
+      if (!subject) throw new Error("no subject in the ID token");
+      const info = await oidc.fetchUserInfo(cfg, tokens.access_token, subject);
+      return { subject, displayName: info.name || "Google user" };
     },
   };
 }
 
-function githubConfig(): ProviderConfig | null {
-  const id = process.env.GITHUB_CLIENT_ID;
-  const secret = process.env.GITHUB_CLIENT_SECRET;
-  if (!id || !secret) return null;
+function githubProvider(clientId: string, clientSecret: string, baseUrl: URL): Provider {
+  const base = baseUrl.href.replace(/\/+$/, "");
+  const userUrl = new URL(base === "https://github.com" ? "https://api.github.com/user" : `${base}/api/v3/user`);
   return {
     id: "github",
     name: "GitHub",
-    clientId: id,
-    clientSecret: secret,
-    issuerUrl: process.env.GITHUB_ISSUER_URL || "https://github.com",
-    authParams: { scope: "read:user" },
-    extractProfile: (u: unknown) => {
-      const p = u as Record<string, unknown>;
-      return { subject: String(p.id), displayName: String(p.login ?? p.id) };
+    scope: "read:user",
+    openid: false,
+    connect: async () => {
+      const cfg = new oidc.Configuration(
+        {
+          // GitHub sends this value as `iss` on the callback (RFC 9207), and
+          // openid-client rejects the response if it doesn't match.
+          issuer: `${base}/login/oauth`,
+          authorization_endpoint: `${base}/login/oauth/authorize`,
+          token_endpoint: `${base}/login/oauth/access_token`,
+        },
+        clientId,
+        undefined,
+        oidc.ClientSecretPost(clientSecret),
+      );
+      cfg.timeout = HTTP_TIMEOUT_S;
+      for (const extend of insecureExtensions(baseUrl)) extend(cfg);
+      return cfg;
+    },
+    // GitHub's /user is not an OIDC userinfo endpoint: it has `id`, no `sub`.
+    // fetchUserInfo rejects that even with skipSubjectCheck, so call it as an
+    // ordinary protected resource.
+    fetchProfile: async (cfg, tokens) => {
+      const headers = new Headers({ accept: "application/vnd.github+json" });
+      const res = await oidc.fetchProtectedResource(cfg, tokens.access_token, userUrl, "GET", undefined, headers);
+      if (res.status !== 200) throw new Error(`user endpoint answered ${res.status}`);
+      // JSON.parse messages quote the body, so replace them.
+      const user = (await res.json().catch(() => {
+        throw new Error("user endpoint did not answer with JSON");
+      })) as { id?: unknown; login?: unknown } | null;
+      if (!Number.isSafeInteger(user?.id)) throw new Error("no numeric id from the user endpoint");
+      return {
+        subject: String(user!.id),
+        displayName: typeof user!.login === "string" && user!.login ? user!.login : "GitHub user",
+      };
     },
   };
 }
 
-function configuredProviders(): ProviderConfig[] {
-  return [googleConfig(), githubConfig()].filter((c): c is ProviderConfig => c !== null);
+function parsePublicUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  const secure = url && (url.protocol === "https:" || (url.protocol === "http:" && isLoopback(url.hostname)));
+  if (!url || !secure || url.href !== `${url.origin}/`) {
+    throw new Error("PUBLIC_URL must be an https origin with no path (http only for localhost)");
+  }
+  return url.origin;
 }
 
-// ---- OIDC client cache ----
+/**
+ * Reads the sign-in settings. Returns null when no provider is configured.
+ * Throws on a half-finished configuration rather than falling back to the
+ * open, no-login mode.
+ */
+export function loadLoginConfig(env: NodeJS.ProcessEnv = process.env): LoginConfig | null {
+  const providers: Provider[] = [];
+  const add = (prefix: "GOOGLE" | "GITHUB", create: typeof googleProvider, defaultIssuer: string) => {
+    const id = env[`${prefix}_CLIENT_ID`];
+    const secret = env[`${prefix}_CLIENT_SECRET`];
+    if (!id && !secret) return;
+    if (!id || !secret) throw new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET must be set together`);
+    providers.push(create(id, secret, new URL(env[`${prefix}_ISSUER_URL`] || defaultIssuer)));
+  };
+  add("GOOGLE", googleProvider, "https://accounts.google.com");
+  add("GITHUB", githubProvider, "https://github.com");
+  if (providers.length === 0) return null;
 
-const clientCache = new Map<string, oidc.Configuration>();
+  if (!env.SESSION_SECRET) throw new Error("SESSION_SECRET must be set when a sign-in provider is configured");
+  return { providers, sessionSecret: env.SESSION_SECRET, publicOrigin: parsePublicUrl(env.PUBLIC_URL) };
+}
 
-async function getOidcClient(config: ProviderConfig): Promise<oidc.Configuration> {
-  const cached = clientCache.get(config.id);
-  if (cached) return cached;
+/**
+ * The origin the browser uses. Without PUBLIC_URL the Host header decides, and
+ * since a client controls that, only loopback is accepted (local development).
+ */
+export function appOrigin(config: LoginConfig, req: Request): string | null {
+  if (config.publicOrigin) return config.publicOrigin;
+  const candidate = `${req.protocol}://${req.get("host")}`;
+  if (!URL.canParse(candidate)) return null;
+  const url = new URL(candidate);
+  return isLoopback(url.hostname) ? url.origin : null;
+}
 
-  let server: oidc.ServerMetadata;
-  if (config.id === "github") {
-    server = {
-      issuer: config.issuerUrl,
-      authorization_endpoint: "https://github.com/login/oauth/authorize",
-      token_endpoint: "https://github.com/login/oauth/access_token",
-      userinfo_endpoint: "https://api.github.com/user",
-    };
-  } else {
-    const discovered = await oidc.discovery(new URL(config.issuerUrl), config.clientId, undefined, undefined, {
-      execute: [oidc.allowInsecureRequests],
+// ---- sign-in attempt cookie ----
+
+// One sign-in attempt, kept in the browser between the redirect out and the
+// callback. Signed with SESSION_SECRET so only values this server issued, and
+// only for ten minutes, are accepted.
+const ATTEMPT_COOKIE = "__Host-dp_oauth";
+const ATTEMPT_TTL_MS = 10 * 60 * 1000;
+
+interface Attempt {
+  provider: string;
+  state: string;
+  verifier: string;
+  nonce: string;
+  expiresAt: number;
+}
+
+const sign = (value: string, secret: string) => crypto.createHmac("sha256", secret).update(value).digest();
+
+function sealAttempt(attempt: Attempt, secret: string): string {
+  const payload = Buffer.from(JSON.stringify(attempt)).toString("base64url");
+  return `${payload}.${sign(payload, secret).toString("base64url")}`;
+}
+
+function openAttempt(sealed: string, secret: string): Attempt | null {
+  const [payload, signature = ""] = sealed.split(".");
+  const given = Buffer.from(signature, "base64url");
+  const expected = sign(payload, secret);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  const attempt = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as Attempt;
+  return attempt.expiresAt > Date.now() ? attempt : null;
+}
+
+// ---- handlers ----
+
+/** Express 4 ignores a rejected promise, which would leave the request hanging. */
+function guarded(provider: Provider, handler: (req: Request, res: Response) => Promise<void>): RequestHandler {
+  return (req, res) => {
+    handler(req, res).catch((e: unknown) => {
+      // Only the message: the error object can carry the provider's response.
+      console.error(`${provider.id} sign-in failed: ${e instanceof Error ? e.message : "unknown error"}`);
+      const refused =
+        e instanceof oidc.AuthorizationResponseError ||
+        e instanceof oidc.WWWAuthenticateChallengeError ||
+        (e instanceof oidc.ResponseBodyError && e.status < 500);
+      if (refused) res.status(401).json({ error: "Authentication failed" });
+      else res.status(502).json({ error: "Sign-in failed, please try again" });
     });
-    server = discovered.serverMetadata();
-  }
-
-  const cfg = new oidc.Configuration(server, config.clientId, undefined, oidc.ClientSecretPost(config.clientSecret));
-  // No client auth for GitHub — they use query params
-  if (config.id === "github") {
-    (cfg as any).clientAuth = undefined;
-  }
-  clientCache.set(config.id, cfg);
-  return cfg;
+  };
 }
 
-// ---- route helpers ----
-
-async function handleLogin(req: Request, res: Response, config: ProviderConfig): Promise<void> {
-  const cfg = await getOidcClient(config);
-  // GitHub doesn't use PKCE with a secret; Google uses standard OIDC
-  const codeVerifier = oidc.randomPKCECodeVerifier();
-  const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
-  const state = oidc.randomState();
-
-  const params: Record<string, string> = { ...config.authParams };
-  params.code_challenge = codeChallenge;
-  params.code_challenge_method = "S256";
-
-  // Persist state+verifier in a short-lived cookie so we can validate on callback.
-  const statePayload = JSON.stringify({ state, verifier: codeVerifier, provider: config.id });
-  res.cookie("dp_oauth", Buffer.from(statePayload).toString("base64"), {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    maxAge: 10 * 60 * 1000, // 10 min
-  });
-
-  // Build the redirect URI. Use PUBLIC_URL when configured, otherwise the
-  // request's own origin so the OAuth flow works in dev/testing.
-  const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
-  const redirect_uri = `${base}/api/auth/callback/${config.id}`;
-
-  const redirectUrl = oidc.buildAuthorizationUrl(cfg, {
-    redirect_uri,
-    scope: params.scope ?? "",
-    state,
-    ...params,
-  });
-
-  res.redirect(redirectUrl.href);
-}
-
-async function handleCallback(req: Request, res: Response, config: ProviderConfig): Promise<void> {
-  const cookies = parseCookies(req);
-  const oauthCookie = cookies["dp_oauth"];
-  if (!oauthCookie) {
-    res.status(400).json({ error: "Missing OAuth state cookie" });
-    return;
-  }
-  res.clearCookie("dp_oauth", { httpOnly: true, secure: true, sameSite: "lax" });
-
-  let statePayload: { state: string; verifier: string; provider: string };
-  try {
-    statePayload = JSON.parse(Buffer.from(oauthCookie, "base64").toString("utf-8"));
-  } catch {
-    res.status(400).json({ error: "Invalid OAuth state cookie" });
-    return;
-  }
-
-  if (statePayload.state !== req.query.state || statePayload.provider !== config.id) {
-    res.status(400).json({ error: "State mismatch" });
-    return;
-  }
-
-  const cfg = await getOidcClient(config);
-
-  // Build the full callback URL. Use PUBLIC_URL when configured; otherwise
-  // fall back to the request's own origin so token exchange works in dev/test.
-  const callbackBase = (process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
-  const callbackUrl = `${callbackBase}/api/auth/callback/${config.id}?${new URLSearchParams(req.query as Record<string, string>).toString()}`;
-
-  let tokens: oidc.TokenEndpointResponse;
-  try {
-    tokens = await oidc.authorizationCodeGrant(cfg, new URL(callbackUrl), {
-      pkceCodeVerifier: statePayload.verifier,
-      expectedState: statePayload.state,
-    });
-  } catch (e) {
-    console.error(`${config.id} token exchange failed:`, e);
-    res.status(401).json({ error: "Authentication failed" });
-    return;
-  }
-
-  const accessToken = tokens.access_token;
-  if (!accessToken) {
-    res.status(401).json({ error: "No access token received" });
-    return;
-  }
-
-  let userinfo: unknown;
-  try {
-    userinfo = await oidc.fetchUserInfo(cfg, accessToken, config.id === "google" ? config.issuerUrl : "https://api.github.com/user");
-  } catch (e) {
-    console.error(`${config.id} userinfo fetch failed:`, e);
-    res.status(401).json({ error: "Failed to fetch user info" });
-    return;
-  }
-
-  const profile = config.extractProfile(userinfo);
-  if (!profile.subject) {
-    res.status(401).json({ error: "No subject in userinfo" });
-    return;
-  }
-
-  // Upsert user
+function upsertUser(provider: string, profile: Profile): number {
   const row = db
-    .prepare("SELECT id, display_name FROM user WHERE provider = ? AND provider_subject = ?")
-    .get(config.id, profile.subject) as { id: number; display_name: string } | undefined;
-
-  let userId: number;
-  if (row) {
-    userId = row.id;
-    if (row.display_name !== profile.displayName) {
-      db.prepare("UPDATE user SET display_name = ? WHERE id = ?").run(profile.displayName, userId);
-    }
-  } else {
-    const result = db
-      .prepare("INSERT INTO user (provider, provider_subject, display_name) VALUES (?, ?, ?)")
-      .run(config.id, profile.subject, profile.displayName);
-    userId = Number(result.lastInsertRowid);
-  }
-
-  // Create session
-  const token = generateToken();
-  db.prepare("INSERT INTO session (user_id, token, expires_at) VALUES (?, ?, ?)").run(userId, token, sessionExpiresAt());
-
-  res.cookie("dp_sid", token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    path: "/",
-  });
-
-  res.redirect("/");
+    .prepare(
+      `INSERT INTO user (provider, provider_subject, display_name) VALUES (?, ?, ?)
+       ON CONFLICT (provider, provider_subject) DO UPDATE SET display_name = excluded.display_name
+       RETURNING id`,
+    )
+    .get(provider, profile.subject, profile.displayName) as { id: number };
+  return row.id;
 }
 
-function handleLogout(_req: Request, res: Response): void {
-  const cookies = parseCookies(_req);
-  const token = cookies["dp_sid"];
-  if (token) {
-    db.prepare("DELETE FROM session WHERE token = ?").run(token);
-  }
-  res.clearCookie("dp_sid", { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
-  res.json({ ok: true });
-}
+function mountProvider(router: Router, provider: Provider, config: LoginConfig): void {
+  const callbackPath = `/api/auth/callback/${provider.id}`;
 
-function handleMe(req: Request, res: Response): void {
-  const cookies = parseCookies(req);
-  const token = cookies["dp_sid"];
-  if (!token) {
-    res.status(401).json({ error: "Not signed in" });
-    return;
-  }
-  const session = db
-    .prepare("SELECT user_id, expires_at FROM session WHERE token = ?")
-    .get(token) as { user_id: number; expires_at: string } | undefined;
+  // Kept after the first success; a failed discovery is retried next time.
+  let client: oidc.Configuration | undefined;
+  const connect = async () => (client ??= await provider.connect());
 
-  if (!session || new Date(session.expires_at) < new Date()) {
-    res.clearCookie("dp_sid", { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
-    res.status(401).json({ error: "Session expired" });
-    return;
-  }
+  router.get(
+    `/api/auth/login/${provider.id}`,
+    guarded(provider, async (req, res) => {
+      const origin = appOrigin(config, req);
+      if (!origin) {
+        console.error("sign-in refused: set PUBLIC_URL to use it on anything but localhost");
+        res.status(500).json({ error: "Sign-in is not set up for this address" });
+        return;
+      }
+      const cfg = await connect();
+      const attempt: Attempt = {
+        provider: provider.id,
+        state: oidc.randomState(),
+        verifier: oidc.randomPKCECodeVerifier(),
+        nonce: oidc.randomNonce(),
+        expiresAt: Date.now() + ATTEMPT_TTL_MS,
+      };
+      const url = oidc.buildAuthorizationUrl(cfg, {
+        redirect_uri: origin + callbackPath,
+        scope: provider.scope,
+        state: attempt.state,
+        code_challenge: await oidc.calculatePKCECodeChallenge(attempt.verifier),
+        code_challenge_method: "S256",
+        ...(provider.openid ? { nonce: attempt.nonce } : {}),
+      });
+      res.cookie(ATTEMPT_COOKIE, sealAttempt(attempt, config.sessionSecret), {
+        ...COOKIE_OPTIONS,
+        maxAge: ATTEMPT_TTL_MS,
+      });
+      res.redirect(url.href);
+    }),
+  );
 
-  const user = db.prepare("SELECT id, provider, display_name FROM user WHERE id = ?").get(session.user_id) as
-    | { id: number; provider: string; display_name: string }
-    | undefined;
+  router.get(
+    callbackPath,
+    guarded(provider, async (req, res) => {
+      const sealed = readCookie(req, ATTEMPT_COOKIE);
+      if (!sealed) {
+        res.status(400).json({ error: "Missing OAuth state cookie" });
+        return;
+      }
+      res.clearCookie(ATTEMPT_COOKIE, COOKIE_OPTIONS); // single use
 
-  if (!user) {
-    res.clearCookie("dp_sid", { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
-    res.status(401).json({ error: "User not found" });
-    return;
-  }
+      const attempt = openAttempt(sealed, config.sessionSecret);
+      if (!attempt) {
+        res.status(400).json({ error: "Invalid OAuth state cookie" });
+        return;
+      }
+      const origin = appOrigin(config, req);
+      if (!origin || attempt.provider !== provider.id || attempt.state !== req.query.state) {
+        res.status(400).json({ error: "State mismatch" });
+        return;
+      }
+      if (req.query.error === "access_denied") {
+        res.redirect("/"); // the visitor pressed Cancel at the provider
+        return;
+      }
 
-  res.json({ id: user.id, provider: user.provider, displayName: user.display_name });
+      // The query as received, on the origin the redirect_uri was built from.
+      const callbackUrl = new URL(origin + callbackPath);
+      callbackUrl.search = new URL(req.originalUrl, origin).search;
+
+      const cfg = await connect();
+      const tokens = await oidc.authorizationCodeGrant(cfg, callbackUrl, {
+        pkceCodeVerifier: attempt.verifier,
+        expectedState: attempt.state,
+        ...(provider.openid ? { expectedNonce: attempt.nonce, idTokenExpected: true } : {}),
+      });
+      const profile = await provider.fetchProfile(cfg, tokens);
+
+      startSession(req, res, upsertUser(provider.id, profile));
+      res.redirect("/");
+    }),
+  );
 }
 
 // ---- router ----
 
-export function authRouter(): Router {
+/** The open /api/auth routes. With no provider only the (empty) list exists. */
+export function authRouter(config: LoginConfig | null): Router {
   const router = createRouter();
-
-  const providers = configuredProviders();
-
-  // List configured providers so the UI knows which buttons to show.
-  router.get("/api/auth/providers", (_req, res) => {
-    res.json({ providers: providers.map((p) => ({ id: p.id, name: p.name })) });
+  router.use("/api/auth", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
   });
 
-  for (const config of providers) {
-    router.get(`/api/auth/login/${config.id}`, (req, res) => handleLogin(req, res, config));
-    router.get(`/api/auth/callback/${config.id}`, (req, res) => handleCallback(req, res, config));
-  }
+  // Lets the UI know which buttons to show, and whether there is a login at all.
+  router.get("/api/auth/providers", (_req, res) => {
+    res.json({ providers: (config?.providers ?? []).map(({ id, name }) => ({ id, name })) });
+  });
+  if (!config) return router;
 
-  router.post("/api/auth/logout", handleLogout);
-  router.get("/api/auth/me", handleMe);
+  deleteExpiredSessions();
+  for (const provider of config.providers) mountProvider(router, provider, config);
+
+  router.post("/api/auth/logout", (req, res) => {
+    endSession(req, res);
+    res.json({ ok: true });
+  });
+
+  router.get("/api/auth/me", (req, res) => {
+    const user = sessionUser(req, res);
+    if (user) res.json(user);
+    else res.status(401).json({ error: "Not signed in" });
+  });
 
   return router;
 }

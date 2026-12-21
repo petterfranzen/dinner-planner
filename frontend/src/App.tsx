@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type AuthProviders, type AuthUser } from "./api/client";
+import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
 import { RecipeForm } from "./components/RecipeForm";
 import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
@@ -16,81 +16,84 @@ export default function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipesError, setRecipesError] = useState<string | null>(null);
 
-  // Auth state
-  const [user, setUser] = useState<AuthUser | null | undefined>(undefined); // undefined = loading
-  const [providers, setProviders] = useState<AuthProviders | null>(null);
+  // null = not known yet. No providers = the app runs without a login.
+  const [providers, setProviders] = useState<AuthProvider[] | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Check auth on mount
+  const loadAuth = useCallback(async () => {
+    setAuthError(null);
+    try {
+      const offered = await api.providers();
+      setUser(offered.length > 0 ? await api.me() : null);
+      setProviders(offered);
+    } catch {
+      setAuthError("Can't reach the server.");
+    }
+  }, []);
+
   useEffect(() => {
-    Promise.all([api.me(), api.providers()]).then(([u, p]) => {
-      setUser(u);
-      setProviders(p);
-    });
-  }, []);
+    setUnauthorizedHandler(() => setUser(null));
+    loadAuth();
+  }, [loadAuth]);
 
-  const handleLogout = useCallback(() => {
-    api.logout().then(() => setUser(null));
-  }, []);
+  const handleLogout = () => {
+    setAuthError(null);
+    api.logout().then(
+      () => setUser(null),
+      () => setAuthError("Sign out failed, please try again."),
+    );
+  };
+
+  const ready = providers !== null && (providers.length === 0 || user !== null);
 
   const loadRecipes = useCallback(() => {
     api
       .listRecipes()
-      .then(setRecipes)
+      .then((loaded) => {
+        setRecipes(loaded);
+        setRecipesError(null);
+      })
       .catch((e) => setRecipesError(e.message));
   }, []);
 
   useEffect(() => {
-    if (user) loadRecipes();
-  }, [loadRecipes, user]);
+    if (ready) loadRecipes();
+    else setRecipes([]);
+  }, [loadRecipes, ready]);
 
-  // Loading
-  if (user === undefined) {
-    return (
-      <div className="app">
-        <header>
-          <h1>🍽️ Dinner Planner</h1>
-        </header>
-        <main>
-          <p>Loading…</p>
-        </main>
-      </div>
-    );
-  }
-
-  // Signed out — landing page
-  if (!user) {
-    const providerList = providers?.providers ?? [];
+  if (providers === null || !ready) {
     return (
       <div className="app">
         <header>
           <h1>🍽️ Dinner Planner</h1>
         </header>
         <main className="landing">
-          <section>
-            <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
-            <p>Sign in to get started.</p>
-          </section>
-          {providerList.length > 0 ? (
-            <section className="sign-in-buttons">
-              {providerList.map((p) => (
-                <a key={p.id} href={`/api/auth/login/${p.id}`} className={`btn sign-in sign-in-${p.id}`}>
-                  Sign in with {p.name}
-                </a>
-              ))}
-            </section>
-          ) : null}
+          {providers !== null ? (
+            <>
+              <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
+              <p>Sign in to get started.</p>
+              <div className="sign-in-buttons">
+                {providers.map((p) => (
+                  <a key={p.id} href={`/api/auth/login/${p.id}`} className="button-link sign-in">
+                    Sign in with {p.name}
+                  </a>
+                ))}
+              </div>
+            </>
+          ) : authError ? (
+            <>
+              <p className="error">{authError}</p>
+              <button onClick={loadAuth}>Try again</button>
+            </>
+          ) : (
+            <p>Loading…</p>
+          )}
         </main>
-        <footer>
-          <p>
-            No sign-in providers configured — add GOOGLE_CLIENT_ID/SECRET or GITHUB_CLIENT_ID/SECRET, plus
-            PUBLIC_URL and SESSION_SECRET, then restart. See the README.
-          </p>
-        </footer>
       </div>
     );
   }
 
-  // Signed in — full app
   const weekEnd = addDays(weekStart, 6);
 
   return (
@@ -113,14 +116,14 @@ export default function App() {
             Recipes
           </button>
         </nav>
-        <span className="user-info">
-          {user.displayName}
-          {" "}
-          <button className="btn-logout" onClick={handleLogout}>
-            Sign out
-          </button>
-        </span>
+        {user && (
+          <div className="user-info">
+            <span className="user-name">{user.displayName}</span>
+            <button onClick={handleLogout}>Sign out</button>
+          </div>
+        )}
       </header>
+      {authError && <p className="error">{authError}</p>}
 
       {tab === "plan" && (
         <main>
@@ -161,10 +164,10 @@ export default function App() {
 
       <footer>
         <p>
-          Signed in as {user.displayName} via {user.provider}.{" "}
-          <button className="btn-logout" onClick={handleLogout}>
-            Sign out
-          </button>
+          {user
+            ? "Recipes and plans are shared by everyone who signs in."
+            : "Runs privately for your household — no accounts, shared by everyone who can reach this app on your network."}{" "}
+          See the README for details and limitations.
         </p>
       </footer>
     </div>

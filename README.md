@@ -108,26 +108,16 @@ a non-Docker run).
   logged. Note that the browser UI does not send a token, so this gate is for
   non-browser clients (curl, scripts) or for a token-checking proxy in front —
   it does **not** put a login in front of the web UI.
-- `PUBLIC_URL` — the public-facing origin, used to build OAuth2 redirect
-  URIs when social login is configured. No trailing slash. Required
-  only when `GOOGLE_CLIENT_ID` or `GITHUB_CLIENT_ID` is set.
-- `SESSION_SECRET` — random string used to sign session cookies
-  (generate with `openssl rand -hex 32`). Required only when social
-  login is configured.
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth2 credentials
-  from the Google Cloud Console. Optional.
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — OAuth2 credentials
-  from GitHub Developer Settings. Optional.
-- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — override the OIDC
-  discovery endpoint (defaults to `https://accounts.google.com` and
-  `https://github.com`). Only needed for testing with a fake provider.
+- `PUBLIC_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`,
+  `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — sign-in, off by default. See
+  [Social login](#social-login-optional).
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
   client IP may make per window. Default `10`.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
 
 The rate limit keys on the client IP. The backend trusts exactly **one**
-proxy hop (`trust proxy` = 1 in `backend/src/index.ts`) and takes the client
+proxy hop (`trust proxy` = 1 in `backend/src/app.ts`) and takes the client
 from the last `X-Forwarded-For` entry, which nginx appends. That matches the
 compose setup, where only nginx can reach the backend from other machines. If
 you deploy it differently, keep it matched: with no proxy in front, a client
@@ -143,49 +133,45 @@ These are hardening, not a login: `docker compose up` keeps working unchanged
 for the household, and the question of exposing the app beyond the LAN is
 still [an open decision](#needs-a-human-decision-not-decided-unilaterally).
 
-
 ## Social login (optional)
 
-The app supports signing in with a Google or GitHub account via OAuth2/OIDC
-(`openid-client`). It is completely optional: leave all social-login
-environment variables unset and the app works exactly as before (no
-auth routes, no user/session tables populated, no login landing page).
+Visitors can sign in with Google or GitHub (OAuth2/OIDC via `openid-client`).
+Leave the variables below unset and there is no login: the app opens straight
+away and `/api` behaves as described under `API_TOKEN` above.
 
-When one or both providers are configured the backend adds:
+Once a provider is configured, signed-out visitors see a landing page, and every
+`/api` route except `/api/health` and `/api/auth/*` needs a session *or* a valid
+`API_TOKEN` bearer (`401` otherwise).
 
-- a `user` table (`id`, `provider`, `provider_subject`, `display_name`, `created_at`)
-- a `session` table (`user_id`, `token` (PK), `expires_at`)
-- `/api/auth/providers`, `/api/auth/login/:provider`,
-  `/api/auth/callback/:provider`, `/api/auth/me`, `/api/auth/logout`
-- an httpOnly, Secure, SameSite=Lax session cookie (`dp_sid`)
-- CSRF protection on state-changing routes (SameSite + Origin check)
+**Everyone who signs in still shares the same recipes and plans**, and anyone
+with a Google or GitHub account can sign in. Don't put it on the public internet
+until data is kept per user.
 
-A provider with no `CLIENT_ID`/`CLIENT_SECRET` is simply not offered.
-The existing `API_TOKEN` gate (bearer token) keeps working alongside
-sessions: provide either a valid `dp_sid` cookie *or* a valid bearer token
-to access `/api` routes.
+Set these in the shell or an untracked `.env` file next to `docker-compose.yml`:
 
-### Configuration
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — from the Google Cloud Console.
+  Redirect URI: `<PUBLIC_URL>/api/auth/callback/google`.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — from GitHub Developer Settings.
+  Callback URL: `<PUBLIC_URL>/api/auth/callback/github`.
+- `PUBLIC_URL` — the origin people open, such as `https://dinner.example.com`.
+  Must be `https` with no path (`http` only for localhost). Needed on any host
+  but localhost, because TLS usually ends at a proxy in front and the backend
+  can't see the real address. Under `npm run dev` use `http://localhost:5173`;
+  with compose on your own machine, `http://localhost:5174`.
+- `SESSION_SECRET` — required with a provider. Signs the short-lived sign-in
+  cookie. Generate with `openssl rand -hex 32`.
+- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — for tests with a fake provider
+  only; not passed through by compose.
 
-Set these in the backend's environment (compose `environment:` or a shell):
+A provider with neither id nor secret is not offered. Half a pair, a missing
+`SESSION_SECRET` or a bad `PUBLIC_URL` stops the backend at start, so a typo
+can't leave the app open.
 
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth2 credentials from
-  the Google Cloud Console. Optional; unset hides the provider.
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — OAuth2 credentials from
-  GitHub Developer Settings. Optional; unset hides the provider.
-- `PUBLIC_URL` — the public-facing origin of the app, used to build
-  OAuth2 redirect URIs (e.g. `https://dinner.sectionnine.dev`). No
-  trailing slash.
-- `SESSION_SECRET` — a random string used to sign session tokens
-  (keeps them opaque). Generate one with `openssl rand -hex 32`.
-- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — override the OIDC
-  discovery endpoint (defaults to `https://accounts.google.com` and
-  `https://github.com` respectively). Only needed for testing with
-  a fake provider; leave unset in production.
-
-No real credentials are committed anywhere. The app never logs tokens
-or emails, and the `user` table stores an email only when the provider
-gives no stable `sub` claim.
+How it works: the sign-in uses state, PKCE and (Google) a nonce. A session lasts
+7 days, in an httpOnly, Secure, SameSite=Lax cookie; the database holds only the
+token's SHA-256. State-changing requests must come from `PUBLIC_URL` or
+`CORS_ORIGINS`. The `user` table stores the provider, its user id and a display
+name, never an email, and nothing logs tokens or emails.
 
 ## ICA export research findings
 
@@ -241,11 +227,12 @@ ordinary log lines.
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
   `recipe_ingredient`, `meal_plan_entry`, `user`, `session`).
   The `user` and `session` tables support optional social login; see
-  [Social login](#social-login-optional) below.
-- `backend/src/auth.ts` — OAuth2/OIDC social login (Google, GitHub)
-  via `openid-client`. A provider with no client id/secret is skipped.
+  [Social login](#social-login-optional).
+- `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
+- `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
+- `backend/src/session.ts` — session cookies and rows.
 - `backend/src/middleware/sessionGate.ts` — session cookie gate;
-  accepts either a valid `dp_sid` session or a valid `API_TOKEN` bearer.
+  accepts either a valid session or a valid `API_TOKEN` bearer.
 - `backend/src/services/recipeImport.ts` — URL allowlist, JSON-LD
   extraction/parsing, schema.org → internal recipe mapping.
 - `backend/src/services/ingredientParser.ts` — free-text ingredient line →
@@ -347,10 +334,10 @@ Read this before trusting the app with real weekly planning:
   this — decide if that trade-off is ever worth it to you; the honest
   text/CSV export is the fallback either way.
 - **Whether/how to expose this beyond your own LAN** (a tunnel, port
-  forward, etc.) — with social login enabled (see
-  [Social login](#social-login-optional)) the app is safe to expose
-  publicly. Without it, anyone with the link has full read/write access,
-  same as the original no-login model.
+  forward, etc.) — without a login, anyone with the link has full read/write
+  access. [Social login](#social-login-optional) requires a Google or GitHub
+  account, but any account will do and all of them share the same data, so it
+  isn't enough on its own until data is kept per user.
 - **Apple News import is unverified** — if it doesn't work with a real
   link when you try it, that's expected per the limitation above; let me
   know what page/link it fails on and I can adjust the parser.

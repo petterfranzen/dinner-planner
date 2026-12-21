@@ -1,8 +1,7 @@
 -- SQLite schema for the household dinner planner.
 --
 -- User and session tables for social login (Google, GitHub). When no provider
--- is configured the auth routes are not mounted and the app behaves exactly as
--- before. See README for the new auth configuration.
+-- is configured nothing writes to them and the app behaves exactly as before. See README for the new auth configuration.
 
 CREATE TABLE IF NOT EXISTS recipe (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +54,7 @@ CREATE TABLE IF NOT EXISTS pantry_have (
     name    TEXT PRIMARY KEY,
     have    INTEGER NOT NULL DEFAULT 1    -- 1 = "have it", 0 = removed (row kept so we don't lose the toggle)
 );
+
 -- Social login: one row per authenticated user. provider identifies the
 -- OAuth2/OIDC provider (google, github). provider_subject is the stable
 -- user identifier from that provider (the sub claim for OIDC, or the
@@ -69,9 +69,9 @@ CREATE TABLE IF NOT EXISTS user (
     UNIQUE (provider, provider_subject)
 );
 
--- One row per active server-side session. The session id is a random token
--- stored in an httpOnly Secure SameSite=Lax cookie. On sign-out the row is
--- deleted and the cookie cleared.
+-- One row per active server-side session. token is the SHA-256 of the random
+-- token in the browser's httpOnly Secure SameSite=Lax cookie, never the token
+-- itself. Sign-out deletes the row; expired rows go on lookup, sign-in and start.
 CREATE TABLE IF NOT EXISTS session (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -79,5 +79,3 @@ CREATE TABLE IF NOT EXISTS session (
     expires_at  TEXT NOT NULL,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
-
-CREATE INDEX IF NOT EXISTS idx_session_token ON session(token);

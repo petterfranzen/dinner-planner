@@ -1,337 +1,475 @@
-import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
-import type { Router } from "express";
-import fs from "node:fs";
-import http from "node:http";
-import path from "node:path";
-import Database from "better-sqlite3";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import type http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import type { Database } from "better-sqlite3";
+import { ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, LEAK, startFakeProvider } from "./fakeProvider.js";
 
-// ---- Mock openid-client inline (avoids separate file transform issues) ----
-await jest.unstable_mockModule("openid-client", () => {
-  function fakeBase(): string {
-    if (typeof (globalThis as any).__FAKE_OIDC_URL === "string")
-      return (globalThis as any).__FAKE_OIDC_URL;
-    throw new Error("__FAKE_OIDC_URL not set");
-  }
+// The real app and the real openid-client, against a strict fake provider.
 
-  return {
-    randomPKCECodeVerifier: () => crypto.randomBytes(32).toString("base64url"),
-    calculatePKCECodeChallenge: (v: string) =>
-      crypto.createHash("sha256").update(v).digest("base64url"),
-    randomState: () => crypto.randomBytes(16).toString("hex"),
-    ClientSecretPost: (secret: string) => ({ clientSecret: secret }),
-    allowInsecureRequests: Symbol("allowInsecureRequests"),
+const SESSION = "__Host-dp_sid";
+const ATTEMPT = "__Host-dp_oauth";
+const AUTH_VARS = [
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_ISSUER_URL",
+  "GITHUB_CLIENT_ID",
+  "GITHUB_CLIENT_SECRET",
+  "GITHUB_ISSUER_URL",
+  "SESSION_SECRET",
+  "PUBLIC_URL",
+  "API_TOKEN",
+  "CORS_ORIGINS",
+];
 
-    discovery: async (_issuerUrl: URL, _clientId: string) => ({
-      serverMetadata() {
-        const base = fakeBase();
-        return {
-          issuer: base,
-          authorization_endpoint: `${base}/authorize`,
-          token_endpoint: `${base}/token`,
-          userinfo_endpoint: `${base}/userinfo`,
-        };
-      },
-    }),
-
-    Configuration: class {
-      server: any;
-      clientId: string;
-      _clientAuth: any;
-      constructor(server: any, clientId: string, _: any, clientAuth: any) {
-        this.server = server;
-        this.clientId = clientId;
-        this._clientAuth = clientAuth;
-      }
-      get clientAuth() { return this._clientAuth; }
-      set clientAuth(v: any) { this._clientAuth = v; }
-    },
-
-    buildAuthorizationUrl(config: any, params: any) {
-      const u = new URL(config.server.authorization_endpoint);
-      u.searchParams.set("client_id", config.clientId);
-      u.searchParams.set("redirect_uri", params.redirect_uri);
-      u.searchParams.set("state", params.state);
-      u.searchParams.set("scope", params.scope || "");
-      if (params.code_challenge) u.searchParams.set("code_challenge", params.code_challenge);
-      if (params.code_challenge_method) u.searchParams.set("code_challenge_method", params.code_challenge_method);
-      return u;
-    },
-
-    authorizationCodeGrant: async (config: any, redirectUri: any, options: any) => {
-      const u = typeof redirectUri === "string" ? redirectUri : redirectUri.href;
-      const parsed = new URL(u);
-      const code = parsed.searchParams.get("code");
-      if (!code) throw new Error("No code in redirect URI");
-      const body = new URLSearchParams();
-      body.set("grant_type", "authorization_code");
-      body.set("code", code);
-      body.set("client_id", config.clientId);
-      body.set("redirect_uri", u.split("?")[0]);
-      if (options?.pkceCodeVerifier) body.set("code_verifier", options.pkceCodeVerifier);
-      const res = await fetch(config.server.token_endpoint, { method: "POST", body });
-      if (!res.ok) throw new Error(`Token endpoint ${res.status}`);
-      return res.json();
-    },
-
-    fetchUserInfo: async (config: any, accessToken: string) => {
-      const res = await fetch(config.server.userinfo_endpoint, {
-        headers: { authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error(`Userinfo endpoint ${res.status}`);
-      return res.json();
-    },
-  };
-});
-
-// ---- Fake OIDC provider ----
-
-let fakeOidcServer: http.Server;
-let fakeOidcUrl = "";
-
-function startFakeOidc(): Promise<http.Server> {
-  return new Promise((resolve) => {
-    const s = http.createServer((req, res) => {
-      const u = new URL(req.url ?? "/", `http://${req.headers.host}`);
-      res.setHeader("content-type", "application/json");
-      if (u.pathname === "/authorize") {
-        const redirectUri = u.searchParams.get("redirect_uri") ?? "/";
-        const state = u.searchParams.get("state") ?? "";
-        const cb = new URL(redirectUri);
-        cb.searchParams.set("code", "fake-auth-code");
-        cb.searchParams.set("state", state);
-        res.writeHead(302, { location: cb.href });
-        res.end();
-        return;
-      }
-      if (u.pathname === "/token") {
-        res.end(JSON.stringify({ access_token: "fake-access-token", token_type: "Bearer" }));
-        return;
-      }
-      if (u.pathname === "/userinfo") {
-        res.end(JSON.stringify({ sub: "fake-sub-123", name: "Test User" }));
-        return;
-      }
-      res.writeHead(404);
-      res.end("not found");
-    });
-    s.listen(0, "127.0.0.1", () => resolve(s));
-  });
-}
-
-// ---- Test harness ----
-
-let appServer: http.Server;
-let appUrl = "";
+let fake: Awaited<ReturnType<typeof startFakeProvider>>;
+let createApp: typeof import("../src/app.js").createApp;
+let db: Database;
 let dataDir = "";
+let logged: jest.SpiedFunction<typeof console.error>;
+const servers: http.Server[] = [];
 
 beforeAll(async () => {
-  fakeOidcServer = await startFakeOidc();
-  const oidcAddr = fakeOidcServer.address() as import("node:net").AddressInfo;
-  fakeOidcUrl = `http://127.0.0.1:${oidcAddr.port}`;
-  (globalThis as any).__FAKE_OIDC_URL = fakeOidcUrl;
-
-  dataDir = fs.mkdtempSync("/tmp/dp-auth-test-");
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-auth-test-"));
   process.env.DATA_DIR = dataDir;
-  process.env.GOOGLE_CLIENT_ID = "test-client-id";
-  process.env.GOOGLE_CLIENT_SECRET = "test-client-secret";
-  process.env.GOOGLE_ISSUER_URL = fakeOidcUrl;
-  process.env.SESSION_SECRET = "test-session-secret";
-  process.env.PUBLIC_URL = "";
-  delete process.env.GITHUB_CLIENT_ID;
-  delete process.env.GITHUB_CLIENT_SECRET;
-  delete process.env.API_TOKEN;
-
-  const authMod = await import("../src/auth.js");
-  const authRouter: Router = authMod.authRouter();
-  const sessionMod = await import("../src/middleware/sessionGate.js");
-  const secMod = await import("../src/security.js");
-  const express = (await import("express")).default;
-
-  const app = express();
-  app.set("trust proxy", 1);
-  app.use(secMod.securityHeaders());
-  app.use(secMod.varyOrigin);
-  app.use(express.json({ limit: "1mb" }));
-  app.get("/api/health", (_req: any, res: any) => res.json({ status: "ok" }));
-  app.use(authRouter);
-  app.use("/api", secMod.csrfCheck());
-  app.use("/api", sessionMod.createSessionGate(undefined));
-  app.get("/api/protected", (_req: any, res: any) => res.json({ ok: true }));
-
-  await new Promise<void>((resolve) => {
-    appServer = app.listen(0, "127.0.0.1", () => {
-      const addr = appServer.address() as import("node:net").AddressInfo;
-      appUrl = `http://127.0.0.1:${addr.port}`;
-      resolve();
-    });
-  });
+  fake = await startFakeProvider();
+  ({ createApp } = await import("../src/app.js"));
+  ({ db } = await import("../src/db.js"));
 }, 30000);
 
-afterAll(async () => {
-  appServer?.close();
-  fakeOidcServer?.close();
-  delete (globalThis as any).__FAKE_OIDC_URL;
-  try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch {}
+beforeEach(() => {
+  logged = jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
-// ---- Helpers ----
+afterEach(() => {
+  jest.restoreAllMocks();
+  for (const key of Object.keys(fake.faults)) delete fake.faults[key as keyof typeof fake.faults];
+  for (const server of servers.splice(0)) server.close();
+  db.exec("DELETE FROM user"); // sessions go with it
+});
 
-async function fetchJson(url: string, init?: RequestInit) {
-  const res = await fetch(url, { redirect: "manual", ...init });
-  const text = await res.text();
-  let body: unknown;
-  try { body = JSON.parse(text); } catch { body = text; }
-  return { status: res.status, headers: res.headers, body: body as any };
-}
-
-function createSession(opts?: { expired?: boolean; provider?: string }) {
-  const db = new Database(path.join(dataDir, "dinner-planner.sqlite3"));
-  const token = crypto.randomBytes(32).toString("hex");
-  const provider = opts?.provider ?? "google";
-  const subject = `test-${token.slice(0, 8)}`;
-  const name = `Test ${token.slice(0, 4)}`;
-  const expires = opts?.expired
-    ? new Date(Date.now() - 1000).toISOString()
-    : new Date(Date.now() + 7 * 864e5).toISOString();
-  const r = db.prepare(
-    "INSERT INTO user (provider, provider_subject, display_name) VALUES (?, ?, ?)",
-  ).run(provider, subject, name);
-  db.prepare(
-    "INSERT INTO session (user_id, token, expires_at) VALUES (?, ?, ?)",
-  ).run(Number(r.lastInsertRowid), token, expires);
+afterAll(() => {
+  fake.close();
   db.close();
-  return { cookie: `dp_sid=${token}`, provider };
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+const google = () => ({
+  GOOGLE_CLIENT_ID: CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+  GOOGLE_ISSUER_URL: fake.url,
+  SESSION_SECRET: "test-session-secret",
+});
+const github = () => ({
+  GITHUB_CLIENT_ID: CLIENT_ID,
+  GITHUB_CLIENT_SECRET: CLIENT_SECRET,
+  GITHUB_ISSUER_URL: fake.url,
+  SESSION_SECRET: "test-session-secret",
+});
+
+function build(env: Record<string, string>) {
+  for (const name of AUTH_VARS) delete process.env[name];
+  Object.assign(process.env, env);
+  return createApp();
 }
 
-// ---- Tests ----
-
-describe("auth", () => {
-  it("GET /api/auth/providers lists only configured providers", async () => {
-    const { status, body } = await fetchJson(`${appUrl}/api/auth/providers`);
-    expect(status).toBe(200);
-    expect(body.providers).toEqual([{ id: "google", name: "Google" }]);
+async function start(env: Record<string, string>): Promise<string> {
+  const app = build(env);
+  const server = await new Promise<http.Server>((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
+  servers.push(server);
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
 
-  it("unconfigured provider is hidden when only Google is set", async () => {
-    const { status, body } = await fetchJson(`${appUrl}/api/auth/providers`);
-    expect(status).toBe(200);
-    expect(body.providers.length).toBe(1);
-    expect(body.providers[0].id).toBe("google");
-  });
+/** A cookie jar over fetch that never follows redirects. */
+class Browser {
+  cookies = new Map<string, string>();
+  setCookies: string[] = [];
 
-  it("GET /api/auth/me returns 401 when not signed in", async () => {
-    const { status } = await fetchJson(`${appUrl}/api/auth/me`);
-    expect(status).toBe(401);
-  });
+  constructor(private app: string) {}
 
-  it("GET /api/protected returns 401 when not signed in", async () => {
-    const { status } = await fetchJson(`${appUrl}/api/protected`);
-    expect(status).toBe(401);
-  });
-
-  it("GET /api/health works without auth", async () => {
-    const { status } = await fetchJson(`${appUrl}/api/health`);
-    expect(status).toBe(200);
-  });
-
-  it("POST /api/auth/logout returns ok", async () => {
-    const { status } = await fetchJson(`${appUrl}/api/auth/logout`, { method: "POST" });
-    expect(status).toBe(200);
-  });
-
-  it("/api/auth/me returns user info with valid session", async () => {
-    const { cookie } = createSession();
-    const { status, body } = await fetchJson(`${appUrl}/api/auth/me`, {
-      headers: { cookie },
+  async get(target: string, init: RequestInit = {}) {
+    const cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    const res = await fetch(new URL(target, this.app), {
+      redirect: "manual",
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), ...(cookie ? { cookie } : {}) },
     });
-    expect(status).toBe(200);
-    expect(body.provider).toBe("google");
-    expect(body.displayName).toBeTruthy();
-  });
+    this.setCookies = res.headers.getSetCookie();
+    for (const line of this.setCookies) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
+      if (value) this.cookies.set(name, value);
+      else this.cookies.delete(name);
+    }
+    return res;
+  }
 
-  it("/api/protected allows access with valid session", async () => {
-    const { cookie } = createSession();
-    const { status } = await fetchJson(`${appUrl}/api/protected`, {
-      headers: { cookie },
-    });
-    expect(status).toBe(200);
-  });
-
-  it("sign-out clears the session", async () => {
-    const { cookie } = createSession();
-    await fetchJson(`${appUrl}/api/auth/logout`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    const { status } = await fetchJson(`${appUrl}/api/auth/me`, {
-      headers: { cookie },
-    });
-    expect(status).toBe(401);
-  });
-
-  it("expired session returns 401", async () => {
-    const { cookie } = createSession({ expired: true });
-    const { status } = await fetchJson(`${appUrl}/api/auth/me`, {
-      headers: { cookie },
-    });
-    expect(status).toBe(401);
-  });
-
-  it("sign-in flow: GET /api/auth/login/google redirects to fake provider", async () => {
-    const res = await fetch(`${appUrl}/api/auth/login/google`, { redirect: "manual" });
+  /** Goes to the provider and returns the callback URL it sends us back to. */
+  async authorize(provider: string): Promise<string> {
+    const login = await this.get(`/api/auth/login/${provider}`);
+    expect(login.status).toBe(302);
+    const res = await fetch(login.headers.get("location")!, { redirect: "manual" });
     expect(res.status).toBe(302);
-    const loc = res.headers.get("location") ?? "";
-    expect(loc).toContain(fakeOidcUrl);
-    expect(loc).toContain("redirect_uri");
-    expect(loc).toContain("state=");
-    const setCookie = res.headers.get("set-cookie") ?? "";
-    expect(setCookie).toContain("dp_oauth=");
+    return res.headers.get("location")!;
+  }
+
+  async signIn(provider = "google") {
+    return this.get(await this.authorize(provider));
+  }
+}
+
+const status = async (url: string, init?: RequestInit) => (await fetch(url, init)).status;
+const sessionCount = () => (db.prepare("SELECT count(*) AS n FROM session").get() as { n: number }).n;
+const loggedText = () => logged.mock.calls.map((args) => args.map((a) => String((a as Error)?.stack ?? a)).join(" ")).join("\n");
+
+describe("providers", () => {
+  it("lists only the configured ones", async () => {
+    const list = async (env: Record<string, string>) =>
+      (await (await fetch(`${await start(env)}/api/auth/providers`)).json()) as unknown;
+    expect(await list({})).toEqual({ providers: [] });
+    expect(await list(google())).toEqual({ providers: [{ id: "google", name: "Google" }] });
+    expect(await list({ ...google(), ...github() })).toEqual({
+      providers: [
+        { id: "google", name: "Google" },
+        { id: "github", name: "GitHub" },
+      ],
+    });
   });
 
-  it("sign-in flow: callback with valid state creates session and redirects home", async () => {
-    const loginRes = await fetch(`${appUrl}/api/auth/login/google`, { redirect: "manual" });
-    const setCookieHeader = loginRes.headers.get("set-cookie") ?? "";
+  it("has no login route for an unconfigured provider", async () => {
+    const app = await start(google());
+    const res = await fetch(`${app}/api/auth/login/github`, { redirect: "manual" });
+    expect(res.status).toBe(401);
+  });
+});
 
-    // Extract the dp_oauth cookie value: find "dp_oauth=" in the header and
-    // read until the next semicolon (cookie separator) or end of string.
-    const oauthStart = setCookieHeader.indexOf("dp_oauth=");
-    expect(oauthStart).toBeGreaterThanOrEqual(0);
-    const valStart = oauthStart + "dp_oauth=".length;
-    let valEnd = setCookieHeader.indexOf(";", valStart);
-    if (valEnd < 0) valEnd = setCookieHeader.length;
-    const oauthValue = setCookieHeader.slice(valStart, valEnd);
+describe("configuration", () => {
+  it.each([
+    ["an id without its secret", () => ({ GOOGLE_CLIENT_ID: "x" })],
+    ["a secret without its id", () => ({ GITHUB_CLIENT_SECRET: "x" })],
+    ["a missing SESSION_SECRET", () => ({ ...google(), SESSION_SECRET: "" })],
+    ["a PUBLIC_URL with a path", () => ({ ...google(), PUBLIC_URL: "https://dinner.example/app" })],
+    ["a plain-http PUBLIC_URL", () => ({ ...google(), PUBLIC_URL: "http://dinner.example" })],
+    ["a malformed PUBLIC_URL", () => ({ ...google(), PUBLIC_URL: "dinner.example" })],
+  ])("refuses to start with %s", (_name, env) => {
+    expect(() => build(env())).toThrow(/must be/);
+  });
 
-    // Decode base64 → JSON to get the real state.
-    // Express may URL-encode the cookie value (e.g. "=" → "%3D").
-    const decoded = Buffer.from(decodeURIComponent(oauthValue), "base64").toString("utf-8");
-    const oauthPayload = JSON.parse(decoded) as { state: string; verifier: string; provider: string };
-    const realState = oauthPayload.state;
+  it("without PUBLIC_URL, refuses a sign-in on anything but localhost", async () => {
+    const { loadLoginConfig, appOrigin } = await import("../src/auth.js");
+    const req = (host: string) => ({ protocol: "https", get: () => host }) as never;
+    const open = loadLoginConfig(google())!;
+    expect(appOrigin(open, req("evil.example"))).toBeNull();
+    expect(appOrigin(open, req("localhost.evil.example"))).toBeNull();
+    expect(appOrigin(open, req("localhost:4000"))).toBe("https://localhost:4000");
+    const fixed = loadLoginConfig({ ...google(), PUBLIC_URL: "https://dinner.example/" })!;
+    expect(appOrigin(fixed, req("evil.example"))).toBe("https://dinner.example");
+  });
+});
 
-    // Send the callback with the same dp_oauth cookie (exact value from the header).
-    const oauthCookie = `dp_oauth=${oauthValue}`;
-    const cbRes = await fetch(
-      `${appUrl}/api/auth/callback/google?code=fake-auth-code&state=${encodeURIComponent(realState)}`,
-      { redirect: "manual", headers: { cookie: oauthCookie } },
+describe("the /api gate", () => {
+  const bearer = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
+
+  it("no provider, no API_TOKEN: open, as before", async () => {
+    const app = await start({});
+    expect(await status(`${app}/api/recipes`)).toBe(200);
+    expect(await status(`${app}/api/health`)).toBe(200);
+    // No Origin check either: nothing here relies on a cookie.
+    const init = { method: "DELETE", headers: { origin: "http://other.example" } };
+    expect(await status(`${app}/api/shopping-list/pantry`, init)).toBeLessThan(300);
+  });
+
+  it("no provider, API_TOKEN: the old token gate", async () => {
+    const app = await start({ API_TOKEN: "local-token" });
+    expect(await status(`${app}/api/recipes`)).toBe(401);
+    expect(await status(`${app}/api/recipes`, bearer("wrong"))).toBe(401);
+    expect(await status(`${app}/api/recipes`, bearer("local-token"))).toBe(200);
+  });
+
+  it("provider, no API_TOKEN: needs a session", async () => {
+    const app = await start(google());
+    for (const route of ["recipes", "meal-plan", "shopping-list", "shopping-list/pantry", "auth/me"]) {
+      expect(await status(`${app}/api/${route}`)).toBe(401);
+    }
+    expect(await status(`${app}/api/recipes`, bearer("anything"))).toBe(401);
+    expect(await status(`${app}/api/health`)).toBe(200);
+    const browser = new Browser(app);
+    await browser.signIn();
+    expect((await browser.get("/api/recipes")).status).toBe(200);
+  });
+
+  it("provider and API_TOKEN: either one passes", async () => {
+    const app = await start({ ...google(), API_TOKEN: "local-token" });
+    expect(await status(`${app}/api/recipes`)).toBe(401);
+    expect(await status(`${app}/api/recipes`, bearer("wrong"))).toBe(401);
+    expect(await status(`${app}/api/recipes`, bearer("local-token"))).toBe(200);
+    const browser = new Browser(app);
+    await browser.signIn();
+    expect((await browser.get("/api/recipes")).status).toBe(200);
+  });
+});
+
+describe("sign-in", () => {
+  it.each([
+    ["google", google, "google-sub-123", "Test User"],
+    ["github", github, "4242", "test-user"],
+  ])("%s: completes against a provider that checks everything", async (id, env, subject, displayName) => {
+    const browser = new Browser(await start(env()));
+    const res = await browser.signIn(id);
+    expect([res.status, res.headers.get("location")]).toEqual([302, "/"]);
+
+    const me = await browser.get("/api/auth/me");
+    expect(me.headers.get("cache-control")).toBe("no-store");
+    expect(await me.json()).toEqual({ id: expect.any(Number), provider: id, displayName });
+    expect(db.prepare("SELECT provider, provider_subject FROM user").all()).toEqual([
+      { provider: id, provider_subject: subject },
+    ]);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("reuses the user on the next sign-in and follows a renamed account", async () => {
+    const app = await start(github());
+    await new Browser(app).signIn("github");
+    fake.faults.githubUser = { id: 4242, login: "renamed" };
+    await new Browser(app).signIn("github");
+    expect(db.prepare("SELECT display_name FROM user").all()).toEqual([{ display_name: "renamed" }]);
+  });
+
+  it("builds the redirect URI from PUBLIC_URL, whatever the proxy forwards", async () => {
+    const app = await start({ ...google(), PUBLIC_URL: "https://dinner.example/" });
+    const browser = new Browser(app);
+    const callback = new URL(await browser.authorize("google"));
+    expect(callback.origin + callback.pathname).toBe("https://dinner.example/api/auth/callback/google");
+    // The proxy hands the callback to the backend over plain http.
+    const res = await browser.get(callback.pathname + callback.search);
+    expect([res.status, res.headers.get("location")]).toEqual([302, "/"]);
+  });
+
+  it("sets host-only, httpOnly, Secure, Lax cookies with an expiry", async () => {
+    const browser = new Browser(await start(google()));
+    const callback = await browser.authorize("google");
+    const attempt = browser.setCookies.find((c) => c.startsWith(`${ATTEMPT}=`))!;
+    await browser.get(callback);
+    const session = browser.setCookies.find((c) => c.startsWith(`${SESSION}=`))!;
+    for (const cookie of [attempt, session]) {
+      for (const flag of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age="]) expect(cookie).toContain(flag);
+      expect(cookie).not.toContain("Domain");
+    }
+    expect(browser.cookies.has(ATTEMPT)).toBe(false); // used up
+  });
+
+  it("goes home without a session when the visitor cancels", async () => {
+    const browser = new Browser(await start(google()));
+    const state = new URL(await browser.authorize("google")).searchParams.get("state");
+    const res = await browser.get(`/api/auth/callback/google?error=access_denied&state=${state}`);
+    expect([res.status, res.headers.get("location")]).toEqual([302, "/"]);
+    expect(sessionCount()).toBe(0);
+  });
+});
+
+describe("a callback that doesn't belong to this browser's attempt", () => {
+  let browser: Browser;
+  let callback: string;
+
+  beforeEach(async () => {
+    browser = new Browser(await start({ ...google(), ...github() }));
+    callback = await browser.authorize("google");
+  });
+
+  const expectRejected = async (url: string) => {
+    expect((await browser.get(url)).status).toBe(400);
+    expect(sessionCount()).toBe(0);
+  };
+
+  it("no cookie", async () => {
+    browser.cookies.clear();
+    await expectRejected(callback);
+  });
+
+  it("another state, or none, or two", async () => {
+    const cookie = browser.cookies.get(ATTEMPT)!;
+    const code = new URL(callback).searchParams.get("code");
+    for (const query of ["&state=other", "", "&state=a&state=b"]) {
+      browser.cookies.set(ATTEMPT, cookie);
+      await expectRejected(`/api/auth/callback/google?code=${code}${query}`);
+    }
+  });
+
+  it("another provider's callback", async () => {
+    await expectRejected(callback.replace("/google", "/github"));
+  });
+
+  it("a cookie this server didn't sign", async () => {
+    const [payload, signature] = browser.cookies.get(ATTEMPT)!.split(".");
+    const forged = { ...JSON.parse(Buffer.from(payload, "base64url").toString()), expiresAt: Date.now() * 2 };
+    const forgedPayload = Buffer.from(JSON.stringify(forged)).toString("base64url");
+    for (const cookie of [`${forgedPayload}.${signature}`, forgedPayload, "nonsense", "."]) {
+      browser.cookies.set(ATTEMPT, cookie);
+      await expectRejected(callback);
+    }
+  });
+
+  it("an attempt older than ten minutes", async () => {
+    const now = Date.now();
+    jest.spyOn(Date, "now").mockReturnValue(now + 11 * 60 * 1000);
+    await expectRejected(callback);
+  });
+
+  it("a replay", async () => {
+    const cookie = browser.cookies.get(ATTEMPT)!;
+    expect((await browser.get(callback)).status).toBe(302);
+    await expect(browser.get(callback)).resolves.toHaveProperty("status", 400);
+    browser.cookies.set(ATTEMPT, cookie); // even with the cookie, the code is spent
+    await expect(browser.get(callback)).resolves.toHaveProperty("status", 401);
+    expect(sessionCount()).toBe(1);
+  });
+});
+
+describe("when the provider misbehaves", () => {
+  const cases: [string, string, () => object, number][] = [
+    ["google", "the token request is refused", () => ({ token: "refuse" }), 401],
+    ["github", "the token request is refused", () => ({ token: "refuse" }), 502],
+    ["google", "the token connection drops", () => ({ token: "drop" }), 502],
+    ["github", "the token connection drops", () => ({ token: "drop" }), 502],
+    ["google", "the userinfo connection drops", () => ({ userinfo: "drop" }), 502],
+    ["github", "the user connection drops", () => ({ userinfo: "drop" }), 502],
+    ["google", "userinfo isn't JSON", () => ({ userinfo: "garbage" }), 502],
+    ["github", "the user answer isn't JSON", () => ({ userinfo: "garbage" }), 502],
+    ["google", "userinfo is about someone else", () => ({ userinfoSub: "someone-else" }), 502],
+    ["google", "the ID token has another nonce", () => ({ nonce: "other" }), 502],
+    ["google", "the ID token has another issuer", () => ({ issuer: "https://evil.example" }), 502],
+    ["google", "there is no ID token", () => ({ noIdToken: true }), 502],
+    ["github", "the user has no id", () => ({ githubUser: { login: "x" } }), 502],
+  ];
+
+  it.each(cases)("%s: %s", async (id, _what, faults, expected) => {
+    const browser = new Browser(await start({ ...google(), ...github() }));
+    const callback = await browser.authorize(id);
+    Object.assign(fake.faults, faults());
+    const res = await browser.get(callback);
+    const text = await res.text();
+
+    expect(res.status).toBe(expected);
+    expect(text).toBe(
+      JSON.stringify({ error: expected === 401 ? "Authentication failed" : "Sign-in failed, please try again" }),
     );
-    expect(cbRes.status).toBe(302);
-    expect(cbRes.headers.get("location")).toBe("/");
+    expect(sessionCount()).toBe(0);
+    expect(browser.cookies.has(SESSION)).toBe(false);
 
-    const sessionCookie = cbRes.headers.get("set-cookie") ?? "";
-    expect(sessionCookie).toContain("dp_sid=");
-    expect(sessionCookie).toContain("HttpOnly");
+    // One plain string: the provider and a message, never the error object.
+    expect(logged.mock.calls).toEqual([[expect.stringMatching(new RegExp(`^${id} sign-in failed: `))]]);
+    for (const secret of [LEAK, ACCESS_TOKEN, CLIENT_SECRET, new URL(callback).searchParams.get("code")!]) {
+      expect(loggedText()).not.toContain(secret);
+    }
+  });
 
-    const sidCookie = sessionCookie
-      .split(",")
-      .map((s) => s.trim().split(";")[0])
-      .find((c) => c.startsWith("dp_sid="));
-    expect(sidCookie).toBeTruthy();
+  it("answers 502 when discovery fails, and recovers", async () => {
+    const browser = new Browser(await start(google()));
+    fake.faults.discovery = "drop";
+    const res = await browser.get("/api/auth/login/google");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "Sign-in failed, please try again" });
+    delete fake.faults.discovery;
+    expect((await browser.signIn()).status).toBe(302);
+  });
 
-    const { status, body } = await fetchJson(`${appUrl}/api/auth/me`, {
-      headers: { cookie: sidCookie! },
+  it("never uses plain http with an https issuer", async () => {
+    const issuer = "https://issuer.example";
+    const realFetch = globalThis.fetch;
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (!String(input).startsWith(issuer)) return realFetch(input, init);
+      return Response.json({
+        issuer,
+        authorization_endpoint: "http://issuer.example/authorize",
+        token_endpoint: "http://issuer.example/token",
+      });
     });
-    expect(status).toBe(200);
-    expect(body.displayName).toBe("Test User");
-    expect(body.provider).toBe("google");
+    const app = await start({ ...google(), GOOGLE_ISSUER_URL: issuer });
+    expect((await new Browser(app).get("/api/auth/login/google")).status).toBe(502);
+    expect(loggedText()).toContain("only requests to HTTPS are allowed");
+  });
+});
+
+describe("sessions", () => {
+  let app: string;
+  let browser: Browser;
+
+  beforeEach(async () => {
+    app = await start({ ...google(), PUBLIC_URL: "https://dinner.example" });
+    browser = new Browser(app);
+    const callback = new URL(await browser.authorize("google"));
+    await browser.get(callback.pathname + callback.search);
+    expect(sessionCount()).toBe(1);
+  });
+
+  const expire = () => db.prepare("UPDATE session SET expires_at = ?").run(new Date(Date.now() - 1000).toISOString());
+
+  it("stores only the token's hash, which is no use as a cookie", async () => {
+    const token = browser.cookies.get(SESSION)!;
+    const { token: stored } = db.prepare("SELECT token FROM session").get() as { token: string };
+    expect(stored).toBe(crypto.createHash("sha256").update(token).digest("hex"));
+    browser.cookies.set(SESSION, stored);
+    expect((await browser.get("/api/recipes")).status).toBe(401);
+  });
+
+  it.each(["/api/auth/me", "/api/recipes"])("an expired one gets 401 from %s and is deleted", async (route) => {
+    expire();
+    expect((await browser.get(route)).status).toBe(401);
+    expect(browser.cookies.has(SESSION)).toBe(false);
+    expect(sessionCount()).toBe(0);
+  });
+
+  it("expired ones are deleted at start", async () => {
+    expire();
+    await start(google());
+    expect(sessionCount()).toBe(0);
+  });
+
+  it("signing in again replaces the token and drops the old session", async () => {
+    const before = browser.cookies.get(SESSION)!;
+    const callback = new URL(await browser.authorize("google"));
+    await browser.get(callback.pathname + callback.search);
+    expect(browser.cookies.get(SESSION)).not.toBe(before);
+    expect(sessionCount()).toBe(1);
+  });
+
+  it("never adopts a token the browser brought along", async () => {
+    const planted = new Browser(app);
+    planted.cookies.set(SESSION, "planted");
+    const callback = new URL(await planted.authorize("google"));
+    await planted.get(callback.pathname + callback.search);
+    expect(planted.cookies.get(SESSION)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("sign-out ends it on the server too", async () => {
+    const token = browser.cookies.get(SESSION)!;
+    const res = await browser.get("/api/auth/logout", {
+      method: "POST",
+      headers: { origin: "https://dinner.example" },
+    });
+    expect(res.status).toBe(200);
+    expect(browser.cookies.has(SESSION)).toBe(false);
+    browser.cookies.set(SESSION, token);
+    expect((await browser.get("/api/auth/me")).status).toBe(401);
+    expect(sessionCount()).toBe(0);
+  });
+
+  it("sign-out without a session is fine", async () => {
+    expect(await status(`${app}/api/auth/logout`, { method: "POST" })).toBe(200);
+  });
+
+  it("rejects state changes from another origin, sign-out included", async () => {
+    for (const origin of ["https://evil.example", "https://sibling.dinner.example", "http://dinner.example", "null"]) {
+      const headers = { origin };
+      expect((await browser.get("/api/auth/logout", { method: "POST", headers })).status).toBe(403);
+      expect((await browser.get("/api/shopping-list/pantry", { method: "DELETE", headers })).status).toBe(403);
+    }
+    expect((await browser.get("/api/auth/me")).status).toBe(200);
+    const headers = { origin: "https://dinner.example" };
+    expect((await browser.get("/api/shopping-list/pantry", { method: "DELETE", headers })).status).toBeLessThan(300);
   });
 });
