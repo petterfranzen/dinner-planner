@@ -28,6 +28,10 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # <provider>:<subject> of the user who adopts rows written before
+      # per-user data existed, on their next sign-in; see "Per-user data" in
+      # the README. Leave it unset and those rows stay hidden.
+      CLAIM_LEGACY_DATA_FOR: ${CLAIM_LEGACY_DATA_FOR:-}
     volumes:
       - backend-data:/app/data
     # Loopback only: browsers go through nginx (frontend), which reaches
