@@ -539,3 +539,26 @@ footer {
 .user-info button {
   min-height: 44px;
 }
+
+/* --- Settings --- */
+
+.settings h2 {
+  margin-bottom: 0.25rem;
+}
+
+.settings .hint {
+  margin-top: 0;
+}
+
+.settings .danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  margin: 0.5rem 0;
+}
+
+.settings .danger:hover,
+.settings .danger:focus-visible {
+  border-color: var(--danger);
+  outline: 2px solid var(--danger);
+  outline-offset: 1px;
+}

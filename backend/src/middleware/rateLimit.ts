@@ -5,6 +5,8 @@ export interface RateLimitOptions {
   windowMs: number;
   /** Maximum requests allowed per client key within one window. */
   max: number;
+  /** What counts as one client. Defaults to the client IP. */
+  key?: (req: Request) => string;
 }
 
 /**
@@ -13,12 +15,13 @@ export interface RateLimitOptions {
  * on. Once a client exceeds `max` within the window it gets a 429 with a
  * generic body (plus Retry-After) and nothing that describes the limit.
  */
-export function createRateLimiter({ windowMs, max }: RateLimitOptions) {
+export function createRateLimiter({ windowMs, max, key: clientKey }: RateLimitOptions) {
   const hits = new Map<string, { count: number; resetAt: number }>();
+  const keyOf = clientKey ?? ((req: Request) => req.ip ?? "unknown");
 
   return function rateLimit(req: Request, res: Response, next: NextFunction): void {
     const now = Date.now();
-    const key = req.ip ?? "unknown";
+    const key = keyOf(req);
 
     let entry = hits.get(key);
     if (!entry || now >= entry.resetAt) {

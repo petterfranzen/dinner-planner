@@ -19,6 +19,7 @@ export interface RecipeIngredientRow {
 
 export interface RecipeRow {
   id: number;
+  user_id: number | null;
   title: string;
   servings: number;
   instructions: string;
@@ -36,6 +37,7 @@ export type MealType = (typeof MEAL_TYPES)[number];
 
 export interface MealPlanEntryRow {
   id: number;
+  user_id: number | null;
   week_start_date: string;
   day_of_week: number;
   meal_type: string;

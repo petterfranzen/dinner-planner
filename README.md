@@ -21,8 +21,8 @@ before relying on this for anything more than a household MVP.
    message instead of guessing at arbitrary HTML.
 2. **Weekly plan** — a Mon–Sun grid (breakfast/lunch/dinner rows) where
    either person can assign a recipe to a day, or just leave a free-text
-   note ("leftovers", "eating out"). It's shared state, not per-person —
-   see limitations.
+   note ("leftovers", "eating out"). With social login on, each user's plan
+   is their own — see [Per-user data](#per-user-data).
 3. **Shopping list** — aggregates every ingredient from the week's planned
    recipes into one list, grouped into rough categories (Produce, Dairy,
    Meat & Fish, Bakery, Frozen, Pantry, Other), with best-effort combining
@@ -112,9 +112,20 @@ a non-Docker run).
   `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — sign-in, off by default. See
   [Social login](#social-login-optional).
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
-  client IP may make per window. Default `10`.
+  user may make per window (a signed-in request is counted per user, an
+  anonymous one per client IP). Default `10`.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
+- `SIGNIN_RATE_LIMIT_MAX` / `SIGNIN_RATE_LIMIT_WINDOW_MS` — the same cap on
+  sign-in attempts (`/api/auth/login/*` and the callback), keyed by client IP
+  because there is no user yet. Defaults `20` per `900000` ms.
+- `MAX_RECIPES_PER_USER` — the most recipes one user may keep. Default `500`;
+  a create or import over it returns `429`.
+- `MAX_BODY_SIZE` — the request body cap for the JSON API, as an
+  [express.json size string](https://expressjs.com/en/api.html#express.json).
+  Default `1mb`; over it is a `413`.
+- `CLAIM_LEGACY_DATA_FOR` — `<provider>:<subject>` naming the user who adopts
+  the pre-existing rows on sign-in; see [Per-user data](#per-user-data).
 
 The rate limit keys on the client IP, which the backend reads from the
 `X-Forwarded-For` header. `TRUST_PROXY_HOPS` (default `1`) says how many proxies
@@ -145,9 +156,10 @@ Once a provider is configured, signed-out visitors see a landing page, and every
 `/api` route except `/api/health` and `/api/auth/*` needs a session *or* a valid
 `API_TOKEN` bearer (`401` otherwise).
 
-**Everyone who signs in still shares the same recipes and plans**, and anyone
-with a Google or GitHub account can sign in. Don't put it on the public internet
-until data is kept per user.
+**Each signed-in user has their own recipes, meal plans and pantry marks**;
+nobody can see or change another user's. Anyone with a Google or GitHub account
+can still sign in, so a public deployment is only as private as those accounts
+— see the limitations below.
 
 Set these in the shell or an untracked `.env` file next to `docker-compose.yml`:
 
@@ -176,6 +188,23 @@ How it works: the sign-in uses state, PKCE and (Google) a nonce. A session lasts
 token's SHA-256. State-changing requests must come from `PUBLIC_URL` or
 `CORS_ORIGINS`. The `user` table stores the provider, its user id and a display
 name, never an email, and nothing logs tokens or emails.
+
+### Per-user data
+
+`recipe`, `meal_plan_entry` and `pantry_have_user` each carry a nullable
+`user_id`. Every query is scoped to the session's user, so another user's id in
+a URL or a body is a `404`, not a `403` — ids cannot be probed. The shopping
+list and its export are built from the signed-in user's own plan.
+
+Rows written before per-user data existed have `user_id` NULL and are **hidden
+from every signed-in user** until claimed. On sign-in, the user named by
+`CLAIM_LEGACY_DATA_FOR=<provider>:<subject>` (for example
+`google:123456789012345678901`) adopts them, once, and nothing is left to claim
+afterwards. Leave it unset and they stay hidden forever. The old `pantry_have`
+table is copied into `pantry_have_user` once and kept until the next release.
+
+Settings → **Delete my account** removes the user and every row they own, in one
+transaction.
 
 ## ICA export research findings
 
@@ -229,9 +258,11 @@ ordinary log lines.
 ## Data model / where things live
 
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
-  `recipe_ingredient`, `meal_plan_entry`, `user`, `session`).
-  The `user` and `session` tables support optional social login; see
-  [Social login](#social-login-optional).
+  `recipe_ingredient`, `meal_plan_entry`, `pantry_have` (legacy),
+  `pantry_have_user`, `user`, `session`). Recipes, plans and pantry marks carry
+  a nullable `user_id`; see [Per-user data](#per-user-data). `backend/src/db.ts`
+  adds that column (and rebuilds `meal_plan_entry`'s key) on an existing
+  database, once.
 - `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
 - `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
 - `backend/src/session.ts` — session cookies and rows.
@@ -255,19 +286,17 @@ ordinary log lines.
 
 Read this before trusting the app with real weekly planning:
 
-- **No accounts, no login, shared state** — unless social login is
-  configured (see [Social login](#social-login-optional)). Without it,
-  the app assumes it runs privately on the household's own network (or
-  the couple's own tunnel/VPN), the same way `flight-tracker` has no
-  login and is just reachable on the LAN. Anyone who can reach the URL
-  can see and edit everything — recipes and the plan are a single shared
-  household resource, not per-person. With social login enabled the web
-  UI shows a sign-in landing page; every `/api` route except auth and
-  health then requires a session.
-- **Meal-plan edits aren't real-time/collaborative.** Both people see the
-  same data, but there's no live sync (websockets, etc.) — if you both
-  edit the same day/slot within moments of each other, last save wins,
-  same as two people editing one spreadsheet cell.
+- **Login is optional; without it the data is shared.** With social login
+  configured, each user has their own recipes, meal plans and pantry marks and
+  cannot see or change another's. Without it, the app assumes it runs privately
+  on the household's own network (or the couple's own tunnel/VPN), the same way
+  `flight-tracker` has no login and is just reachable on the LAN — anyone who
+  can reach the URL can see and edit everything, a single shared household
+  resource, not per-person.
+- **Meal-plan edits aren't real-time/collaborative.** There's no live sync
+  (websockets, etc.), so the same user editing the same day/slot from two
+  devices within moments of each other is last-save-wins, same as editing one
+  spreadsheet cell. Different users' plans are independent.
 - **Recipe import sites actually tested:**
   - **BBC Good Food** — tested against a real page
     (`bbcgoodfood.com/recipes/easy-pancakes`); its `schema.org/Recipe`

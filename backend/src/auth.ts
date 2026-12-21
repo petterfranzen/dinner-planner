@@ -3,6 +3,7 @@ import type { Request, RequestHandler, Response, Router } from "express";
 import { Router as createRouter } from "express";
 import * as oidc from "openid-client";
 import { db } from "./db.js";
+import { createRateLimiter } from "./middleware/rateLimit.js";
 import { COOKIE_OPTIONS, deleteExpiredSessions, endSession, readCookie, sessionUser, startSession } from "./session.js";
 
 // ---- configuration ----
@@ -218,6 +219,36 @@ function upsertUser(provider: string, profile: Profile): number {
   return row.id;
 }
 
+/**
+ * The signed-in user adopts every row that is still owned by nobody
+ * (user_id IS NULL) when CLAIM_LEGACY_DATA_FOR names them, as
+ * "<provider>:<subject>". Unset leaves the legacy rows hidden. Re-running is
+ * harmless: once nothing is NULL-owned there is nothing to move, and a row
+ * that would collide with data the user already has is left alone (OR IGNORE).
+ */
+function claimLegacyData(provider: string, subject: string, userId: number): void {
+  const target = process.env.CLAIM_LEGACY_DATA_FOR?.trim();
+  if (!target || target !== `${provider}:${subject}`) return;
+  const claim = db.transaction(() => {
+    for (const table of ["recipe", "meal_plan_entry", "pantry_have_user"]) {
+      db.prepare(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id IS NULL`).run(userId);
+    }
+  });
+  claim();
+}
+
+/** Removes a user and everything they own, in one transaction. */
+function deleteAccount(userId: number): void {
+  const remove = db.transaction(() => {
+    db.prepare("DELETE FROM recipe WHERE user_id = ?").run(userId); // ingredients cascade
+    db.prepare("DELETE FROM meal_plan_entry WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM pantry_have_user WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM session WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM user WHERE id = ?").run(userId);
+  });
+  remove();
+}
+
 function mountProvider(router: Router, provider: Provider, config: LoginConfig): void {
   const callbackPath = `/api/auth/callback/${provider.id}`;
 
@@ -291,7 +322,9 @@ function mountProvider(router: Router, provider: Provider, config: LoginConfig):
       });
       const profile = await provider.fetchProfile(cfg, tokens);
 
-      startSession(req, res, upsertUser(provider.id, profile));
+      const userId = upsertUser(provider.id, profile);
+      claimLegacyData(provider.id, profile.subject, userId);
+      startSession(req, res, userId);
       res.redirect("/");
     }),
   );
@@ -313,6 +346,16 @@ export function authRouter(config: LoginConfig | null): Router {
   });
   if (!config) return router;
 
+  // A cap on sign-in attempts, before the provider routes so it also covers a
+  // burst of callbacks. Keyed by client IP: there is no user yet. Over the cap
+  // is a 429, so a password-less login cannot be hammered either.
+  const limitSignIn = createRateLimiter({
+    windowMs: Number(process.env.SIGNIN_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
+    max: Number(process.env.SIGNIN_RATE_LIMIT_MAX ?? 20),
+  });
+  router.use("/api/auth/login", limitSignIn);
+  router.use("/api/auth/callback", limitSignIn);
+
   deleteExpiredSessions();
   for (const provider of config.providers) mountProvider(router, provider, config);
 
@@ -325,6 +368,15 @@ export function authRouter(config: LoginConfig | null): Router {
     const user = sessionUser(req, res);
     if (user) res.json(user);
     else res.status(401).json({ error: "Not signed in" });
+  });
+
+  // "Delete my account": the user and every row they own go in one go.
+  router.delete("/api/auth/account", (req, res) => {
+    const user = sessionUser(req, res);
+    if (!user) return res.status(401).json({ error: "Not signed in" });
+    deleteAccount(user.id);
+    endSession(req, res);
+    res.json({ ok: true });
   });
 
   return router;

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { db } from "../db.js";
+import { ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
@@ -33,9 +34,9 @@ mealPlanRouter.get("/", (req, res) => {
       `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
        FROM meal_plan_entry mpe
        LEFT JOIN recipe r ON r.id = mpe.recipe_id
-       WHERE mpe.week_start_date = ?`,
+       WHERE mpe.week_start_date = ? AND mpe.user_id IS ?`,
     )
-    .all(week);
+    .all(week, ownerId(req));
   res.json({ weekStartDate: week, entries });
 });
 
@@ -80,10 +81,9 @@ function upsertError(body: UpsertBody): string | null {
 }
 
 // PUT /api/meal-plan/:week/:day/:mealType
-// Upserts a single day+meal slot. Shared state on purpose - there's no
-// per-user ownership of a slot, so whichever of the two people saves last
-// wins, same as editing a shared doc. Fine for two people on one household
-// network; see README.
+// Upserts a single day+meal slot for the signed-in user. Each user's plan is
+// their own (meal_plan_entry is unique per user), so two people can plan the
+// same evening without clobbering each other.
 mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const { week, day, mealType } = slotOf(req.params);
   const error = slotError(week, day, mealType);
@@ -93,17 +93,19 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const bodyError = upsertError(body);
   if (bodyError) return res.status(400).json({ error: bodyError });
 
+  const owner = ownerId(req);
   if (body.recipeId != null) {
-    const exists = db.prepare(`SELECT 1 FROM recipe WHERE id = ?`).get(body.recipeId);
+    const exists = db.prepare(`SELECT 1 FROM recipe WHERE id = ? AND user_id IS ?`).get(body.recipeId, owner);
     if (!exists) return res.status(400).json({ error: "recipeId does not exist" });
   }
 
   db.prepare(
-    `INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
-     VALUES (@week, @day, @mealType, @recipeId, @servingsOverride, @note)
-     ON CONFLICT (week_start_date, day_of_week, meal_type)
+    `INSERT INTO meal_plan_entry (user_id, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
+     VALUES (@user, @week, @day, @mealType, @recipeId, @servingsOverride, @note)
+     ON CONFLICT (user_id, week_start_date, day_of_week, meal_type)
      DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride, note = @note`,
   ).run({
+    user: owner,
     week,
     day,
     mealType,
@@ -117,9 +119,9 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
       `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
        FROM meal_plan_entry mpe
        LEFT JOIN recipe r ON r.id = mpe.recipe_id
-       WHERE mpe.week_start_date = ? AND mpe.day_of_week = ? AND mpe.meal_type = ?`,
+       WHERE mpe.week_start_date = ? AND mpe.day_of_week = ? AND mpe.meal_type = ? AND mpe.user_id IS ?`,
     )
-    .get(week, day, mealType) as MealPlanEntryRow | undefined;
+    .get(week, day, mealType, owner) as MealPlanEntryRow | undefined;
 
   res.json(entry);
 });
@@ -130,8 +132,8 @@ mealPlanRouter.delete("/:week/:day/:mealType", (req, res) => {
   if (error || !week) return res.status(400).json({ error });
 
   db.prepare(
-    `DELETE FROM meal_plan_entry WHERE week_start_date = ? AND day_of_week = ? AND meal_type = ?`,
-  ).run(week, day, mealType);
+    `DELETE FROM meal_plan_entry WHERE week_start_date = ? AND day_of_week = ? AND meal_type = ? AND user_id IS ?`,
+  ).run(week, day, mealType, ownerId(req));
 
   res.status(204).send();
 });

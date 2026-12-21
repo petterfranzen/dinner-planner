@@ -1,25 +1,26 @@
 import { Router } from "express";
 import { db } from "../db.js";
+import { ownerId } from "../owner.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { buildShoppingList } from "../services/shoppingList.js";
 import { toCsv, toPlainText } from "../services/icaExport.js";
 
 export const shoppingListRouter = Router();
 
-function plannedRecipesForWeek(week: string) {
+function plannedRecipesForWeek(week: string, owner: number | null) {
   return db
     .prepare(
       `SELECT recipe_id AS recipeId, servings_override AS servingsOverride
        FROM meal_plan_entry
-       WHERE week_start_date = ? AND recipe_id IS NOT NULL`,
+       WHERE week_start_date = ? AND recipe_id IS NOT NULL AND user_id IS ?`,
     )
-    .all(week) as { recipeId: number; servingsOverride: number | null }[];
+    .all(week, owner) as { recipeId: number; servingsOverride: number | null }[];
 }
 
 // GET /api/shopping-list?week=YYYY-MM-DD
 shoppingListRouter.get("/", (req, res) => {
   const week = mondayOf(typeof req.query.week === "string" ? req.query.week : todayIso());
-  const planned = plannedRecipesForWeek(week);
+  const planned = plannedRecipesForWeek(week, ownerId(req));
   const items = buildShoppingList(planned);
   res.json({ weekStartDate: week, items });
 });
@@ -32,7 +33,7 @@ shoppingListRouter.get("/", (req, res) => {
 shoppingListRouter.get("/export", (req, res) => {
   const week = mondayOf(typeof req.query.week === "string" ? req.query.week : todayIso());
   const format = req.query.format === "csv" ? "csv" : "txt";
-  const planned = plannedRecipesForWeek(week);
+  const planned = plannedRecipesForWeek(week, ownerId(req));
   const items = buildShoppingList(planned);
 
   if (format === "csv") {

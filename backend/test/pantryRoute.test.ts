@@ -36,7 +36,7 @@ describe("GET /api/shopping-list/pantry", () => {
     const res = await fetch(`${base}/api/shopping-list/pantry`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ names: ["onion", "salt"] });
-    expect(prepare).toHaveBeenCalledWith("SELECT name FROM pantry_have WHERE have = 1");
+    expect(prepare).toHaveBeenCalledWith("SELECT name FROM pantry_have_user WHERE have = 1 AND user_id IS ?");
   });
 
   it("returns an empty list when nothing is marked", async () => {
@@ -80,10 +80,10 @@ describe("PUT /api/shopping-list/pantry", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ have: true });
-    expect(prepare).toHaveBeenCalledWith("SELECT have FROM pantry_have WHERE name = ?");
-    expect(prepare).toHaveBeenCalledWith("INSERT INTO pantry_have (name, have) VALUES (?, 1)");
-    expect(get).toHaveBeenCalledWith("salt");
-    expect(run).toHaveBeenCalledWith("salt");
+    expect(prepare).toHaveBeenCalledWith("SELECT have FROM pantry_have_user WHERE name = ? AND user_id IS ?");
+    expect(prepare).toHaveBeenCalledWith("INSERT INTO pantry_have_user (user_id, name, have) VALUES (?, ?, 1)");
+    expect(get).toHaveBeenCalledWith("salt", null);
+    expect(run).toHaveBeenCalledWith(null, "salt");
   });
 
   it("toggles an existing entry off and returns have: false", async () => {
@@ -97,7 +97,7 @@ describe("PUT /api/shopping-list/pantry", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ have: false });
-    expect(run).toHaveBeenCalledWith(0, "onion");
+    expect(run).toHaveBeenCalledWith(0, "onion", null);
   });
 
   it("toggles an existing entry back on and returns have: true", async () => {
@@ -111,7 +111,7 @@ describe("PUT /api/shopping-list/pantry", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ have: true });
-    expect(run).toHaveBeenCalledWith(1, "onion");
+    expect(run).toHaveBeenCalledWith(1, "onion", null);
   });
 });
 
@@ -122,7 +122,7 @@ describe("DELETE /api/shopping-list/pantry", () => {
     const res = await fetch(`${base}/api/shopping-list/pantry`, { method: "DELETE" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({});
-    expect(prepare).toHaveBeenCalledWith("DELETE FROM pantry_have");
+    expect(prepare).toHaveBeenCalledWith("DELETE FROM pantry_have_user WHERE user_id IS ?");
     expect(run).toHaveBeenCalled();
   });
 });
