@@ -115,25 +115,33 @@ function parsePublicUrl(raw: string | undefined): string | null {
 }
 
 /**
- * Reads the sign-in settings. Returns null when no provider is configured.
- * Throws on a half-finished configuration rather than falling back to the
- * open, no-login mode.
+ * Reads the sign-in settings; an empty variable counts as unset. Returns null
+ * when none is set. Throws on a half-finished configuration rather than falling
+ * back to the open, no-login mode.
  */
 export function loadLoginConfig(env: NodeJS.ProcessEnv = process.env): LoginConfig | null {
+  const read = (name: string) => env[name]?.trim() || undefined;
   const providers: Provider[] = [];
   const add = (prefix: "GOOGLE" | "GITHUB", create: typeof googleProvider, defaultIssuer: string) => {
-    const id = env[`${prefix}_CLIENT_ID`];
-    const secret = env[`${prefix}_CLIENT_SECRET`];
+    const id = read(`${prefix}_CLIENT_ID`);
+    const secret = read(`${prefix}_CLIENT_SECRET`);
     if (!id && !secret) return;
     if (!id || !secret) throw new Error(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET must be set together`);
-    providers.push(create(id, secret, new URL(env[`${prefix}_ISSUER_URL`] || defaultIssuer)));
+    providers.push(create(id, secret, new URL(read(`${prefix}_ISSUER_URL`) || defaultIssuer)));
   };
   add("GOOGLE", googleProvider, "https://accounts.google.com");
   add("GITHUB", githubProvider, "https://github.com");
-  if (providers.length === 0) return null;
-
-  if (!env.SESSION_SECRET) throw new Error("SESSION_SECRET must be set when a sign-in provider is configured");
-  return { providers, sessionSecret: env.SESSION_SECRET, publicOrigin: parsePublicUrl(env.PUBLIC_URL) };
+  const publicOrigin = parsePublicUrl(read("PUBLIC_URL"));
+  const sessionSecret = read("SESSION_SECRET");
+  if (providers.length === 0) {
+    if (!publicOrigin && !sessionSecret) return null;
+    throw new Error(
+      "PUBLIC_URL or SESSION_SECRET is set but no sign-in provider is: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, " +
+        "or the GITHUB_ pair, must be set too (unset all of them to run without a login)",
+    );
+  }
+  if (!sessionSecret) throw new Error("SESSION_SECRET must be set when a sign-in provider is configured");
+  return { providers, sessionSecret, publicOrigin };
 }
 
 /**
@@ -182,18 +190,19 @@ function openAttempt(sealed: string, secret: string): Attempt | null {
 
 // ---- handlers ----
 
+/**
+ * Back to the app, which shows a message of its own (see App.tsx). The flag is
+ * fixed: nothing from the provider or the request goes into the URL.
+ */
+const signInFailed = (res: Response) => res.redirect("/?signin=failed");
+
 /** Express 4 ignores a rejected promise, which would leave the request hanging. */
 function guarded(provider: Provider, handler: (req: Request, res: Response) => Promise<void>): RequestHandler {
   return (req, res) => {
     handler(req, res).catch((e: unknown) => {
       // Only the message: the error object can carry the provider's response.
       console.error(`${provider.id} sign-in failed: ${e instanceof Error ? e.message : "unknown error"}`);
-      const refused =
-        e instanceof oidc.AuthorizationResponseError ||
-        e instanceof oidc.WWWAuthenticateChallengeError ||
-        (e instanceof oidc.ResponseBodyError && e.status < 500);
-      if (refused) res.status(401).json({ error: "Authentication failed" });
-      else res.status(502).json({ error: "Sign-in failed, please try again" });
+      signInFailed(res);
     });
   };
 }
@@ -222,7 +231,7 @@ function mountProvider(router: Router, provider: Provider, config: LoginConfig):
       const origin = appOrigin(config, req);
       if (!origin) {
         console.error("sign-in refused: set PUBLIC_URL to use it on anything but localhost");
-        res.status(500).json({ error: "Sign-in is not set up for this address" });
+        signInFailed(res);
         return;
       }
       const cfg = await connect();
@@ -254,19 +263,15 @@ function mountProvider(router: Router, provider: Provider, config: LoginConfig):
     guarded(provider, async (req, res) => {
       const sealed = readCookie(req, ATTEMPT_COOKIE);
       if (!sealed) {
-        res.status(400).json({ error: "Missing OAuth state cookie" });
+        signInFailed(res);
         return;
       }
       res.clearCookie(ATTEMPT_COOKIE, COOKIE_OPTIONS); // single use
 
       const attempt = openAttempt(sealed, config.sessionSecret);
-      if (!attempt) {
-        res.status(400).json({ error: "Invalid OAuth state cookie" });
-        return;
-      }
       const origin = appOrigin(config, req);
-      if (!origin || attempt.provider !== provider.id || attempt.state !== req.query.state) {
-        res.status(400).json({ error: "State mismatch" });
+      if (!attempt || !origin || attempt.provider !== provider.id || attempt.state !== req.query.state) {
+        signInFailed(res);
         return;
       }
       if (req.query.error === "access_denied") {

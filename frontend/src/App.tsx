@@ -20,6 +20,8 @@ export default function App() {
   const [providers, setProviders] = useState<AuthProvider[] | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  // The backend sends a failed sign-in back here with this flag.
+  const [signInFailed, setSignInFailed] = useState(() => window.location.search === "?signin=failed");
 
   const loadAuth = useCallback(async () => {
     setAuthError(null);
@@ -34,10 +36,13 @@ export default function App() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
+    // So that a reload or a bookmark doesn't repeat the message.
+    if (window.location.search === "?signin=failed") window.history.replaceState(null, "", "/");
     loadAuth();
   }, [loadAuth]);
 
   const handleLogout = () => {
+    setSignInFailed(false);
     setAuthError(null);
     api.logout().then(
       () => setUser(null),
@@ -73,6 +78,11 @@ export default function App() {
             <>
               <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
               <p>Sign in to get started.</p>
+              {signInFailed && (
+                <p className="error" role="alert">
+                  Sign-in didn't work. Please try again.
+                </p>
+              )}
               <div className="sign-in-buttons">
                 {providers.map((p) => (
                   <a key={p.id} href={`/api/auth/login/${p.id}`} className="button-link sign-in">

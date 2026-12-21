@@ -10,17 +10,23 @@ import { shoppingListRouter } from "./routes/shoppingListRoute.js";
 import { pantryRouter } from "./routes/pantryRoute.js";
 import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 
-/** Builds the whole API from the environment. Throws on a broken login config. */
+/** How many proxies in front of the backend to trust; one (nginx) by default. */
+function proxyHops(raw: string | undefined): number {
+  const value = raw?.trim() || "1";
+  if (!/^\d$/.test(value)) throw new Error("TRUST_PROXY_HOPS must be a whole number from 0 to 9");
+  return Number(value);
+}
+
+/** Builds the whole API from the environment. Throws on a broken configuration. */
 export function createApp(): express.Express {
   const app = express();
 
   // Behind nginx (in Docker) the backend sees the proxy's address, not the
   // client's. Trusting one hop lets the per-IP import limiter key on the real
   // client via the X-Forwarded-For entry nginx appends (see frontend/nginx.conf).
-  // This must match the deployment: compose publishes port 4000 on loopback only,
-  // so remote clients always come through nginx. Without a proxy in front, a
-  // client's own X-Forwarded-For would become req.ip (see README).
-  app.set("trust proxy", 1);
+  // The number must match the deployment, or clients can fake their address or
+  // all share one (see README).
+  app.set("trust proxy", proxyHops(process.env.TRUST_PROXY_HOPS));
 
   // Security headers on every API response. The SPA's own headers (and its CSP,
   // tuned to the Vite build) are set by nginx; these cover the JSON API.

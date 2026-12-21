@@ -116,13 +116,15 @@ a non-Docker run).
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
 
-The rate limit keys on the client IP. The backend trusts exactly **one**
-proxy hop (`trust proxy` = 1 in `backend/src/app.ts`) and takes the client
-from the last `X-Forwarded-For` entry, which nginx appends. That matches the
-compose setup, where only nginx can reach the backend from other machines. If
-you deploy it differently, keep it matched: with no proxy in front, a client
-could send its own `X-Forwarded-For` and dodge the limit, so set `trust proxy`
-to `false`; with an extra proxy (a tunnel) in front of nginx, raise it to 2.
+The rate limit keys on the client IP, which the backend reads from the
+`X-Forwarded-For` header. `TRUST_PROXY_HOPS` (default `1`) says how many proxies
+stand in front of the backend, and must match the deployment:
+
+- `1` — one proxy, as in the compose setup (nginx).
+- `2` — a tunnel or TLS proxy in front of nginx. With `1`, all visitors would
+  share a single import limit.
+- `0` — no proxy. With anything higher, a client could send its own
+  `X-Forwarded-For` and dodge the limit.
 
 The backend container runs as the unprivileged `node` user. A `backend-data`
 volume created by an older, root-run image keeps root-owned files; hand it to
@@ -163,9 +165,11 @@ Set these in the shell or an untracked `.env` file next to `docker-compose.yml`:
 - `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — for tests with a fake provider
   only; not passed through by compose.
 
-A provider with neither id nor secret is not offered. Half a pair, a missing
-`SESSION_SECRET` or a bad `PUBLIC_URL` stops the backend at start, so a typo
-can't leave the app open.
+A provider with neither id nor secret is not offered. The backend refuses to
+start when half a pair is missing, when a provider has no `SESSION_SECRET`, when
+`PUBLIC_URL` or `SESSION_SECRET` is set without any provider, or when
+`PUBLIC_URL` is malformed, so a lost variable can't leave the app open. An empty
+value counts as unset; with all of them unset the app runs without a login.
 
 How it works: the sign-in uses state, PKCE and (Google) a nonce. A session lasts
 7 days, in an httpOnly, Secure, SameSite=Lax cookie; the database holds only the

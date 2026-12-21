@@ -23,6 +23,7 @@ const AUTH_VARS = [
   "PUBLIC_URL",
   "API_TOKEN",
   "CORS_ORIGINS",
+  "TRUST_PROXY_HOPS",
 ];
 
 let fake: Awaited<ReturnType<typeof startFakeProvider>>;
@@ -123,6 +124,9 @@ class Browser {
 }
 
 const status = async (url: string, init?: RequestInit) => (await fetch(url, init)).status;
+/** Failures land back in the app with a fixed flag, nothing from the provider. */
+const expectSentBack = (res: Response) =>
+  expect([res.status, res.headers.get("location")]).toEqual([302, "/?signin=failed"]);
 const sessionCount = () => (db.prepare("SELECT count(*) AS n FROM session").get() as { n: number }).n;
 const loggedText = () => logged.mock.calls.map((args) => args.map((a) => String((a as Error)?.stack ?? a)).join(" ")).join("\n");
 
@@ -153,10 +157,35 @@ describe("configuration", () => {
     ["a secret without its id", () => ({ GITHUB_CLIENT_SECRET: "x" })],
     ["a missing SESSION_SECRET", () => ({ ...google(), SESSION_SECRET: "" })],
     ["a PUBLIC_URL with a path", () => ({ ...google(), PUBLIC_URL: "https://dinner.example/app" })],
+    ["PUBLIC_URL and SESSION_SECRET but no provider", () => ({ PUBLIC_URL: "https://dinner.example", SESSION_SECRET: "x" })],
+    ["only PUBLIC_URL", () => ({ PUBLIC_URL: "https://dinner.example" })],
+    ["only SESSION_SECRET", () => ({ SESSION_SECRET: "x", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" })],
+    ["a malformed PUBLIC_URL and no provider", () => ({ PUBLIC_URL: "dinner.example" })],
+    ["a TRUST_PROXY_HOPS that isn't a whole number", () => ({ TRUST_PROXY_HOPS: "true" })],
+    ["a negative TRUST_PROXY_HOPS", () => ({ TRUST_PROXY_HOPS: "-1" })],
     ["a plain-http PUBLIC_URL", () => ({ ...google(), PUBLIC_URL: "http://dinner.example" })],
     ["a malformed PUBLIC_URL", () => ({ ...google(), PUBLIC_URL: "dinner.example" })],
   ])("refuses to start with %s", (_name, env) => {
     expect(() => build(env())).toThrow(/must be/);
+  });
+
+  it("starts without a login when every variable is empty, as compose passes them", async () => {
+    const app = await start(Object.fromEntries(AUTH_VARS.map((name) => [name, ""])));
+    expect(await status(`${app}/api/recipes`)).toBe(200);
+  });
+
+  it.each([
+    ["", "10.0.0.1"], // nginx only: the last entry is the client
+    ["2", "203.0.113.7"], // tunnel, then nginx: the last entry is the tunnel
+  ])("TRUST_PROXY_HOPS=%j takes the client address from the right proxy", async (hops, expected) => {
+    const app = build({ TRUST_PROXY_HOPS: hops });
+    const req = Object.create(app.request, {
+      headers: { value: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } },
+      socket: { value: { remoteAddress: "127.0.0.1" } },
+      connection: { value: { remoteAddress: "127.0.0.1" } },
+      app: { value: app },
+    }) as { ip: string };
+    expect(req.ip).toBe(expected);
   });
 
   it("without PUBLIC_URL, refuses a sign-in on anything but localhost", async () => {
@@ -281,7 +310,7 @@ describe("a callback that doesn't belong to this browser's attempt", () => {
   });
 
   const expectRejected = async (url: string) => {
-    expect((await browser.get(url)).status).toBe(400);
+    expectSentBack(await browser.get(url));
     expect(sessionCount()).toBe(0);
   };
 
@@ -322,41 +351,37 @@ describe("a callback that doesn't belong to this browser's attempt", () => {
   it("a replay", async () => {
     const cookie = browser.cookies.get(ATTEMPT)!;
     expect((await browser.get(callback)).status).toBe(302);
-    await expect(browser.get(callback)).resolves.toHaveProperty("status", 400);
+    expectSentBack(await browser.get(callback));
     browser.cookies.set(ATTEMPT, cookie); // even with the cookie, the code is spent
-    await expect(browser.get(callback)).resolves.toHaveProperty("status", 401);
+    expectSentBack(await browser.get(callback));
     expect(sessionCount()).toBe(1);
   });
 });
 
 describe("when the provider misbehaves", () => {
-  const cases: [string, string, () => object, number][] = [
-    ["google", "the token request is refused", () => ({ token: "refuse" }), 401],
-    ["github", "the token request is refused", () => ({ token: "refuse" }), 502],
-    ["google", "the token connection drops", () => ({ token: "drop" }), 502],
-    ["github", "the token connection drops", () => ({ token: "drop" }), 502],
-    ["google", "the userinfo connection drops", () => ({ userinfo: "drop" }), 502],
-    ["github", "the user connection drops", () => ({ userinfo: "drop" }), 502],
-    ["google", "userinfo isn't JSON", () => ({ userinfo: "garbage" }), 502],
-    ["github", "the user answer isn't JSON", () => ({ userinfo: "garbage" }), 502],
-    ["google", "userinfo is about someone else", () => ({ userinfoSub: "someone-else" }), 502],
-    ["google", "the ID token has another nonce", () => ({ nonce: "other" }), 502],
-    ["google", "the ID token has another issuer", () => ({ issuer: "https://evil.example" }), 502],
-    ["google", "there is no ID token", () => ({ noIdToken: true }), 502],
-    ["github", "the user has no id", () => ({ githubUser: { login: "x" } }), 502],
+  const cases: [string, string, () => object][] = [
+    ["google", "the token request is refused", () => ({ token: "refuse" })],
+    ["github", "the token request is refused", () => ({ token: "refuse" })],
+    ["google", "the token connection drops", () => ({ token: "drop" })],
+    ["github", "the token connection drops", () => ({ token: "drop" })],
+    ["google", "the userinfo connection drops", () => ({ userinfo: "drop" })],
+    ["github", "the user connection drops", () => ({ userinfo: "drop" })],
+    ["google", "userinfo isn't JSON", () => ({ userinfo: "garbage" })],
+    ["github", "the user answer isn't JSON", () => ({ userinfo: "garbage" })],
+    ["google", "userinfo is about someone else", () => ({ userinfoSub: "someone-else" })],
+    ["google", "the ID token has another nonce", () => ({ nonce: "other" })],
+    ["google", "the ID token has another issuer", () => ({ issuer: "https://evil.example" })],
+    ["google", "there is no ID token", () => ({ noIdToken: true })],
+    ["github", "the user has no id", () => ({ githubUser: { login: "x" } })],
   ];
 
-  it.each(cases)("%s: %s", async (id, _what, faults, expected) => {
+  it.each(cases)("%s: %s", async (id, _what, faults) => {
     const browser = new Browser(await start({ ...google(), ...github() }));
     const callback = await browser.authorize(id);
     Object.assign(fake.faults, faults());
     const res = await browser.get(callback);
-    const text = await res.text();
-
-    expect(res.status).toBe(expected);
-    expect(text).toBe(
-      JSON.stringify({ error: expected === 401 ? "Authentication failed" : "Sign-in failed, please try again" }),
-    );
+    expectSentBack(res);
+    expect(await res.text()).not.toContain(LEAK);
     expect(sessionCount()).toBe(0);
     expect(browser.cookies.has(SESSION)).toBe(false);
 
@@ -367,12 +392,10 @@ describe("when the provider misbehaves", () => {
     }
   });
 
-  it("answers 502 when discovery fails, and recovers", async () => {
+  it("sends the visitor back when discovery fails, and recovers", async () => {
     const browser = new Browser(await start(google()));
     fake.faults.discovery = "drop";
-    const res = await browser.get("/api/auth/login/google");
-    expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: "Sign-in failed, please try again" });
+    expectSentBack(await browser.get("/api/auth/login/google"));
     delete fake.faults.discovery;
     expect((await browser.signIn()).status).toBe(302);
   });
@@ -389,7 +412,7 @@ describe("when the provider misbehaves", () => {
       });
     });
     const app = await start({ ...google(), GOOGLE_ISSUER_URL: issuer });
-    expect((await new Browser(app).get("/api/auth/login/google")).status).toBe(502);
+    expectSentBack(await new Browser(app).get("/api/auth/login/google"));
     expect(loggedText()).toContain("only requests to HTTPS are allowed");
   });
 });
