@@ -60,3 +60,21 @@ export function varyOrigin(_req: Request, res: Response, next: NextFunction): vo
   res.setHeader("Vary", "Origin");
   next();
 }
+
+/**
+ * CSRF check for state-changing methods. Browsers send Origin on every
+ * cross-origin one, so it must be the app's own origin or on the CORS
+ * allowlist. SameSite=Lax alone would let a sibling subdomain through.
+ * Requests without an Origin header (curl) pass.
+ */
+export function csrfCheck(ownOrigin: (req: Request) => string | null, allowed: string[]) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const origin = req.get("origin");
+    const safe = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+    if (safe || !origin || origin === ownOrigin(req) || allowed.includes(origin)) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "Cross-origin request rejected" });
+  };
+}

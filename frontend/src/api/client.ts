@@ -1,11 +1,19 @@
 import type { MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem } from "../types";
 
+let onUnauthorized: () => void = () => {};
+
+/** Called when a request finds the session gone, so the app can show sign-in. */
+export function setUnauthorizedHandler(handler: () => void): void {
+  onUnauthorized = handler;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
   if (!res.ok) {
+    if (res.status === 401) onUnauthorized();
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -17,6 +25,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+export interface AuthUser {
+  id: number;
+  provider: string;
+  displayName: string;
+}
+
+export interface AuthProvider {
+  id: string;
+  name: string;
 }
 
 export const api = {
@@ -60,4 +79,15 @@ export const api = {
   clearPantry: () =>
     request<{}>("/shopping-list/pantry", { method: "DELETE" }),
   exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}`,
+
+  /** The offered sign-in providers; empty means the app runs without a login. */
+  providers: () => request<{ providers: AuthProvider[] }>("/auth/providers").then((body) => body.providers),
+  /** The signed-in user, or null. Being signed out is an answer, not an error. */
+  me: async (): Promise<AuthUser | null> => {
+    const res = await fetch("/api/auth/me");
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return res.json() as Promise<AuthUser>;
+  },
+  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./api/client";
+import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
 import { RecipeForm } from "./components/RecipeForm";
 import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
@@ -16,16 +16,93 @@ export default function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipesError, setRecipesError] = useState<string | null>(null);
 
+  // null = not known yet. No providers = the app runs without a login.
+  const [providers, setProviders] = useState<AuthProvider[] | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  // The backend sends a failed sign-in back here with this flag.
+  const [signInFailed, setSignInFailed] = useState(() => window.location.search === "?signin=failed");
+
+  const loadAuth = useCallback(async () => {
+    setAuthError(null);
+    try {
+      const offered = await api.providers();
+      setUser(offered.length > 0 ? await api.me() : null);
+      setProviders(offered);
+    } catch {
+      setAuthError("Can't reach the server.");
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null));
+    // So that a reload or a bookmark doesn't repeat the message.
+    if (window.location.search === "?signin=failed") window.history.replaceState(null, "", "/");
+    loadAuth();
+  }, [loadAuth]);
+
+  const handleLogout = () => {
+    setSignInFailed(false);
+    setAuthError(null);
+    api.logout().then(
+      () => setUser(null),
+      () => setAuthError("Sign out failed, please try again."),
+    );
+  };
+
+  const ready = providers !== null && (providers.length === 0 || user !== null);
+
   const loadRecipes = useCallback(() => {
     api
       .listRecipes()
-      .then(setRecipes)
+      .then((loaded) => {
+        setRecipes(loaded);
+        setRecipesError(null);
+      })
       .catch((e) => setRecipesError(e.message));
   }, []);
 
   useEffect(() => {
-    loadRecipes();
-  }, [loadRecipes]);
+    if (ready) loadRecipes();
+    else setRecipes([]);
+  }, [loadRecipes, ready]);
+
+  if (providers === null || !ready) {
+    return (
+      <div className="app">
+        <header>
+          <h1>🍽️ Dinner Planner</h1>
+        </header>
+        <main className="landing">
+          {providers !== null ? (
+            <>
+              <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
+              <p>Sign in to get started.</p>
+              {signInFailed && (
+                <p className="error" role="alert">
+                  Sign-in didn't work. Please try again.
+                </p>
+              )}
+              <div className="sign-in-buttons">
+                {providers.map((p) => (
+                  <a key={p.id} href={`/api/auth/login/${p.id}`} className="button-link sign-in">
+                    Sign in with {p.name}
+                  </a>
+                ))}
+              </div>
+            </>
+          ) : authError ? (
+            <>
+              <p className="error">{authError}</p>
+              <button onClick={loadAuth}>Try again</button>
+            </>
+          ) : (
+            <p>Loading…</p>
+          )}
+        </main>
+      </div>
+    );
+  }
 
   const weekEnd = addDays(weekStart, 6);
 
@@ -49,7 +126,14 @@ export default function App() {
             Recipes
           </button>
         </nav>
+        {user && (
+          <div className="user-info">
+            <span className="user-name">{user.displayName}</span>
+            <button onClick={handleLogout}>Sign out</button>
+          </div>
+        )}
       </header>
+      {authError && <p className="error">{authError}</p>}
 
       {tab === "plan" && (
         <main>
@@ -90,8 +174,10 @@ export default function App() {
 
       <footer>
         <p>
-          Runs privately for your household — no accounts, shared by everyone who can reach this app on your
-          network. See the README for details and limitations.
+          {user
+            ? "Recipes and plans are shared by everyone who signs in."
+            : "Runs privately for your household — no accounts, shared by everyone who can reach this app on your network."}{" "}
+          See the README for details and limitations.
         </p>
       </footer>
     </div>

@@ -108,18 +108,23 @@ a non-Docker run).
   logged. Note that the browser UI does not send a token, so this gate is for
   non-browser clients (curl, scripts) or for a token-checking proxy in front —
   it does **not** put a login in front of the web UI.
+- `PUBLIC_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`,
+  `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — sign-in, off by default. See
+  [Social login](#social-login-optional).
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
   client IP may make per window. Default `10`.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
 
-The rate limit keys on the client IP. The backend trusts exactly **one**
-proxy hop (`trust proxy` = 1 in `backend/src/index.ts`) and takes the client
-from the last `X-Forwarded-For` entry, which nginx appends. That matches the
-compose setup, where only nginx can reach the backend from other machines. If
-you deploy it differently, keep it matched: with no proxy in front, a client
-could send its own `X-Forwarded-For` and dodge the limit, so set `trust proxy`
-to `false`; with an extra proxy (a tunnel) in front of nginx, raise it to 2.
+The rate limit keys on the client IP, which the backend reads from the
+`X-Forwarded-For` header. `TRUST_PROXY_HOPS` (default `1`) says how many proxies
+stand in front of the backend, and must match the deployment:
+
+- `1` — one proxy, as in the compose setup (nginx).
+- `2` — a tunnel or TLS proxy in front of nginx. With `1`, all visitors would
+  share a single import limit.
+- `0` — no proxy. With anything higher, a client could send its own
+  `X-Forwarded-For` and dodge the limit.
 
 The backend container runs as the unprivileged `node` user. A `backend-data`
 volume created by an older, root-run image keeps root-owned files; hand it to
@@ -129,6 +134,48 @@ volume created by an older, root-run image keeps root-owned files; hand it to
 These are hardening, not a login: `docker compose up` keeps working unchanged
 for the household, and the question of exposing the app beyond the LAN is
 still [an open decision](#needs-a-human-decision-not-decided-unilaterally).
+
+## Social login (optional)
+
+Visitors can sign in with Google or GitHub (OAuth2/OIDC via `openid-client`).
+Leave the variables below unset and there is no login: the app opens straight
+away and `/api` behaves as described under `API_TOKEN` above.
+
+Once a provider is configured, signed-out visitors see a landing page, and every
+`/api` route except `/api/health` and `/api/auth/*` needs a session *or* a valid
+`API_TOKEN` bearer (`401` otherwise).
+
+**Everyone who signs in still shares the same recipes and plans**, and anyone
+with a Google or GitHub account can sign in. Don't put it on the public internet
+until data is kept per user.
+
+Set these in the shell or an untracked `.env` file next to `docker-compose.yml`:
+
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — from the Google Cloud Console.
+  Redirect URI: `<PUBLIC_URL>/api/auth/callback/google`.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — from GitHub Developer Settings.
+  Callback URL: `<PUBLIC_URL>/api/auth/callback/github`.
+- `PUBLIC_URL` — the origin people open, such as `https://dinner.example.com`.
+  Must be `https` with no path (`http` only for localhost). Needed on any host
+  but localhost, because TLS usually ends at a proxy in front and the backend
+  can't see the real address. Under `npm run dev` use `http://localhost:5173`;
+  with compose on your own machine, `http://localhost:5174`.
+- `SESSION_SECRET` — required with a provider. Signs the short-lived sign-in
+  cookie. Generate with `openssl rand -hex 32`.
+- `GOOGLE_ISSUER_URL` / `GITHUB_ISSUER_URL` — for tests with a fake provider
+  only; not passed through by compose.
+
+A provider with neither id nor secret is not offered. The backend refuses to
+start when half a pair is missing, when a provider has no `SESSION_SECRET`, when
+`PUBLIC_URL` or `SESSION_SECRET` is set without any provider, or when
+`PUBLIC_URL` is malformed, so a lost variable can't leave the app open. An empty
+value counts as unset; with all of them unset the app runs without a login.
+
+How it works: the sign-in uses state, PKCE and (Google) a nonce. A session lasts
+7 days, in an httpOnly, Secure, SameSite=Lax cookie; the database holds only the
+token's SHA-256. State-changing requests must come from `PUBLIC_URL` or
+`CORS_ORIGINS`. The `user` table stores the provider, its user id and a display
+name, never an email, and nothing logs tokens or emails.
 
 ## ICA export research findings
 
@@ -182,7 +229,14 @@ ordinary log lines.
 ## Data model / where things live
 
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
-  `recipe_ingredient`, `meal_plan_entry`). No user table.
+  `recipe_ingredient`, `meal_plan_entry`, `user`, `session`).
+  The `user` and `session` tables support optional social login; see
+  [Social login](#social-login-optional).
+- `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
+- `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
+- `backend/src/session.ts` — session cookies and rows.
+- `backend/src/middleware/sessionGate.ts` — session cookie gate;
+  accepts either a valid session or a valid `API_TOKEN` bearer.
 - `backend/src/services/recipeImport.ts` — URL allowlist, JSON-LD
   extraction/parsing, schema.org → internal recipe mapping.
 - `backend/src/services/ingredientParser.ts` — free-text ingredient line →
@@ -201,14 +255,15 @@ ordinary log lines.
 
 Read this before trusting the app with real weekly planning:
 
-- **No accounts, no login, shared state.** This assumes it runs privately
-  on the household's own network (or the couple's own tunnel/VPN), the
-  same way `flight-tracker` has no login and is just reachable on the
-  LAN. Anyone who can reach the URL can see and edit everything —
-  recipes and the plan are a single shared household resource, not
-  per-person. If either of you ever wants to expose this outside your
-  own network, it needs real auth first — **not done here, flag if you
-  want it.**
+- **No accounts, no login, shared state** — unless social login is
+  configured (see [Social login](#social-login-optional)). Without it,
+  the app assumes it runs privately on the household's own network (or
+  the couple's own tunnel/VPN), the same way `flight-tracker` has no
+  login and is just reachable on the LAN. Anyone who can reach the URL
+  can see and edit everything — recipes and the plan are a single shared
+  household resource, not per-person. With social login enabled the web
+  UI shows a sign-in landing page; every `/api` route except auth and
+  health then requires a session.
 - **Meal-plan edits aren't real-time/collaborative.** Both people see the
   same data, but there's no live sync (websockets, etc.) — if you both
   edit the same day/slot within moments of each other, last save wins,
@@ -283,12 +338,10 @@ Read this before trusting the app with real weekly planning:
   this — decide if that trade-off is ever worth it to you; the honest
   text/CSV export is the fallback either way.
 - **Whether/how to expose this beyond your own LAN** (a tunnel, port
-  forward, etc.) — doing so with the current no-login model means anyone
-  with the link has full read/write access. If you want outside access,
-  put real auth at the edge first. The app now ships an optional
-  API-token gate plus a locked-down CORS/header baseline (see
-  [Configuration](#configuration-environment-variables)), but that is
-  defence in depth, not a login — the web UI still has no accounts.
+  forward, etc.) — without a login, anyone with the link has full read/write
+  access. [Social login](#social-login-optional) requires a Google or GitHub
+  account, but any account will do and all of them share the same data, so it
+  isn't enough on its own until data is kept per user.
 - **Apple News import is unverified** — if it doesn't work with a real
   link when you try it, that's expected per the limitation above; let me
   know what page/link it fails on and I can adjust the parser.

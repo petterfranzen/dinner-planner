@@ -4,10 +4,10 @@
 #              meal plan survive `docker compose down` / rebuilds.
 #   frontend — static React bundle behind nginx, proxying /api to backend.
 #
-# No login/accounts anywhere in this stack on purpose — it's meant to run
-# on the household's own LAN (or their own tunnel), shared by both people,
-# the same "no auth, just reachable on your own network" model as the
-# flight-tracker project. See README for that assumption spelled out.
+# No login by default: it's meant to run on the household's own LAN (or their
+# own tunnel), shared by both people. Google/GitHub sign-in switches on when
+# the variables below are set in the shell or an untracked .env file; see
+# "Social login" in the README.
 #
 # Usage:
 #   docker compose up --build
@@ -21,6 +21,13 @@ services:
     environment:
       PORT: 4000
       DATA_DIR: /app/data
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
     volumes:
       - backend-data:/app/data
     # Loopback only: browsers go through nginx (frontend), which reaches
