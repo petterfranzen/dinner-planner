@@ -20,9 +20,10 @@ nginx's headers and CSP.
 
 ## Variables
 
-Copy the block below into **`deploy/.env`** (untracked — it holds secrets) and
-fill in the placeholders. All values are placeholders; no real secret belongs in
-this repository.
+Copy the block below into **`deploy/.env`** (untracked — it holds secrets), fill
+in the placeholders and `chmod 600 .env`; it must be owned by the user who runs
+`docker compose` and `backup.sh`. All values are placeholders; no real secret
+belongs in this repository.
 
 ```dotenv
 # The published image tag to run, e.g. the sha-<short> CI prints on main.
@@ -32,17 +33,18 @@ IMAGE_TAG=sha-<short>
 PUBLIC_URL=https://dinner.marblehouse.tech
 
 # Signs the sign-in cookie. Generate once: openssl rand -hex 32
-SESSION_SECRET=<32-byte hex>
+SESSION_SECRET=
 
-# One complete sign-in provider pair (Google, GitHub, or both).
-GOOGLE_CLIENT_ID=<google-client-id>
-GOOGLE_CLIENT_SECRET=<google-client-secret>
-GITHUB_CLIENT_ID=<github-client-id>
-GITHUB_CLIENT_SECRET=<github-client-secret>
+# One complete sign-in provider pair (Google, GitHub, or both). Leave the pair
+# you don't use EMPTY: any text, a placeholder included, counts as set.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
 
 # Optional: <provider>:<subject> that adopts rows written before per-user data
-# existed. Leave unset and those legacy rows stay hidden. See "Roll back" below.
-CLAIM_LEGACY_DATA_FOR=<provider>:<subject>
+# existed, written as <provider>:<subject>. Leave empty and those legacy rows stay hidden. See "Roll back" below.
+CLAIM_LEGACY_DATA_FOR=
 ```
 
 The stack **refuses to start** without `IMAGE_TAG`, `PUBLIC_URL` and
@@ -58,16 +60,26 @@ Optional overrides for the backup script (see **Back up**): `BACKUP_DIR`
 (default `deploy/backups`), `KEEP` (default `14`), `DB_NAME` (default
 `dinner-planner.sqlite3`).
 
+## Once: make the images public
+
+The repository is public, so the images can be too, and then the server needs no
+registry login or token. The first run of the publish workflow creates both
+packages as private. After it, for each of `dinner-planner-backend` and
+`dinner-planner-frontend`: GitHub profile → **Packages** → the package →
+**Package settings** → **Danger Zone** → **Change visibility** → **Public**.
+This cannot be undone, and later pushes keep it.
+
+The images are built for `linux/amd64`.
+
 ## Start
 
-Log the host in to GHCR once so it can pull the (private) images, then bring the
-stack up:
+Get this directory onto the server (cloning the repository is enough), create
+`.env`, then bring the stack up:
 
 ```bash
-# one-time: a classic PAT with read:packages
-echo "<ghcr-read-token>" | docker login ghcr.io -u <github-user> --password-stdin
-
-cd deploy
+git clone https://github.com/petterfranzen/dinner-planner.git
+cd dinner-planner/deploy
+# create .env as above
 docker compose -f compose.yml up -d
 docker compose -f compose.yml ps
 ```
@@ -85,6 +97,7 @@ to a new build, edit `IMAGE_TAG` in `deploy/.env` and recreate:
 
 ```bash
 cd deploy
+git pull   # compose.yml and backup.sh themselves
 docker compose -f compose.yml pull
 docker compose -f compose.yml up -d
 ```
@@ -123,26 +136,32 @@ cd deploy
 ./backup.sh                       # writes deploy/backups/dinner-planner.sqlite3.<timestamp>.bak
 ```
 
-Daily at 03:17, logging failures to syslog:
+Run it as root or as any user in the `docker` group. Nothing on the host is
+mounted into the container, so the backups belong to the user who ran it, mode
+0600, in a `backups/` directory the script creates for that user only. Stick to
+one user: another non-root user can neither add to that directory nor read its
+files.
+
+Daily at 03:17, in that user's crontab (`crontab -e`), errors and all in a log
+file:
 
 ```cron
-17 3 * * *  cd /srv/dinner-planner/deploy && ./backup.sh >> /var/log/dinner-backup.log 2>&1
+17 3 * * *  /srv/dinner-planner/deploy/backup.sh >> "$HOME/dinner-backup.log" 2>&1
 ```
 
-`backups/` must be writable by uid 1000 (the `node` user the one-off backup
-container runs as); create it once with
-`install -d -o 1000 -g 1000 deploy/backups`. Backups are taken with the same
-`.env` as the stack.
+The copies are on the same disk as the database; copy them elsewhere to survive
+losing the server.
 
 ## Restore
 
 Restore stops the backend (a restore into a live database is not safe), puts the
-chosen backup back, clears the stale `-wal`/`-shm`, and starts the backend again:
+chosen backup back, and starts the backend again:
 
 ```bash
 cd deploy
 ./backup.sh restore backups/dinner-planner.sqlite3.<timestamp>.bak
 ```
 
-The script verifies the backup's `integrity_check` before restoring and the
-restored database's after, and exits non-zero if either fails.
+The file must pass `integrity_check` and be a dinner-planner database. If it
+does not, the script exits non-zero and the current database is left as it was.
+Restoring discards everything written since the backup.

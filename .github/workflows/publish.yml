@@ -1,0 +1,66 @@
+name: Publish images
+
+# Builds the production images on every merge to main and pushes them to GHCR.
+# deploy/compose.yml runs exactly these images, pinned by the `sha-<short>` tag.
+#
+# Actions are pinned by commit SHA (with the release in a comment) and the base
+# images are pinned by digest in backend/Dockerfile and frontend/Dockerfile;
+# bump a pin deliberately, never to a tag younger than a day, so a just-pushed
+# upstream breakage can't reach a release unnoticed.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # A manual run from another branch would publish unreviewed code under a tag
+    # that looks like any other.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+      - name: Build and push both images
+        env:
+          REGISTRY: ghcr.io
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="sha-${GITHUB_SHA:0:7}"
+          backend="${REGISTRY}/${REPO}-backend"
+          frontend="${REGISTRY}/${REPO}-frontend"
+
+          docker build -t "${backend}:${tag}" ./backend
+          docker build -t "${frontend}:${tag}" ./frontend
+
+          docker push "${backend}:${tag}"
+          docker push "${frontend}:${tag}"
+
+          echo "published ${backend}:${tag} and ${frontend}:${tag}"
+          {
+            echo "### Published images"
+            echo
+            echo "- \`${backend}:${tag}\`"
+            echo "- \`${frontend}:${tag}\`"
+            echo
+            echo "Set \`IMAGE_TAG=${tag}\` in \`deploy/.env\` to deploy this build."
+          } >> "$GITHUB_STEP_SUMMARY"
