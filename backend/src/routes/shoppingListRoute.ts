@@ -7,14 +7,21 @@ import { toCsv, toPlainText } from "../services/icaExport.js";
 
 export const shoppingListRouter = Router();
 
+// Joined on the owner too, so an entry can't read through another's recipe.
+const HOUSEHOLD_PLAN = `
+  SELECT mpe.recipe_id AS recipeId, mpe.servings_override AS servingsOverride
+  FROM meal_plan_entry mpe
+  JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id IS NULL
+  WHERE mpe.week_start_date = ?`;
+const USER_PLAN = `
+  SELECT mpe.recipe_id AS recipeId, mpe.servings_override AS servingsOverride
+  FROM user_meal_plan_entry mpe
+  JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id = mpe.user_id
+  WHERE mpe.week_start_date = ? AND mpe.user_id = ?`;
+
 function plannedRecipesForWeek(week: string, owner: number | null) {
-  return db
-    .prepare(
-      `SELECT recipe_id AS recipeId, servings_override AS servingsOverride
-       FROM meal_plan_entry
-       WHERE week_start_date = ? AND recipe_id IS NOT NULL AND user_id IS ?`,
-    )
-    .all(week, owner) as { recipeId: number; servingsOverride: number | null }[];
+  const rows = owner === null ? db.prepare(HOUSEHOLD_PLAN).all(week) : db.prepare(USER_PLAN).all(week, owner);
+  return rows as { recipeId: number; servingsOverride: number | null }[];
 }
 
 // GET /api/shopping-list?week=YYYY-MM-DD

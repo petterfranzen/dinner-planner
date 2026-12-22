@@ -38,10 +38,7 @@ export function createApp(): express.Express {
   const corsOrigins = parseOrigins(process.env.CORS_ORIGINS);
   app.use(cors({ origin: corsOrigin(corsOrigins) }));
 
-  // Cap the request body on every JSON route, so one oversized upload cannot
-  // buffer an unbounded string (and the JSON parser itself cannot be made to
-  // allocate without limit). Over the cap is a 413 (see the error handler).
-  app.use(express.json({ limit: process.env.MAX_BODY_SIZE?.trim() || "1mb" }));
+  app.use(express.json({ limit: "1mb" })); // over it is a 413 (see the error handler)
 
   // /api/health stays open (registered before the gate below) so the compose
   // healthcheck keeps working even when a token or session is configured.

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "../db.js";
-import { ownerId } from "../owner.js";
+import { atRowLimit, ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
@@ -8,6 +8,40 @@ import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
 export const mealPlanRouter = Router();
 
 const WEEK_ERROR = "week must be a date (YYYY-MM-DD)";
+
+const SLOT = "week_start_date = ? AND day_of_week = ? AND meal_type = ?";
+const SAVE = "DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride, note = @note";
+
+// The same statements for the household and for a user; the user's id, when
+// there is one, is always the last positional parameter. An entry only shows a
+// recipe that has the same owner.
+const HOUSEHOLD = {
+  entries: `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
+            FROM meal_plan_entry mpe
+            LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id IS NULL
+            WHERE `,
+  recipeExists: "SELECT 1 FROM recipe WHERE id = ? AND user_id IS NULL",
+  upsert: `INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
+           VALUES (@week, @day, @mealType, @recipeId, @servingsOverride, @note)
+           ON CONFLICT (week_start_date, day_of_week, meal_type) ${SAVE}`,
+  remove: `DELETE FROM meal_plan_entry WHERE ${SLOT}`,
+  andOwner: "",
+};
+const USER: typeof HOUSEHOLD = {
+  entries: `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
+            FROM user_meal_plan_entry mpe
+            LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id = mpe.user_id
+            WHERE `,
+  recipeExists: "SELECT 1 FROM recipe WHERE id = ? AND user_id = ?",
+  upsert: `INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
+           VALUES (@owner, @week, @day, @mealType, @recipeId, @servingsOverride, @note)
+           ON CONFLICT (user_id, week_start_date, day_of_week, meal_type) ${SAVE}`,
+  remove: `DELETE FROM user_meal_plan_entry WHERE ${SLOT} AND user_id = ?`,
+  andOwner: " AND mpe.user_id = ?",
+};
+
+const scope = (owner: number | null) =>
+  owner === null ? { sql: HOUSEHOLD, who: [] } : { sql: USER, who: [owner] };
 
 /** The Monday of the given date, or null when it isn't a valid date. */
 function mondayOrNull(raw: string): string | null {
@@ -29,14 +63,8 @@ function weekParam(req: { query: { week?: unknown } }): string | null {
 mealPlanRouter.get("/", (req, res) => {
   const week = weekParam(req);
   if (!week) return res.status(400).json({ error: WEEK_ERROR });
-  const entries = db
-    .prepare(
-      `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
-       FROM meal_plan_entry mpe
-       LEFT JOIN recipe r ON r.id = mpe.recipe_id
-       WHERE mpe.week_start_date = ? AND mpe.user_id IS ?`,
-    )
-    .all(week, ownerId(req));
+  const { sql, who } = scope(ownerId(req));
+  const entries = db.prepare(`${sql.entries}week_start_date = ?${sql.andOwner}`).all(week, ...who);
   res.json({ weekStartDate: week, entries });
 });
 
@@ -81,9 +109,9 @@ function upsertError(body: UpsertBody): string | null {
 }
 
 // PUT /api/meal-plan/:week/:day/:mealType
-// Upserts a single day+meal slot for the signed-in user. Each user's plan is
-// their own (meal_plan_entry is unique per user), so two people can plan the
-// same evening without clobbering each other.
+// Upserts a single day+meal slot. A signed-in user has their own plan. The
+// household's (no login) is shared on purpose: whoever saves last wins, same as
+// editing a shared doc; see README.
 mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const { week, day, mealType } = slotOf(req.params);
   const error = slotError(week, day, mealType);
@@ -94,18 +122,22 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   if (bodyError) return res.status(400).json({ error: bodyError });
 
   const owner = ownerId(req);
+  const { sql, who } = scope(owner);
   if (body.recipeId != null) {
-    const exists = db.prepare(`SELECT 1 FROM recipe WHERE id = ? AND user_id IS ?`).get(body.recipeId, owner);
+    const exists = db.prepare(sql.recipeExists).get(body.recipeId, ...who);
     if (!exists) return res.status(400).json({ error: "recipeId does not exist" });
   }
 
-  db.prepare(
-    `INSERT INTO meal_plan_entry (user_id, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
-     VALUES (@user, @week, @day, @mealType, @recipeId, @servingsOverride, @note)
-     ON CONFLICT (user_id, week_start_date, day_of_week, meal_type)
-     DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride, note = @note`,
-  ).run({
-    user: owner,
+  const findEntry = () =>
+    db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) as
+      | MealPlanEntryRow
+      | undefined;
+  if (atRowLimit("user_meal_plan_entry", owner) && !findEntry()) {
+    return res.status(429).json({ error: "Meal plan limit reached - clear some slots to add more." });
+  }
+
+  db.prepare(sql.upsert).run({
+    owner,
     week,
     day,
     mealType,
@@ -114,16 +146,7 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     note: optionalText(body.note),
   });
 
-  const entry = db
-    .prepare(
-      `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
-       FROM meal_plan_entry mpe
-       LEFT JOIN recipe r ON r.id = mpe.recipe_id
-       WHERE mpe.week_start_date = ? AND mpe.day_of_week = ? AND mpe.meal_type = ? AND mpe.user_id IS ?`,
-    )
-    .get(week, day, mealType, owner) as MealPlanEntryRow | undefined;
-
-  res.json(entry);
+  res.json(findEntry());
 });
 
 mealPlanRouter.delete("/:week/:day/:mealType", (req, res) => {
@@ -131,9 +154,8 @@ mealPlanRouter.delete("/:week/:day/:mealType", (req, res) => {
   const error = slotError(week, day, mealType);
   if (error || !week) return res.status(400).json({ error });
 
-  db.prepare(
-    `DELETE FROM meal_plan_entry WHERE week_start_date = ? AND day_of_week = ? AND meal_type = ? AND user_id IS ?`,
-  ).run(week, day, mealType, ownerId(req));
+  const { sql, who } = scope(ownerId(req));
+  db.prepare(sql.remove).run(week, day, mealType, ...who);
 
   res.status(204).send();
 });

@@ -1,14 +1,13 @@
-import { afterAll, beforeAll, expect, it } from "@jest/globals";
+import { afterAll, beforeEach, describe, expect, it } from "@jest/globals";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { migrate } from "../src/migrate.js";
 
-// Proves the additive migration: a database written before per-user data was a
-// thing opens, gains the user_id columns, and keeps every row (with a NULL
-// owner) - nothing is dropped and the old pantry_have stays until the next
-// release. DATA_DIR is set before db.js is imported, so this file builds an
-// old-shape database first and only then lets the module migrate it.
+// A database written by the version before per-user data must migrate without
+// losing a row, survive a crash at any point, and still work with that
+// version afterwards, because a rollback lands it on the migrated file.
 
 // The pre-per-user schema, exactly as it shipped before this change.
 const OLD_SCHEMA = `
@@ -62,56 +61,119 @@ CREATE TABLE IF NOT EXISTS session (
 );
 `;
 
-let dataDir = "";
-let db: import("better-sqlite3").Database;
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "dp-migration-test-"));
+let dir = "";
+let file = "";
 
-beforeAll(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-migration-test-"));
-  process.env.DATA_DIR = dataDir;
-
-  const old = new Database(path.join(dataDir, "dinner-planner.sqlite3"));
-  old.pragma("foreign_keys = ON");
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(root, "db-"));
+  file = path.join(dir, "old.sqlite3");
+  const old = open(file);
   old.exec(OLD_SCHEMA);
-  old
-    .prepare("INSERT INTO recipe (title, servings, instructions) VALUES ('Legacy stew', 4, 'Simmer.')")
-    .run();
-  old.prepare("INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type) VALUES ('2026-11-02', 2, 'dinner')").run();
-  old.prepare("INSERT INTO pantry_have (name, have) VALUES ('onion', 1)").run();
+  old.exec(`
+    INSERT INTO recipe (title) VALUES ('Legacy stew'), ('Legacy pie');
+    INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type, recipe_id) VALUES ('2026-11-02', 2, 'dinner', 1);
+    INSERT INTO pantry_have (name, have) VALUES ('onion', 1), ('salt', 0);
+  `);
   old.close();
-
-  ({ db } = await import("../src/db.js"));
-}, 30000);
-
-afterAll(() => {
-  db.close();
-  fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-const columns = (table: string) =>
-  (db.pragma(`table_info(${table})`) as { name: string }[]).map((c) => c.name);
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-it("adds the user_id column without losing rows", () => {
-  expect(columns("recipe")).toContain("user_id");
-  expect(columns("meal_plan_entry")).toContain("user_id");
+function open(target: string, options?: Database.Options) {
+  const db = new Database(target, options);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  return db;
+}
 
-  const recipes = db.prepare("SELECT title, user_id FROM recipe").all() as { title: string; user_id: number | null }[];
-  expect(recipes).toEqual([{ title: "Legacy stew", user_id: null }]);
-
-  const plan = db.prepare("SELECT week_start_date, day_of_week, meal_type, user_id FROM meal_plan_entry").all();
-  expect(plan).toEqual([{ week_start_date: "2026-11-02", day_of_week: 2, meal_type: "dinner", user_id: null }]);
+const schemaOf = (db: Database.Database) => db.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+const legacyRows = (db: Database.Database) => ({
+  recipes: db.prepare("SELECT id, title FROM recipe ORDER BY id").all(),
+  plan: db.prepare("SELECT week_start_date, day_of_week, meal_type, recipe_id FROM meal_plan_entry").all(),
+  pantry: db.prepare("SELECT name, have FROM pantry_have ORDER BY name").all(),
 });
+const LEGACY_ROWS = {
+  recipes: [{ id: 1, title: "Legacy stew" }, { id: 2, title: "Legacy pie" }],
+  plan: [{ week_start_date: "2026-11-02", day_of_week: 2, meal_type: "dinner", recipe_id: 1 }],
+  pantry: [{ name: "onion", have: 1 }, { name: "salt", have: 0 }],
+};
 
-it("copies the legacy pantry into pantry_have_user and keeps the old table", () => {
-  expect(columns("pantry_have_user")).toEqual(["user_id", "name", "have"]);
-  const copied = db.prepare("SELECT user_id, name, have FROM pantry_have_user").all();
-  expect(copied).toEqual([{ user_id: null, name: "onion", have: 1 }]);
+describe("migrating a database from before per-user data", () => {
+  it("keeps every row, owned by nobody, and is a no-op the second time", () => {
+    const db = open(file);
+    migrate(db);
+    const schema = schemaOf(db);
+    expect(legacyRows(db)).toEqual(LEGACY_ROWS);
+    expect(db.prepare("SELECT DISTINCT user_id FROM recipe").all()).toEqual([{ user_id: null }]);
 
-  // The issue keeps the old table in place until the next release.
-  expect(columns("pantry_have")).toEqual(["name", "have"]);
-  expect(db.prepare("SELECT COUNT(*) AS n FROM pantry_have").get()).toEqual({ n: 1 });
-});
+    migrate(db);
+    expect(schemaOf(db)).toEqual(schema);
+    expect(legacyRows(db)).toEqual(LEGACY_ROWS);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    expect(db.pragma("integrity_check", { simple: true })).toBe("ok");
+    db.close();
+  });
 
-it("keys meal_plan_entry by user as well as slot", () => {
-  const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'meal_plan_entry'").get() as { sql: string }).sql;
-  expect(sql).toContain("UNIQUE (user_id, week_start_date, day_of_week, meal_type)");
+  it("recovers from a crash at any statement", () => {
+    const before = open(file);
+    const oldSchema = schemaOf(before);
+    before.close();
+
+    // Copying the files as each statement starts gives what a killed process
+    // would have left on disk at that point.
+    const crashes: string[] = [];
+    let recording = false;
+    const db = open(file, {
+      verbose: () => {
+        if (!recording) return;
+        const crash = path.join(dir, `crash-${crashes.length}.sqlite3`);
+        fs.copyFileSync(file, crash);
+        if (fs.existsSync(`${file}-wal`)) fs.copyFileSync(`${file}-wal`, `${crash}-wal`);
+        crashes.push(crash);
+      },
+    });
+    recording = true;
+    migrate(db);
+    recording = false;
+    const newSchema = schemaOf(db);
+    db.close();
+
+    expect(crashes.length).toBeGreaterThan(5);
+    for (const crash of crashes) {
+      const restarted = open(crash);
+      expect(schemaOf(restarted)).toEqual(oldSchema); // all or nothing
+      migrate(restarted);
+      expect(schemaOf(restarted)).toEqual(newSchema);
+      expect(legacyRows(restarted)).toEqual(LEGACY_ROWS);
+      restarted.close();
+    }
+  });
+
+  it("leaves the previous version able to start and save", () => {
+    const db = open(file);
+    migrate(db);
+    // That version's startup and its writes, word for word.
+    db.exec(OLD_SCHEMA);
+    const upsert = db.prepare(
+      `INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
+     VALUES (@week, @day, @mealType, @recipeId, @servingsOverride, @note)
+     ON CONFLICT (week_start_date, day_of_week, meal_type)
+     DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride, note = @note`,
+    );
+    const slot = { week: "2026-11-02", day: 2, mealType: "dinner", servingsOverride: null, note: null };
+    upsert.run({ ...slot, recipeId: 2 });
+    upsert.run({ ...slot, day: 3, recipeId: 1 });
+    db.prepare("INSERT INTO recipe (title, servings, instructions, source_url, source_site) VALUES ('New', 4, '', NULL, NULL)").run();
+    db.prepare("INSERT INTO pantry_have (name, have) VALUES (?, 1)").run("rice");
+    db.prepare("DELETE FROM recipe WHERE id = ?").run(1);
+
+    // ...and this version picks up what it wrote.
+    migrate(db);
+    expect(db.prepare("SELECT day_of_week, recipe_id FROM meal_plan_entry ORDER BY day_of_week").all()).toEqual([
+      { day_of_week: 2, recipe_id: 2 },
+      { day_of_week: 3, recipe_id: null },
+    ]);
+    db.close();
+  });
 });

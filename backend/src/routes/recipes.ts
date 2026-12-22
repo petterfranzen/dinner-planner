@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "../db.js";
-import { ownerId } from "../owner.js";
+import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
@@ -15,6 +15,9 @@ function recipeCap(): number {
   const raw = Number(process.env.MAX_RECIPES_PER_USER);
   return Number.isFinite(raw) && raw > 0 ? raw : RECIPES_PER_USER_DEFAULT;
 }
+
+/** Everything but the owner, which no client needs. */
+const RECIPE_COLUMNS = "r.id, r.title, r.servings, r.instructions, r.source_url, r.source_site, r.created_at";
 
 interface ManualIngredientInput {
   rawText?: unknown;
@@ -33,13 +36,7 @@ interface NewRecipe {
   sourceSite: string | null;
 }
 
-/** True when the user already holds the maximum number of recipes. */
-function atRecipeLimit(owner: number | null): boolean {
-  const row = db.prepare(`SELECT COUNT(*) AS n FROM recipe WHERE user_id IS ?`).get(owner) as
-    | { n: number }
-    | undefined;
-  return Number(row?.n ?? 0) >= recipeCap();
-}
+const atRecipeLimit = (owner: number | null) => atRowLimit("recipe", owner, recipeCap());
 
 const recipeLimitResponse = { error: "Recipe limit reached - delete some recipes to add more." };
 
@@ -75,7 +72,7 @@ function insertRecipe(recipe: NewRecipe, owner: number | null): number {
 }
 
 function getRecipeWithIngredients(id: number, owner: number | null) {
-  const recipe = db.prepare(`SELECT * FROM recipe WHERE id = ? AND user_id IS ?`).get(id, owner) as
+  const recipe = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipe r WHERE id = ? AND user_id IS ?`).get(id, owner) as
     | RecipeRow
     | undefined;
   if (!recipe) return null;
@@ -88,7 +85,7 @@ function getRecipeWithIngredients(id: number, owner: number | null) {
 recipesRouter.get("/", (req, res) => {
   const recipes = db
     .prepare(
-      `SELECT r.*, COUNT(ri.id) AS ingredient_count
+      `SELECT ${RECIPE_COLUMNS}, COUNT(ri.id) AS ingredient_count
        FROM recipe r
        LEFT JOIN recipe_ingredient ri ON ri.recipe_id = r.id
        WHERE r.user_id IS ?

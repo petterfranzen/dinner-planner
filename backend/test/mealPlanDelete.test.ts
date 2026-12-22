@@ -67,6 +67,6 @@ describe("DELETE /api/meal-plan/:week/:day/:mealType", () => {
     const res = await fetch(`${base}/api/meal-plan/2026-11-02/${day}/dinner`, { method: "DELETE" });
     expect(res.status).toBe(204);
     expect(prepare).toHaveBeenCalledTimes(1);
-    expect(run).toHaveBeenCalledWith("2026-11-02", Number(day), "dinner", null);
+    expect(run).toHaveBeenCalledWith("2026-11-02", Number(day), "dinner");
   });
 });

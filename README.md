@@ -119,11 +119,9 @@ a non-Docker run).
 - `SIGNIN_RATE_LIMIT_MAX` / `SIGNIN_RATE_LIMIT_WINDOW_MS` — the same cap on
   sign-in attempts (`/api/auth/login/*` and the callback), keyed by client IP
   because there is no user yet. Defaults `20` per `900000` ms.
-- `MAX_RECIPES_PER_USER` — the most recipes one user may keep. Default `500`;
-  a create or import over it returns `429`.
-- `MAX_BODY_SIZE` — the request body cap for the JSON API, as an
-  [express.json size string](https://expressjs.com/en/api.html#express.json).
-  Default `1mb`; over it is a `413`.
+- `MAX_RECIPES_PER_USER` — the most recipes one signed-in user may keep.
+  Default `500`; a create or import over it returns `429`. (Plan slots and
+  pantry marks are capped at 5000 each per user. Without login nothing is.)
 - `CLAIM_LEGACY_DATA_FOR` — `<provider>:<subject>` naming the user who adopts
   the pre-existing rows on sign-in; see [Per-user data](#per-user-data).
 
@@ -191,17 +189,25 @@ name, never an email, and nothing logs tokens or emails.
 
 ### Per-user data
 
-`recipe`, `meal_plan_entry` and `pantry_have_user` each carry a nullable
-`user_id`. Every query is scoped to the session's user, so another user's id in
-a URL or a body is a `404`, not a `403` — ids cannot be probed. The shopping
-list and its export are built from the signed-in user's own plan.
+Every query is scoped to the session's user. Another user's recipe id is a `404`
+in a URL and a `400` in a plan, the same as an id that doesn't exist, so ids
+cannot be probed. The shopping list and its export are built from the signed-in
+user's own plan.
 
-Rows written before per-user data existed have `user_id` NULL and are **hidden
-from every signed-in user** until claimed. On sign-in, the user named by
+The household's data, meaning everything written without a user (before this
+existed, with login off, or with the `API_TOKEN` bearer), is **hidden from every
+signed-in user** until claimed. When the user named by
 `CLAIM_LEGACY_DATA_FOR=<provider>:<subject>` (for example
-`google:123456789012345678901`) adopts them, once, and nothing is left to claim
-afterwards. Leave it unset and they stay hidden forever. The old `pantry_have`
-table is copied into `pantry_have_user` once and kept until the next release.
+`google:123456789012345678901`) next signs in, all of it moves to them. Where
+they already filled a plan slot or marked an ingredient, theirs is kept and the
+household's is dropped. This happens once per database; what the bearer adds
+later stays the household's. Leave it unset and the data stays hidden.
+
+The migration runs on start, in one transaction, and only adds: a nullable
+`recipe.user_id` and new tables. So the previous version can start and save on
+the migrated file if you roll back. That version knows no owners: it shows
+everyone's recipes to everyone, and doesn't show plans or pantry marks that
+belong to a user (including claimed ones). They are back after upgrading again.
 
 Settings → **Delete my account** removes the user and every row they own, in one
 transaction.
@@ -258,11 +264,10 @@ ordinary log lines.
 ## Data model / where things live
 
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
-  `recipe_ingredient`, `meal_plan_entry`, `pantry_have` (legacy),
-  `pantry_have_user`, `user`, `session`). Recipes, plans and pantry marks carry
-  a nullable `user_id`; see [Per-user data](#per-user-data). `backend/src/db.ts`
-  adds that column (and rebuilds `meal_plan_entry`'s key) on an existing
-  database, once.
+  `recipe_ingredient`, `meal_plan_entry` and `pantry_have` for the household,
+  `user_meal_plan_entry` and `user_pantry_have` for signed-in users, `user`,
+  `session`, `legacy_claim`); see [Per-user data](#per-user-data).
+- `backend/src/migrate.ts` — brings an existing database up to that schema.
 - `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
 - `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
 - `backend/src/session.ts` — session cookies and rows.

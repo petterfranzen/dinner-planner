@@ -5,9 +5,8 @@
 
 CREATE TABLE IF NOT EXISTS recipe (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    -- The signed-in user who owns the recipe. NULL is the legacy,
-    -- pre-login household data: a signed-in user never sees it, and it is
-    -- only adopted once the user named by CLAIM_LEGACY_DATA_FOR signs in.
+    -- The user who owns the recipe, or NULL for the household's (see owner.ts).
+    -- migrate.ts adds this column to a database that predates it.
     user_id         INTEGER REFERENCES user(id) ON DELETE CASCADE,
     title           TEXT NOT NULL,
     servings        REAL NOT NULL DEFAULT 4,
@@ -38,16 +37,13 @@ CREATE INDEX IF NOT EXISTS idx_recipe_ingredient_recipe_id
 -- least one should be present for the slot to mean anything.
 CREATE TABLE IF NOT EXISTS meal_plan_entry (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id             INTEGER REFERENCES user(id) ON DELETE CASCADE,
     week_start_date     TEXT NOT NULL,
     day_of_week         INTEGER NOT NULL CHECK (day_of_week BETWEEN 0 AND 6), -- 0=Mon ... 6=Sun
     meal_type           TEXT NOT NULL DEFAULT 'dinner',
     recipe_id           INTEGER REFERENCES recipe(id) ON DELETE SET NULL,
     servings_override   REAL,
     note                TEXT,
-    -- One slot per user. NULL user_id is the legacy data, and SQLite treats
-    -- NULLs as distinct, so the pre-login rows never collide with a user's.
-    UNIQUE (user_id, week_start_date, day_of_week, meal_type)
+    UNIQUE (week_start_date, day_of_week, meal_type)
 );
 
 CREATE INDEX IF NOT EXISTS idx_meal_plan_entry_week
@@ -57,22 +53,39 @@ CREATE INDEX IF NOT EXISTS idx_meal_plan_entry_week
 -- the normalised ingredient name (lowercase, singularised, see
 -- ingredientParser.normalizeIngredientName) so it matches across weeks
 -- and regardless of how different recipes spell it.
--- Legacy pantry table. Kept, untouched and no longer written to, until the
--- next release adopts pantry_have_user everywhere; see db.ts for the one-time
--- copy. New rows go to pantry_have_user below.
 CREATE TABLE IF NOT EXISTS pantry_have (
     name    TEXT PRIMARY KEY,
     have    INTEGER NOT NULL DEFAULT 1    -- 1 = "have it", 0 = removed (row kept so we don't lose the toggle)
 );
 
--- One row per (user, ingredient) the user already has at home. The name is
--- the normalised ingredient name (see ingredientParser.normalizeIngredientName).
--- NULL user_id is the legacy data, adopted on first sign-in like the rest.
-CREATE TABLE IF NOT EXISTS pantry_have_user (
-    user_id INTEGER REFERENCES user(id) ON DELETE CASCADE,
+-- A signed-in user's own meal plan and pantry marks. The two tables above hold
+-- the household's: used when login is off, and by the API_TOKEN bearer. They are
+-- separate because each needs its own unique key, and the version before
+-- per-user data must keep working on the ones above after a rollback.
+CREATE TABLE IF NOT EXISTS user_meal_plan_entry (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id             INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    week_start_date     TEXT NOT NULL,
+    day_of_week         INTEGER NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+    meal_type           TEXT NOT NULL DEFAULT 'dinner',
+    recipe_id           INTEGER REFERENCES recipe(id) ON DELETE SET NULL,
+    servings_override   REAL,
+    note                TEXT,
+    UNIQUE (user_id, week_start_date, day_of_week, meal_type)
+);
+
+CREATE TABLE IF NOT EXISTS user_pantry_have (
+    user_id INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     name    TEXT NOT NULL,
     have    INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id, name)
+);
+
+-- Has a row once the household's data has been handed to the user named by
+-- CLAIM_LEGACY_DATA_FOR, so that it happens only once.
+CREATE TABLE IF NOT EXISTS legacy_claim (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    claimed_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 -- Social login: one row per authenticated user. provider identifies the

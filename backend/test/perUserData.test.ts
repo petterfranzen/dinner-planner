@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { Database } from "better-sqlite3";
+import { Browser, post, put } from "./browser.js";
 import { CLIENT_ID, CLIENT_SECRET, startFakeProvider } from "./fakeProvider.js";
 
 // The real app and the real openid-client against the strict fake provider.
@@ -33,10 +34,10 @@ const TUNING_VARS = [
   "SIGNIN_RATE_LIMIT_MAX",
   "SIGNIN_RATE_LIMIT_WINDOW_MS",
   "MAX_RECIPES_PER_USER",
-  "MAX_BODY_SIZE",
 ];
 
 const WEEK = "2026-11-02";
+const BEARER = { authorization: "Bearer test-bearer" };
 
 let fake: Awaited<ReturnType<typeof startFakeProvider>>;
 let createApp: typeof import("../src/app.js").createApp;
@@ -52,18 +53,14 @@ beforeAll(async () => {
   ({ db } = await import("../src/db.js"));
 }, 30000);
 
+const allTables = () =>
+  db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").pluck().all() as string[];
+
 beforeEach(() => {
   for (const name of TUNING_VARS) delete process.env[name];
-  // recipe_ingredient cascades from recipe; meal_plan_entry's recipe_id is set
-  // to NULL first, just in delete order below.
-  db.exec(`
-    DELETE FROM meal_plan_entry;
-    DELETE FROM recipe;
-    DELETE FROM pantry_have_user;
-    DELETE FROM pantry_have;
-    DELETE FROM session;
-    DELETE FROM user;
-  `);
+  db.pragma("foreign_keys = OFF");
+  for (const table of allTables()) db.exec(`DELETE FROM ${table}`);
+  db.pragma("foreign_keys = ON");
 });
 
 afterEach(() => {
@@ -103,51 +100,6 @@ async function start(env: Record<string, string>): Promise<string> {
   });
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
-
-const post = (body: unknown) => ({
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
-const put = (body: unknown) => ({
-  method: "PUT",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
-
-/** A cookie jar over fetch that never follows redirects. */
-class Browser {
-  cookies = new Map<string, string>();
-  constructor(private app: string) {}
-
-  async fetch(target: string, init: RequestInit = {}) {
-    const cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-    const res = await fetch(new URL(target, this.app), {
-      redirect: "manual",
-      ...init,
-      headers: { ...(init.headers as Record<string, string> | undefined), ...(cookie ? { cookie } : {}) },
-    });
-    for (const line of res.headers.getSetCookie()) {
-      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line)!;
-      if (value) this.cookies.set(name, value);
-      else this.cookies.delete(name);
-    }
-    return res;
-  }
-
-  /** Signs in at the fake provider and returns the callback response. */
-  async signIn(provider = "google") {
-    const login = await this.fetch(`/api/auth/login/${provider}`);
-    expect(login.status).toBe(302);
-    const grant = await fetch(login.headers.get("location")!, { redirect: "manual" });
-    expect(grant.status).toBe(302);
-    return this.fetch(grant.headers.get("location")!);
-  }
-
-  async json<T = any>(target: string, init?: RequestInit): Promise<T> {
-    return (await this.fetch(target, init)).json() as Promise<T>;
-  }
 }
 
 /** A recipe body that passes validation, with a distinct ingredient name. */
@@ -247,7 +199,7 @@ describe("two users' data never cross", () => {
 describe("legacy data (user_id NULL)", () => {
   function seedLegacy() {
     db.prepare("INSERT INTO recipe (title, servings, instructions) VALUES ('Legacy stew', 4, '')").run();
-    db.prepare("INSERT INTO pantry_have_user (user_id, name, have) VALUES (NULL, 'legacy spice', 1)").run();
+    db.prepare("INSERT INTO pantry_have (name, have) VALUES ('legacy spice', 1)").run();
     db.prepare(
       "INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type) VALUES (?, 2, 'dinner')",
     ).run(WEEK);
@@ -272,6 +224,69 @@ describe("legacy data (user_id NULL)", () => {
     expect(await names(b)).toEqual([]);
   });
 
+  it("leaves nothing behind when the user already filled a slot the household had planned", async () => {
+    const env = { ...google(), API_TOKEN: "test-bearer" };
+    const app = await start(env);
+    const household = new Browser(app, BEARER);
+    const recipe = await household.json("/api/recipes", post(recipeBody("Household stew", "stock")));
+    await household.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId: recipe.id }));
+    await household.fetch(`/api/meal-plan/${WEEK}/1/dinner`, put({ recipeId: recipe.id }));
+    const a = new Browser(app);
+    await a.signIn("google");
+    await a.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ note: "mine" }));
+
+    process.env.CLAIM_LEGACY_DATA_FOR = "google:google-sub-123";
+    await a.signIn("google");
+
+    // The user's own entry wins; the free slot is filled from the household's.
+    const { entries } = await a.json(`/api/meal-plan?week=${WEEK}`);
+    expect(entries.map((e: any) => [e.day_of_week, e.recipe_title, e.note])).toEqual([
+      [0, null, "mine"],
+      [1, "Household stew", null],
+    ]);
+    expect((await household.json(`/api/meal-plan?week=${WEEK}`)).entries).toEqual([]);
+    expect((await household.json(`/api/shopping-list?week=${WEEK}`)).items).toEqual([]);
+  });
+
+  it("happens once: what the bearer adds later stays the household's", async () => {
+    process.env.CLAIM_LEGACY_DATA_FOR = "google:google-sub-123";
+    const app = await start({ ...google(), API_TOKEN: "test-bearer" });
+    const household = new Browser(app, BEARER);
+    await household.fetch("/api/recipes", post(recipeBody("Before", "stock")));
+    const a = new Browser(app);
+    await a.signIn("google");
+
+    await household.fetch("/api/recipes", post(recipeBody("After", "apple")));
+    await household.fetch("/api/shopping-list/pantry", put({ name: "salt" }));
+    await household.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ note: "later" }));
+    await a.signIn("google");
+
+    expect(one(await a.json("/api/recipes")).map((r) => r.title)).toEqual(["Before"]);
+    expect(await names(a)).toEqual([]);
+    expect((await a.json(`/api/meal-plan?week=${WEEK}`)).entries).toEqual([]);
+    expect(one(await household.json("/api/recipes")).map((r) => r.title)).toEqual(["After"]);
+    expect(await names(household)).toEqual(["salt"]);
+  });
+
+  // The previous version has no owners, so after a rollback it can plan anyone's recipe.
+  it("never shows a recipe through a plan entry that has another owner", async () => {
+    const app = await start({ ...google(), API_TOKEN: "test-bearer" });
+    const household = new Browser(app, BEARER);
+    const a = new Browser(app);
+    await a.signIn("google");
+    const mine = await a.json("/api/recipes", post(recipeBody("A's soup", "stock")));
+    const theirs = await household.json("/api/recipes", post(recipeBody("Household pie", "apple")));
+    await household.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ note: "x" }));
+    await a.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ note: "x" }));
+    db.prepare("UPDATE meal_plan_entry SET recipe_id = ?").run(mine.id);
+    db.prepare("UPDATE user_meal_plan_entry SET recipe_id = ?").run(theirs.id);
+
+    for (const who of [a, household]) {
+      expect((await who.json(`/api/meal-plan?week=${WEEK}`)).entries[0].recipe_title).toBeNull();
+      expect((await who.json(`/api/shopping-list?week=${WEEK}`)).items).toEqual([]);
+    }
+  });
+
   it("stays hidden when CLAIM_LEGACY_DATA_FOR is unset", async () => {
     seedLegacy();
     const app = await start(google());
@@ -288,6 +303,36 @@ describe("legacy data (user_id NULL)", () => {
     const a = new Browser(app);
     await a.signIn("google");
     expect(await a.json("/api/recipes")).toEqual([]);
+  });
+});
+
+// Neither mode has a user: both work on the household's rows, exactly as before
+// there was a login.
+describe.each([
+  ["login off", () => ({}), {}],
+  ["an API_TOKEN bearer with login on", () => ({ ...google(), API_TOKEN: "test-bearer" }), BEARER],
+] as [string, () => Record<string, string>, Record<string, string>][])("%s", (_name, env, headers) => {
+  it("keeps one row per slot, with the latest value", async () => {
+    const household = new Browser(await start(env()), headers);
+    const first = await household.json("/api/recipes", post(recipeBody("One", "stock")));
+    const second = await household.json("/api/recipes", post(recipeBody("Two", "apple")));
+    await household.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId: first.id }));
+    const saved = await household.json(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId: second.id }));
+    expect(saved.recipe_title).toBe("Two");
+
+    const { entries } = await household.json(`/api/meal-plan?week=${WEEK}`);
+    expect(entries.map((e: { recipe_title: string }) => e.recipe_title)).toEqual(["Two"]);
+    const list = JSON.stringify(await household.json(`/api/shopping-list?week=${WEEK}`));
+    expect(list).toContain("apple");
+    expect(list).not.toContain("stock");
+  });
+
+  it("answers with the same fields as before there were users", async () => {
+    const household = new Browser(await start(env()), headers);
+    const recipe = await household.json("/api/recipes", post(recipeBody("One", "stock")));
+    const [listed] = await household.json("/api/recipes");
+    const entry = await household.json(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId: recipe.id }));
+    for (const body of [recipe, listed, entry]) expect(body).not.toHaveProperty("user_id");
   });
 });
 
@@ -316,11 +361,29 @@ describe("delete my account", () => {
     expect(users.n).toBe(1); // B remains
     const recipes = db.prepare("SELECT COUNT(*) AS n FROM recipe").get() as { n: number };
     expect(recipes.n).toBe(1); // B's
-    const pantry = db.prepare("SELECT COUNT(*) AS n FROM pantry_have_user").get() as { n: number };
-    expect(pantry.n).toBe(0); // A's, gone; B never marked one
+    // A's plan and marks are gone; B never made any.
+    for (const table of ["user_meal_plan_entry", "user_pantry_have"]) {
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
 
     // B is untouched.
     expect(one(await b.json("/api/recipes")).map((r) => r.title)).toEqual(["B's pie"]);
+  });
+
+  it("removes the household rows the user claimed, from every table", async () => {
+    process.env.CLAIM_LEGACY_DATA_FOR = "google:google-sub-123";
+    db.exec(`
+      INSERT INTO recipe (title) VALUES ('Legacy stew');
+      INSERT INTO meal_plan_entry (week_start_date, day_of_week, note) VALUES ('${WEEK}', 2, 'legacy note');
+      INSERT INTO pantry_have (name) VALUES ('legacy spice');
+    `);
+    const a = new Browser(await start(google()));
+    await a.signIn("google");
+    expect((await a.fetch("/api/auth/account", { method: "DELETE" })).status).toBe(200);
+
+    for (const table of allTables().filter((name) => name !== "legacy_claim")) {
+      expect({ table, ...(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as object) }).toEqual({ table, n: 0 });
+    }
   });
 });
 
@@ -368,10 +431,38 @@ describe("public hardening", () => {
     expect((await b.fetch("/api/recipes", post(recipeBody("B's", "d")))).status).toBe(201);
   });
 
-  it("rejects a request body over the size limit with a 413", async () => {
-    const app = await start({ ...google(), MAX_BODY_SIZE: "1kb" });
-    const res = await fetch(`${app}/api/recipes`, post({ title: "x".repeat(4000), ingredients: [{ name: "a" }] }));
+  it("takes a JSON body up to 1 MB, as before, and answers 413 over it", async () => {
+    const app = await start({});
+    const recipe = (size: number) => post({ ...recipeBody("Big", "a"), instructions: "x".repeat(size) });
+    expect((await fetch(`${app}/api/recipes`, recipe(900 * 1024))).status).toBe(201);
+    const res = await fetch(`${app}/api/recipes`, recipe(1024 * 1024));
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: "Request body too large" });
+  });
+
+  it("caps a user's plan slots and pantry marks, but still changes existing ones", async () => {
+    const app = await start({ ...google(), API_TOKEN: "test-bearer" });
+    const a = new Browser(app);
+    await a.signIn("google");
+    await a.fetch(`/api/meal-plan/${WEEK}/1/dinner`, put({ note: "first" }));
+    await a.fetch("/api/shopping-list/pantry", put({ name: "salt" }));
+    db.exec(`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4999)
+      INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, note)
+        SELECT (SELECT id FROM user), 'filler-' || i, 0, 'x' FROM n;
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4999)
+      INSERT INTO user_pantry_have (user_id, name) SELECT (SELECT id FROM user), 'filler-' || i FROM n;
+    `);
+    expect((await a.fetch(`/api/meal-plan/${WEEK}/2/dinner`, put({ note: "new" }))).status).toBe(429);
+    expect((await a.fetch("/api/shopping-list/pantry", put({ name: "new" }))).status).toBe(429);
+    expect((await a.fetch(`/api/meal-plan/${WEEK}/1/dinner`, put({ note: "again" }))).status).toBe(200);
+    expect(await a.json("/api/shopping-list/pantry", put({ name: "salt" }))).toEqual({ have: false });
+  });
+
+  it("does not cap the household's own recipes when login is off", async () => {
+    process.env.MAX_RECIPES_PER_USER = "1";
+    const app = await start({});
+    expect((await fetch(`${app}/api/recipes`, post(recipeBody("one", "a")))).status).toBe(201);
+    expect((await fetch(`${app}/api/recipes`, post(recipeBody("two", "b")))).status).toBe(201);
   });
 });
