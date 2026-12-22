@@ -200,7 +200,9 @@ recipesRouter.post("/import", async (req, res, next) => {
     if (sizeError) return res.status(400).json({ error: sizeError });
     if (overStorageLimit(owner, imported)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
     const id = insertRecipe(imported, owner);
-    res.status(201).json(getRecipeWithIngredients(id, owner));
+    res
+      .status(201)
+      .json({ ...getRecipeWithIngredients(id, owner), shortenedIngredients: imported.shortenedIngredients });
   } catch (err) {
     if (err instanceof RecipeImportError) {
       return res.status(err.status).json({ error: err.message });

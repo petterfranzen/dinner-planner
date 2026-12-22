@@ -33,6 +33,18 @@ async function open(page: Page, error: string) {
   return writes;
 }
 
+test("an import with shortened ingredient lines says so", async ({ page }) => {
+  await open(page, "Refused.");
+  const imported = { id: 1, title: "Herb soup", ingredients: [{}, {}], shortenedIngredients: 1 };
+  await page.route("**/api/recipes/import", (route) => route.fulfill({ status: 201, json: imported }));
+  await page.getByRole("button", { name: "Recipes" }).click();
+  await page.getByLabel("Recipe link").fill("https://arla.se/recept/x");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.locator(".recipe-import .success")).toHaveText(
+    'Imported "Herb soup" (2 ingredients). 1 ingredient line was too long and was shortened; compare with the original page.',
+  );
+});
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },

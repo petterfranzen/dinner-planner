@@ -104,10 +104,11 @@ afterEach(() => {
 
 describe("imported recipes obey the same size limits", () => {
   test("an ordinary imported recipe is stored", async () => {
-    stub.recipe = imported();
+    stub.recipe = imported({ shortenedIngredients: 1 });
     const res = await importOnce();
     expect(res.status).toBe(201);
     expect(res.body.title).toBe("Imported soup");
+    expect(res.body.shortenedIngredients).toBe(1); // for the UI to tell the user
   });
 
   test("instructions just over the limit -> 400", async () => {

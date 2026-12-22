@@ -140,7 +140,9 @@ a non-Docker run).
 **Text limits.** Everything a client can store is held to caps no real use
 reaches. A recipe, typed in or imported: title 300 characters, at most 100
 ingredients, each with a name of 200, a unit of 50 and a raw line of 500,
-instructions 20000, source URL 2048 and source site 255. A meal-plan note: 2000. A
+instructions 20000, source URL 2048 and source site 255. A longer
+ingredient line on an imported page is shortened and the user told, rather than
+the whole import refused. A meal-plan note: 2000. A
 pantry mark: 200, as an ingredient's name. Over any of them, or with a NUL
 character in the text, is a `400` naming the field and the limit, shown in the UI
 as it is. A display name from the sign-in provider is cut to 200.
@@ -301,8 +303,10 @@ ordinary log lines.
 - `backend/src/session.ts` — session cookies and rows.
 - `backend/src/middleware/sessionGate.ts` — session cookie gate;
   accepts either a valid session or a valid `API_TOKEN` bearer.
-- `backend/src/services/recipeImport.ts` — URL allowlist, JSON-LD
-  extraction/parsing, schema.org → internal recipe mapping.
+- `backend/src/services/recipeImport.ts` — URL allowlist, the
+  fetch with its address checks.
+- `backend/src/services/recipePage.ts` — JSON-LD extraction/parsing, schema.org →
+  internal recipe mapping. Runs in the process `parsePage.ts` starts.
 - `backend/src/services/ingredientParser.ts` — free-text ingredient line →
   quantity/unit/name, plus the keyword-based category lookup.
 - `backend/src/services/shoppingList.ts` — loads the week's planned recipe
@@ -313,8 +317,8 @@ ordinary log lines.
 - `backend/src/services/icaExport.ts` — the plain-text/CSV export.
 - `backend/src/services/textLimits.ts` — the check on every text a client can
   store, and the SQL that shortens older over-long text on reading.
-- `backend/src/services/recipeLimits.ts` — the per-recipe and per-user size
-  limits above, and the messages they answer with.
+- `backend/src/services/recipeSize.ts` and `recipeLimits.ts` — the per-recipe and
+  per-user size limits above, and the messages they answer with.
 - `backend/scripts/measure-recipe-memory.mjs` — seeds one user to the maximum
   and reports what the recipe list, the shopping list and ten recipes cost the
   backend in memory, under a `--max-old-space-size=128` server.
@@ -367,7 +371,9 @@ Read this before trusting the app with real weekly planning:
     fetcher). The fetch itself is bounded: it refuses private, loopback
     and link-local addresses (checked on the pasted URL, after DNS
     resolution, and again on every redirect hop), gives up after 15 s
-    and reads at most 2 MB.
+    and reads at most 2 MB. The page is then read in a process of its own that
+    is stopped after 5 s or 64 MB of memory, one page at a time, so no page can
+    hold up other users.
 - **Ingredient parsing is regex/keyword based, not NLP.** Quantity/unit
   extraction on imported ingredient lines handles common patterns (whole
   numbers, decimals, simple and mixed fractions, unicode fractions like

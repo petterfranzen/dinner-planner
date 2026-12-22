@@ -5,8 +5,10 @@ import type { LookupFunction } from "node:net";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { duringPhase } from "../phase.js";
-import { parseIngredientLine } from "./ingredientParser.js";
-import type { ParsedIngredient } from "../types.js";
+import { parsePage, type ParsePageOptions } from "./parsePage.js";
+import { RecipeImportError, type PageRecipe } from "./recipePage.js";
+
+export { RecipeImportError };
 
 // One-URL-at-a-time personal recipe import. This deliberately:
 //   - only accepts a single URL per call (no batch/list input anywhere in
@@ -39,6 +41,11 @@ const MAX_REDIRECTS = 5;
 // / looping response) cannot exhaust the container's memory.
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 
+// Each piece of a body costs time on the main thread, however small it is. A
+// normal 2 MB page comes in about 1500 at most (one per packet); a hostile one
+// could send a byte each.
+const MAX_RESPONSE_CHUNKS = 5_000;
+
 // Whole-request wall clock. Apple News short links and a slow origin fit well
 // inside this; a black-holed connect does not.
 const FETCH_TIMEOUT_MS = 15_000;
@@ -58,14 +65,6 @@ const PRIVATE_ADDRESS_MESSAGE =
 
 const TOO_LARGE_MESSAGE =
   "That page is too large to import (the importer only reads pages up to 2 MB).";
-
-export class RecipeImportError extends Error {
-  status: number;
-  constructor(message: string, status = 422) {
-    super(message);
-    this.status = status;
-  }
-}
 
 // --- target validation -----------------------------------------------------
 
@@ -349,23 +348,31 @@ async function readStreamCapped(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   maxBytes: number,
 ): Promise<string> {
-  const chunks: Uint8Array[] = [];
+  // Copied into one buffer: a small piece can keep a far larger one alive.
+  let page = Buffer.alloc(Math.min(64 * 1024, maxBytes));
   let total = 0;
+  let chunks = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
+      chunks += 1;
+      if (total + value.byteLength > maxBytes || chunks > MAX_RESPONSE_CHUNKS) {
         throw new RecipeImportError(TOO_LARGE_MESSAGE, 413);
       }
-      chunks.push(value);
+      if (total + value.byteLength > page.length) {
+        const larger = Buffer.alloc(Math.min(maxBytes, Math.max(page.length * 2, total + value.byteLength)));
+        page.copy(larger, 0, 0, total);
+        page = larger;
+      }
+      page.set(value, total);
+      total += value.byteLength;
     }
   } finally {
     await reader.cancel().catch(() => undefined);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return page.toString("utf8", 0, total);
 }
 
 interface FetchDeps {
@@ -461,108 +468,9 @@ async function fetchHtml(rawUrl: string, deps: FetchDeps): Promise<string> {
   }
 }
 
-// --- JSON-LD parsing -------------------------------------------------------
-
-// Matches <script type="application/ld+json">...</script>, tolerating the
-// "+" being HTML-entity-encoded (arla.se emits type="application/ld&#x2B;json",
-// which a plain literal-"+" regex silently misses - found while testing
-// against a real Arla Köket page).
-const LD_JSON_SCRIPT =
-  /<script[^>]+type\s*=\s*(["'])application\/ld(?:\+|&#x2b;|&#43;|&plus;)json\1[^>]*>([\s\S]*?)<\/script>/gi;
-
-type JsonLdValue = Record<string, unknown> | JsonLdValue[];
-
-function flattenLdJsonBlocks(html: string): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  for (const match of html.matchAll(LD_JSON_SCRIPT)) {
-    const raw = match[2].trim();
-    if (!raw) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      continue; // malformed block on the page - skip, don't fail the whole import
-    }
-    flattenInto(parsed as JsonLdValue, out);
-  }
-  return out;
-}
-
-function flattenInto(value: JsonLdValue, out: Record<string, unknown>[]): void {
-  if (Array.isArray(value)) {
-    for (const item of value) flattenInto(item, out);
-    return;
-  }
-  if (value && typeof value === "object") {
-    out.push(value);
-    const graph = (value as Record<string, unknown>)["@graph"];
-    if (Array.isArray(graph)) {
-      flattenInto(graph as JsonLdValue, out);
-    }
-  }
-}
-
-function hasType(obj: Record<string, unknown>, type: string): boolean {
-  const t = obj["@type"];
-  if (typeof t === "string") return t === type;
-  if (Array.isArray(t)) return t.includes(type);
-  return false;
-}
-
-function findRecipeNode(nodes: Record<string, unknown>[]): Record<string, unknown> | null {
-  return nodes.find((n) => hasType(n, "Recipe")) ?? null;
-}
-
-function toStringArray(value: unknown): string[] {
-  if (value == null) return [];
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(toStringArray);
-  return [];
-}
-
-/** Flattens schema.org recipeInstructions (strings, HowToStep, HowToSection, or one big string) into an ordered list of step texts. */
-function extractInstructions(value: unknown): string[] {
-  if (typeof value === "string") return splitInstructionText(value);
-  if (Array.isArray(value)) return value.flatMap(extractInstructions);
-  if (value && typeof value === "object") return stepTexts(value as Record<string, unknown>);
-  return [];
-}
-
-// Some sites put the whole method as one newline/HTML-separated string.
-function splitInstructionText(value: string): string[] {
-  return value
-    .split(/\r?\n|<\/p>|<br\s*\/?>/i)
-    .map((s) => s.replace(/<[^>]+>/g, "").trim())
-    .filter(Boolean);
-}
-
-/** The step text(s) of one HowToSection / HowToStep-like object. */
-function stepTexts(obj: Record<string, unknown>): string[] {
-  if (hasType(obj, "HowToSection") && Array.isArray(obj.itemListElement)) {
-    const heading = typeof obj.name === "string" ? [`${obj.name}:`] : [];
-    return [...heading, ...extractInstructions(obj.itemListElement)];
-  }
-  const text = [obj.text, obj.name].find((v) => typeof v === "string") as string | undefined;
-  return text === undefined ? [] : [text.trim()];
-}
-
-function extractServings(value: unknown): number {
-  const candidates = toStringArray(value);
-  for (const c of candidates) {
-    const match = c.match(/\d+(?:[.,]\d+)?/);
-    if (match) return Number(match[0].replace(",", "."));
-  }
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  return 4; // reasonable default when the site doesn't say
-}
-
 // --- public API ------------------------------------------------------------
 
-export interface ImportedRecipe {
-  title: string;
-  servings: number;
-  instructions: string;
-  ingredients: ParsedIngredient[];
+export interface ImportedRecipe extends PageRecipe {
   sourceUrl: string;
   sourceSite: string;
 }
@@ -575,6 +483,7 @@ export interface RecipeImportOptions {
   timeoutMs?: number;
   maxBytes?: number;
   maxRedirects?: number;
+  parse?: ParsePageOptions;
 }
 
 export async function importRecipeFromUrl(
@@ -590,7 +499,7 @@ export async function importRecipeFromUrl(
     maxRedirects: options.maxRedirects ?? MAX_REDIRECTS,
   };
   return duringPhase(`importing a recipe from ${url.hostname}`, () =>
-    fetchAndParse(url, rawUrl, deps),
+    fetchAndParse(url, rawUrl, deps, options.parse),
   );
 }
 
@@ -598,35 +507,12 @@ export async function importRecipeFromUrl(
 // gets stored as sourceUrl, and URL parsing normalises things (trailing
 // slashes, default ports, escaping) that would otherwise silently change
 // what the recipe records as its source.
-async function fetchAndParse(url: URL, rawUrl: string, deps: FetchDeps): Promise<ImportedRecipe> {
-  const recipeNode = findRecipeNode(flattenLdJsonBlocks(await fetchHtml(rawUrl, deps)));
-  if (!recipeNode) {
-    throw new RecipeImportError(
-      "Could not find recipe data (schema.org/Recipe structured data) on that page. " +
-        "This site may not publish it, or the page may not actually be a single recipe. " +
-        "Try adding the recipe manually instead.",
-      422,
-    );
-  }
-
-  const title = typeof recipeNode.name === "string" ? recipeNode.name : "Imported recipe";
-  const ingredientLines = toStringArray(recipeNode.recipeIngredient ?? recipeNode.ingredients);
-  if (ingredientLines.length === 0) {
-    throw new RecipeImportError(
-      "Found a recipe on that page, but it has no ingredient list we could read.",
-      422,
-    );
-  }
-  const ingredients = ingredientLines.map(parseIngredientLine);
-  const instructions = extractInstructions(recipeNode.recipeInstructions).join("\n");
-  const servings = extractServings(recipeNode.recipeYield);
-
-  return {
-    title,
-    servings,
-    instructions,
-    ingredients,
-    sourceUrl: rawUrl,
-    sourceSite: url.hostname.replace(/^www\./, ""),
-  };
+async function fetchAndParse(
+  url: URL,
+  rawUrl: string,
+  deps: FetchDeps,
+  parse?: ParsePageOptions,
+): Promise<ImportedRecipe> {
+  const recipe = await parsePage(await fetchHtml(rawUrl, deps), parse);
+  return { ...recipe, sourceUrl: rawUrl, sourceSite: url.hostname.replace(/^www\./, "") };
 }

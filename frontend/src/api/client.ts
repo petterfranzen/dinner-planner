@@ -48,7 +48,7 @@ export const api = {
     ingredients: { rawText?: string; quantity: number | null; unit: string | null; name: string }[];
   }) => request<RecipeWithIngredients>("/recipes", { method: "POST", body: JSON.stringify(payload) }),
   importRecipe: (url: string) =>
-    request<RecipeWithIngredients>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
+    request<RecipeWithIngredients & { shortenedIngredients: number }>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>
