@@ -38,8 +38,6 @@ export function createApp(): express.Express {
   const corsOrigins = parseOrigins(process.env.CORS_ORIGINS);
   app.use(cors({ origin: corsOrigin(corsOrigins) }));
 
-  app.use(express.json({ limit: "1mb" })); // over it is a 413 (see the error handler)
-
   // /api/health stays open (registered before the gate below) so the compose
   // healthcheck keeps working even when a token or session is configured.
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
@@ -58,6 +56,10 @@ export function createApp(): express.Express {
   // Every other /api route. With a login: a session or the API_TOKEN. Without:
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.
   app.use("/api", login ? createSessionGate(process.env.API_TOKEN) : createTokenGate(process.env.API_TOKEN));
+
+  // After the gates, so a request that isn't allowed in never has its body
+  // buffered and parsed. No route above this takes one.
+  app.use(express.json({ limit: "1mb" })); // over it is a 413 (see the error handler)
 
   // The URL importer is the one route that makes an outbound fetch, so it is the
   // one place worth a cap. Other routes are cheap local reads/writes. A signed-in

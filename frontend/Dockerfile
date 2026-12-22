@@ -15,5 +15,9 @@ RUN npm run build
 FROM nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# One worker: the image's default is one per host CPU with 1024 connections
+# each, and that many half-sent requests don't fit in the 64 MB limit.
+RUN sed -i 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf \
+    && grep -qx 'worker_processes 1;' /etc/nginx/nginx.conf
 
 EXPOSE 80
