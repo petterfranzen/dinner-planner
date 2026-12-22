@@ -8,6 +8,7 @@
   --accent: #b5541a;
   --accent-hover: #943f0f;
   --danger: #a3312a;
+  --accent-contrast: #ffffff;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -47,7 +48,7 @@ nav button {
 
 nav button.active {
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   border-color: var(--accent);
 }
 
@@ -64,7 +65,7 @@ h2 {
 }
 
 button {
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.8rem;
@@ -80,7 +81,7 @@ button:hover {
 
 .button-link {
   display: inline-block;
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.8rem;
@@ -118,7 +119,7 @@ textarea {
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: white;
+  background: var(--panel);
   color: var(--text);
 }
 
@@ -402,7 +403,7 @@ footer {
   padding: 0.2rem 0.4rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: white;
+  background: var(--panel);
   cursor: pointer;
   font: inherit;
   font-size: 0.8rem;
@@ -422,7 +423,7 @@ footer {
 
 .pantry-toggle[aria-pressed="true"] {
   background: var(--accent);
-  color: white;
+  color: var(--accent-contrast);
   border-color: var(--accent);
 }
 
@@ -561,4 +562,189 @@ footer {
   border-color: var(--danger);
   outline: 2px solid var(--danger);
   outline-offset: 1px;
+}
+
+/* --- Dark scheme ---
+   The app was light-only; these keep the same shapes and simply move the
+   palette to a dark one so the whole app (landing, plan, recipes, privacy)
+   holds up when the device asks for dark. Contrast is kept at WCAG AA. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1b1815;
+    --panel: #242019;
+    --border: #3b352c;
+    --text: #f0e9df;
+    --muted: #a99e8c;
+    --accent: #e0894c;
+    --accent-hover: #eda06a;
+    --danger: #f2a09a;
+    --accent-contrast: #1b1815;
+  }
+}
+
+/* --- Keyboard focus ---
+   A visible focus ring on every interactive control, in both schemes. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* --- Landing --- */
+
+.landing-intro {
+  font-size: 1.1rem;
+  max-width: 36ch;
+  margin: 0 auto 1.75rem;
+}
+
+.week-preview {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 1.15rem;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.wp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+}
+
+.wp-title {
+  font-weight: 600;
+}
+
+.wp-range {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.wp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.wp-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.wp-dow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.wp-date {
+  font-weight: 400;
+}
+
+.wp-meal {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.wp-serv {
+  font-size: 0.72rem;
+  color: var(--accent);
+}
+
+.wp-shopping {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.wp-shop-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+@media (max-width: 620px) {
+  .wp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.landing-privacy {
+  margin-top: 1.5rem;
+  font-size: 0.85rem;
+}
+
+.landing-privacy a {
+  color: var(--accent);
+}
+
+/* --- First-run guidance (empty week) --- */
+
+.getting-started .hint {
+  margin-bottom: 0;
+}
+
+.gs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.gs-actions button {
+  min-height: 44px;
+}
+
+.examples-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.examples-bar .hint {
+  margin: 0;
+}
+
+/* --- Privacy page --- */
+
+.privacy main {
+  max-width: 66ch;
+  margin: 0 auto;
+}
+
+.privacy section {
+  margin-bottom: 1rem;
+}
+
+.privacy h3 {
+  margin-top: 0;
+}
+
+.privacy code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
 }

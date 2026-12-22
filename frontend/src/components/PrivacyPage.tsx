@@ -1,0 +1,83 @@
+/**
+ * The privacy page at /privacy. Rendered without a sign-in, straight from the
+ * client, so it is readable before anyone logs in (Google asks for one on the
+ * OAuth consent screen). What it says mirrors what the code actually does;
+ * change this page if the code changes.
+ */
+export function PrivacyPage() {
+  return (
+    <div className="app privacy">
+      <header>
+        <h1>🍽️ Dinner Planner</h1>
+        <nav>
+          <a className="button-link" href="/">
+            Back
+          </a>
+        </nav>
+      </header>
+
+      <main>
+        <h2>Privacy</h2>
+        <p>
+          Dinner Planner is a small weekly meal planner. This page explains, in plain words, what it stores, what
+          cookies it uses, and how to remove everything. It only describes what the app really does.
+        </p>
+
+        <section aria-labelledby="stored">
+          <h3 id="stored">What is stored</h3>
+          <p>Signing in with Google or GitHub gives the app only what it needs to recognise you:</p>
+          <ul>
+            <li>which provider you signed in with (Google or GitHub);</li>
+            <li>your account id at that provider;</li>
+            <li>the display name the provider shows for you.</li>
+          </ul>
+          <p>Your email address is never requested or stored.</p>
+          <p>Everything you make in the app is stored against your account and no one else&rsquo;s:</p>
+          <ul>
+            <li>the recipes you add by hand or import from a link;</li>
+            <li>your weekly meal plans;</li>
+            <li>the pantry items you mark as &ldquo;have it&rdquo;.</li>
+          </ul>
+          <p>
+            While you are signed in, the server also keeps a session record: a random token, of which only a one-way
+            hash is stored, so a copy of the database holds no usable sign-in.
+          </p>
+        </section>
+
+        <section aria-labelledby="cookies">
+          <h3 id="cookies">Cookies</h3>
+          <p>The app sets two first-party cookies, both needed to sign in. There are no others.</p>
+          <ul>
+            <li>
+              <strong>Session cookie</strong> (<code>__Host-dp_sid</code>) &mdash; keeps you signed in for up to 7 days.
+              It is httpOnly, Secure and SameSite=Lax, and holds a random token, not personal data.
+            </li>
+            <li>
+              <strong>Sign-in attempt cookie</strong> (<code>__Host-dp_oauth</code>) &mdash; exists only during a sign-in
+              and is deleted on the way back; it expires after 10 minutes.
+            </li>
+          </ul>
+          <p>No advertising, analytics or third-party cookies, and nothing is sold or shared.</p>
+        </section>
+
+        <section aria-labelledby="backups">
+          <h3 id="backups">Backups</h3>
+          <p>
+            The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. So when you
+            delete something it disappears from the live database at once, but a copy may still sit in a backup taken
+            before that for up to two weeks, until it ages out.
+          </p>
+        </section>
+
+        <section aria-labelledby="delete">
+          <h3 id="delete">Deleting everything</h3>
+          <p>
+            Sign in, open <strong>Settings</strong>, and press <strong>Delete my account</strong>. That removes your
+            account and everything it owns &mdash; your recipes, meal plans, pantry marks and sessions &mdash; in one
+            step, and it cannot be undone. Signing out ends the session on this device.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}
