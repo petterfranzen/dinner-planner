@@ -160,6 +160,36 @@ describe("assertSupportedUrl - private, loopback and link-local targets", () => 
     }
   });
 
+  it.each([
+    ["64:ff9b::a9fe:a9fe", true], // NAT64 to 169.254.169.254
+    ["64:ff9b::808:808", true], // the whole range, whatever it carries
+    ["64:ff9b:0:0:0:1::", false], // just past the /96
+    ["64:ff9b:1::1", true],
+    ["64:ff9b:1:ffff::1", true],
+    ["64:ff9b:2::1", false],
+    ["::ffff:0:7f00:1", true], // IPv4-translated
+    ["2002:7f00:1::", true], // 6to4 to 127.0.0.1
+    ["2002:ffff::1", true],
+    ["2003::1", false],
+    ["198.17.255.255", false],
+    ["198.18.0.0", true],
+    ["198.19.255.255", true],
+    ["198.20.0.0", false],
+    ["191.255.255.255", false],
+    ["192.0.0.0", true],
+    ["192.0.0.255", true],
+    ["192.0.1.0", false],
+    ["::ffff:198.18.0.1", true],
+    ["::1%lo", true],
+    ["fe80::1%eth0", true],
+  ])("isBlockedHost(%s) is %s", (host, blocked) => {
+    expect(isBlockedHost(host)).toBe(blocked);
+    const literal = host.includes(":") ? `[${host}]` : host;
+    if (blocked && !host.includes("%")) {
+      expect(() => assertSafeRedirectUrl(`http://${literal}/`)).toThrow(/private or internal/i);
+    }
+  });
+
   it("leaves a public address reachable", () => {
     expect(isBlockedHost("2001:4860:4860::8888")).toBe(false);
     expect(isBlockedHost("2606:4700::1111")).toBe(false);
@@ -282,6 +312,14 @@ describe("importRecipeFromUrl - timeout", () => {
         timeoutMs: 30,
       }),
     ).rejects.toThrow(/took too long/i);
+  });
+});
+
+describe("importRecipeFromUrl - slow name lookup", () => {
+  it("gives up when the lookup never answers", async () => {
+    await expect(
+      importRecipeFromUrl("https://arla.se/x", { resolve: () => new Promise(() => {}), timeoutMs: 30 }),
+    ).rejects.toMatchObject({ status: 502, message: expect.stringMatching(/took too long/i) });
   });
 });
 

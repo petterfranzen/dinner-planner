@@ -182,6 +182,32 @@ recipesRouter.post("/", (req, res) => {
   }
 });
 
+/** Imports one user, or the household, may have under way at once. */
+const MAX_OPEN_IMPORTS = 2;
+const openImports = new Map<number | null, number>();
+
+/**
+ * Runs an import if its owner has a place left. Counts the work, not the
+ * request: an import goes on after the client has gone away.
+ */
+async function withImportPlace<T>(owner: number | null, work: () => Promise<T>): Promise<T> {
+  const open = openImports.get(owner) ?? 0;
+  if (open >= MAX_OPEN_IMPORTS) {
+    throw new RecipeImportError(
+      `You already have ${MAX_OPEN_IMPORTS} imports under way. Wait for one to finish, then try again.`,
+      429,
+    );
+  }
+  openImports.set(owner, open + 1);
+  try {
+    return await work();
+  } finally {
+    const left = (openImports.get(owner) ?? 1) - 1;
+    if (left > 0) openImports.set(owner, left);
+    else openImports.delete(owner);
+  }
+}
+
 recipesRouter.post("/import", async (req, res, next) => {
   const url = (req.body as { url?: unknown }).url;
   if (typeof url !== "string" || !url.trim()) {
@@ -193,7 +219,7 @@ recipesRouter.post("/import", async (req, res, next) => {
   const owner = ownerId(req);
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
   try {
-    const imported = await importRecipeFromUrl(url.trim());
+    const imported = await withImportPlace(owner, () => importRecipeFromUrl(url.trim()));
     // Imported recipes obey the same size rules as typed-in ones, so a crafted
     // page cannot slip an over-large recipe past the caps.
     const sizeError = recipeSizeError(imported);

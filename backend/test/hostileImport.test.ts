@@ -109,6 +109,32 @@ describe("a page that defeats the parser anyway", () => {
   }, 90_000);
 });
 
+describe("one page at a time", () => {
+  const stuck = { script: new URL("./fixtures/stuckParser.mjs", import.meta.url), timeoutMs: 3000 };
+
+  it("a page that downloads slowly does not hold up other imports", async () => {
+    let finish = (_: Response) => {};
+    const slow = importPage("", { fetchImpl: () => new Promise((resolve) => (finish = resolve)), timeoutMs: 60_000 });
+    expect((await importPage(recipe({ name: "Quick" }))).title).toBe("Quick"); // while the slow one still loads
+    finish(new Response(recipe({ name: "Slow" })));
+    expect((await slow).title).toBe("Slow");
+  }, 30_000);
+
+  it("an import that waits too long is told so, and the next in line still runs", async () => {
+    const order: string[] = [];
+    const first = importPage("x", { parse: stuck }).catch(() => order.push("stopped"));
+    const waiting = importPage(recipe({}), { parse: { waitMs: 100 } }).catch((err) => {
+      order.push("told");
+      return err;
+    });
+    const last = importPage(recipe({ name: "Last" }));
+    expect(await waiting).toMatchObject({ status: 503, message: expect.stringContaining("try again in a minute") });
+    await first;
+    expect(order).toEqual(["told", "stopped"]);
+    expect((await last).title).toBe("Last");
+  }, 30_000);
+});
+
 describe("a body sent in tiny pieces", () => {
   it("is read when it is a normal number of them, and refused when it isn't", async () => {
     const html = recipe({ name: "Köttbullar" });

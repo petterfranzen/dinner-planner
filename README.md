@@ -373,7 +373,8 @@ Read this before trusting the app with real weekly planning:
     resolution, and again on every redirect hop), gives up after 15 s
     and reads at most 2 MB. The page is then read in a process of its own that
     is stopped after 5 s or 64 MB of memory, one page at a time, so no page can
-    hold up other users.
+    hold up other users. Each user may have two imports under way, and one that
+    waits over 20 s for its turn is told to try again.
 - **Ingredient parsing is regex/keyword based, not NLP.** Quantity/unit
   extraction on imported ingredient lines handles common patterns (whole
   numbers, decimals, simple and mixed fractions, unicode fractions like

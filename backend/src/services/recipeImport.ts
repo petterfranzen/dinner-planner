@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { duringPhase } from "../phase.js";
 import { parsePage, type ParsePageOptions } from "./parsePage.js";
@@ -78,6 +78,8 @@ const PRIVATE_IPV4_BLOCKS: ReadonlyArray<readonly [string, number]> = [
   ["172.16.0.0", 12], // private
   ["192.168.0.0", 16], // private
   ["100.64.0.0", 10], // CGNAT
+  ["192.0.0.0", 24], // IETF protocol assignments
+  ["198.18.0.0", 15], // benchmarking
   ["224.0.0.0", 4], // multicast
   ["240.0.0.0", 4], // reserved
 ];
@@ -125,6 +127,14 @@ const PRIVATE_IPV6_PREFIXES: ReadonlyArray<readonly [number, number]> = [
   [0xff00, 0xff00], // ff00::/8 multicast
 ];
 
+// IPv6 ranges that lead to an IPv4 address through a gateway, if the network has
+// one. What they carry isn't judged: no recipe site needs them.
+const IPV4_GATEWAYS = new BlockList();
+IPV4_GATEWAYS.addSubnet("64:ff9b::", 96, "ipv6"); // NAT64
+IPV4_GATEWAYS.addSubnet("64:ff9b:1::", 48, "ipv6"); // NAT64, local use
+IPV4_GATEWAYS.addSubnet("::ffff:0:0:0", 96, "ipv6"); // IPv4-translated
+IPV4_GATEWAYS.addSubnet("2002::", 16, "ipv6"); // 6to4
+
 function high16Bits(ip: string): number {
   // A leading "::" means the address is zero-padded on the left, so its first
   // hextet is 0 (::1, ::ffff:a9fe:a9fe).
@@ -149,10 +159,11 @@ function mappedIpv4(ip: string): string | null {
 }
 
 function isPrivateIPv6(ip: string): boolean {
-  const h = ip.toLowerCase();
+  const h = ip.toLowerCase().split("%")[0]; // without a zone ("fe80::1%eth0")
   const embedded = mappedIpv4(h);
   if (embedded) return isPrivateIPv4(embedded); // judge the IPv4 it carries
   if (h === "::1" || h === "::") return true; // loopback / unspecified
+  if (IPV4_GATEWAYS.check(h, "ipv6")) return true;
   const high = high16Bits(h);
   return PRIVATE_IPV6_PREFIXES.some(([mask, value]) => (high & mask) === value);
 }
@@ -305,13 +316,18 @@ const defaultResolve: HostResolver = async (hostname) => {
  * and because the caller connects to the returned address rather than
  * resolving again, a later DNS answer cannot change where the request goes.
  */
-async function vettedAddress(url: URL, resolve: HostResolver): Promise<string> {
+async function vettedAddress(url: URL, { deps: { resolve }, signal }: FetchContext): Promise<string> {
   const host = unbracket(url.hostname);
   if (isIP(host)) return host; // literal IP - already judged by the caller
   let addresses: string[];
   try {
-    addresses = await resolve(host);
+    // A lookup can't be cancelled, but the import needn't wait for a slow one.
+    const outOfTime = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    addresses = await Promise.race([resolve(host), outOfTime]);
   } catch {
+    if (signal.aborted) throw signal.reason;
     throw new RecipeImportError(
       "Could not look up that URL's host. Check the link and try again.",
       502,
@@ -429,7 +445,7 @@ async function finalBody(res: FetchResponse, maxBytes: number): Promise<string> 
 
 /** Resolves the host and issues one request, following redirects manually. */
 async function requestHop(url: URL, ctx: FetchContext): Promise<FetchResponse> {
-  const address = await vettedAddress(url, ctx.deps.resolve);
+  const address = await vettedAddress(url, ctx);
   return ctx.deps.fetchImpl(url.toString(), {
     redirect: "manual",
     signal: ctx.signal,

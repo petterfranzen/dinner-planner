@@ -8,11 +8,16 @@ export interface ParsePageOptions {
   /** The script to run; tests pass one that misbehaves. */
   script?: URL;
   timeoutMs?: number;
+  /** How long to wait for other pages before giving up. */
+  waitMs?: number;
 }
 
 // A 2 MB page takes about a second at worst, starting the process included; the
 // rest is room for a busy server.
 const PARSE_TIMEOUT_MS = 5_000;
+
+// Long enough for a few of the slowest pages to go first.
+const WAIT_MS = 20_000;
 
 // Enough for the worst 2 MB page we could think of, and little enough beside the
 // server in a 256 MB container.
@@ -23,6 +28,8 @@ const MAX_ANSWER_BYTES = 1024 * 1024;
 
 const TOO_COMPLEX_MESSAGE =
   "That page is too complicated to import. Try adding the recipe manually instead.";
+
+const BUSY_MESSAGE = "Many recipes are being imported right now. Please try again in a minute.";
 
 // Compiled, this file has a .js script beside it. Under tsx (npm run dev) and
 // jest it is the .ts source, which needs tsx to load.
@@ -57,11 +64,25 @@ let previous: Promise<unknown> = Promise.resolve();
  * stopped when it takes too long or too much memory. So whatever the page holds,
  * the server keeps answering everyone else. (Not a worker thread: one that runs
  * out of memory inside JSON.parse takes the whole server down with it.) One page
- * at a time, which keeps the memory bounded; later imports wait their turn.
+ * at a time, which keeps the memory bounded; later imports wait their turn, but
+ * not for ever. Only this step waits: pages are downloaded side by side.
  */
 export async function parsePage(html: string, options: ParsePageOptions = {}): Promise<PageRecipe> {
-  const turn = previous.then(() => runProcess(html, options));
-  previous = turn.catch(() => undefined);
+  let gaveUp = false;
+  let timer: NodeJS.Timeout | undefined;
+  const busy = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      gaveUp = true;
+      reject(new RecipeImportError(BUSY_MESSAGE, 503));
+    }, options.waitMs ?? WAIT_MS);
+  });
+  const parsed = previous.then(() => {
+    if (gaveUp) return busy;
+    clearTimeout(timer);
+    return runProcess(html, options);
+  });
+  previous = parsed.catch(() => undefined);
+  const turn = Promise.race([parsed, busy]);
   const answer = await turn;
   if ("refused" in answer) throw new RecipeImportError(answer.refused, answer.status);
   return answer.recipe;
