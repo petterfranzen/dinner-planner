@@ -19,11 +19,11 @@ export function ownerId(req: Request): number | null {
 }
 
 /** Most meal plan slots, and most pantry marks, one user may keep. */
-const MAX_ROWS_PER_USER = 5000;
+export const MAX_ROWS_PER_USER = 5000;
 
 /** True when a user may not add another row. The household has no limit. */
 export function atRowLimit(
-  table: "recipe" | "user_meal_plan_entry" | "user_pantry_have",
+  table: "recipe" | "user_meal_plan_entry",
   owner: number | null,
   max = MAX_ROWS_PER_USER,
 ): boolean {

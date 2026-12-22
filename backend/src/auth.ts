@@ -4,7 +4,7 @@ import { Router as createRouter } from "express";
 import * as oidc from "openid-client";
 import { db } from "./db.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
-import { COOKIE_OPTIONS, deleteExpiredSessions, endSession, readCookie, sessionUser, startSession } from "./session.js";
+import { COOKIE_OPTIONS, DISPLAY_NAME_MAX, deleteExpiredSessions, endSession, readCookie, sessionUser, startSession } from "./session.js";
 
 // ---- configuration ----
 
@@ -208,6 +208,9 @@ function guarded(provider: Provider, handler: (req: Request, res: Response) => P
   };
 }
 
+/** Cut rather than refused: a strange name must not keep anyone from signing in. */
+const storableName = (name: string) => [...name.replaceAll("\0", "")].slice(0, DISPLAY_NAME_MAX).join("");
+
 function upsertUser(provider: string, profile: Profile): number {
   const row = db
     .prepare(
@@ -215,7 +218,7 @@ function upsertUser(provider: string, profile: Profile): number {
        ON CONFLICT (provider, provider_subject) DO UPDATE SET display_name = excluded.display_name
        RETURNING id`,
     )
-    .get(provider, profile.subject, profile.displayName) as { id: number };
+    .get(provider, profile.subject, storableName(profile.displayName)) as { id: number };
   return row.id;
 }
 

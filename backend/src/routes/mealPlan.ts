@@ -3,6 +3,8 @@ import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
+import { NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits.js";
+import { shortened, textError } from "../services/textLimits.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
 
 export const mealPlanRouter = Router();
@@ -10,13 +12,19 @@ export const mealPlanRouter = Router();
 const WEEK_ERROR = "week must be a date (YYYY-MM-DD)";
 
 const SLOT = "week_start_date = ? AND day_of_week = ? AND meal_type = ?";
-const SAVE = "DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride, note = @note";
+const SAVE = `DO UPDATE SET recipe_id = @recipeId, servings_override = @servingsOverride,
+             note = CASE WHEN @keepNote THEN note ELSE @note END`;
+
+// A week is loaded at once, so older over-long text in it comes back shortened.
+const ENTRY_COLUMNS = `mpe.id, mpe.week_start_date, mpe.day_of_week, mpe.meal_type, mpe.recipe_id, mpe.servings_override,
+            ${shortened("mpe.note", NOTE_MAX)} AS note,
+            ${shortened("r.title", RECIPE_LIMITS.titleMax)} AS recipe_title, r.servings AS recipe_servings`;
 
 // The same statements for the household and for a user; the user's id, when
 // there is one, is always the last positional parameter. An entry only shows a
 // recipe that has the same owner.
 const HOUSEHOLD = {
-  entries: `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
+  entries: `SELECT ${ENTRY_COLUMNS}
             FROM meal_plan_entry mpe
             LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id IS NULL
             WHERE `,
@@ -28,7 +36,7 @@ const HOUSEHOLD = {
   andOwner: "",
 };
 const USER: typeof HOUSEHOLD = {
-  entries: `SELECT mpe.*, r.title AS recipe_title, r.servings AS recipe_servings
+  entries: `SELECT ${ENTRY_COLUMNS}
             FROM user_meal_plan_entry mpe
             LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id = mpe.user_id
             WHERE `,
@@ -132,9 +140,17 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) as
       | MealPlanEntryRow
       | undefined;
-  if (atRowLimit("user_meal_plan_entry", owner) && !findEntry()) {
+  const existing = findEntry();
+  if (atRowLimit("user_meal_plan_entry", owner) && !existing) {
     return res.status(429).json({ error: "Meal plan limit reached - clear some slots to add more." });
   }
+
+  // A client changing only the servings sends the note back as it was shown. For
+  // an older over-long note that is the shortened one: keep what is stored.
+  const note = optionalText(body.note);
+  const keepNote = note !== null && note === optionalText(existing?.note);
+  const noteError = keepNote ? null : textError("Note", note, NOTE_MAX);
+  if (noteError) return res.status(400).json({ error: noteError });
 
   db.prepare(sql.upsert).run({
     owner,
@@ -143,7 +159,8 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     mealType,
     recipeId: (body.recipeId as number | null | undefined) ?? null,
     servingsOverride: (body.servingsOverride as number | null | undefined) ?? null,
-    note: optionalText(body.note),
+    note,
+    keepNote: keepNote ? 1 : 0,
   });
 
   res.json(findEntry());

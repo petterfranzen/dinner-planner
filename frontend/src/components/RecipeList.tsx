@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
 import type { Recipe, RecipeWithIngredients } from "../types";
 
 interface Props {
@@ -9,7 +10,7 @@ interface Props {
 
 export function RecipeList({ recipes, onChanged }: Props) {
   const [expanded, setExpanded] = useState<Record<number, RecipeWithIngredients | undefined>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
 
   async function toggle(id: number) {
     if (expanded[id]) {
@@ -20,7 +21,7 @@ export function RecipeList({ recipes, onChanged }: Props) {
       const full = await api.getRecipe(id);
       setExpanded((prev) => ({ ...prev, [id]: full }));
     } catch (e) {
-      setError((e as Error).message);
+      setError(failure(e));
     }
   }
 
@@ -30,7 +31,7 @@ export function RecipeList({ recipes, onChanged }: Props) {
       await api.deleteRecipe(id);
       onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(failure(e));
     }
   }
 
@@ -40,7 +41,7 @@ export function RecipeList({ recipes, onChanged }: Props) {
 
   return (
     <div>
-      {error && <p className="error">{error}</p>}
+      <ErrorMessage error={error} />
       <ul className="recipe-list">
         {recipes.map((r) => {
           const full = expanded[r.id];

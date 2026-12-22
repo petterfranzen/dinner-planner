@@ -36,7 +36,7 @@ describe("GET /api/shopping-list/pantry", () => {
     const res = await fetch(`${base}/api/shopping-list/pantry`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ names: ["onion", "salt"] });
-    expect(prepare).toHaveBeenCalledWith("SELECT name FROM pantry_have WHERE have = 1");
+    expect(prepare).toHaveBeenCalledWith(expect.stringMatching(/^SELECT name FROM pantry_have WHERE have = 1/));
   });
 
   it("returns an empty list when nothing is marked", async () => {
@@ -72,7 +72,7 @@ describe("PUT /api/shopping-list/pantry", () => {
   it("inserts a new pantry entry and returns have: true", async () => {
     prepare.mockClear();
     run.mockClear();
-    get.mockReturnValue(undefined); // not found
+    get.mockReturnValueOnce(undefined).mockReturnValueOnce({ n: 0 }); // not found; the pantry is empty
     const res = await fetch(`${base}/api/shopping-list/pantry`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
 
 interface Props {
   onImported: () => void;
@@ -7,7 +8,7 @@ interface Props {
 
 export function RecipeImport({ onImported }: Props) {
   const [url, setUrl] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -23,7 +24,7 @@ export function RecipeImport({ onImported }: Props) {
       setUrl("");
       onImported();
     } catch (e) {
-      setError((e as Error).message);
+      setError(failure(e));
     } finally {
       setLoading(false);
     }
@@ -37,7 +38,7 @@ export function RecipeImport({ onImported }: Props) {
         structured recipe data the page already publishes for search engines — it only imports the one recipe you
         paste, nothing else on the site.
       </p>
-      {error && <p className="error">{error}</p>}
+      <ErrorMessage error={error} />
       {status && <p className="success">{status}</p>}
       <div className="import-row">
         <input

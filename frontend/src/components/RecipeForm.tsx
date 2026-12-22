@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api/client";
+import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
 
 interface IngredientRow {
   quantity: string;
@@ -18,7 +19,7 @@ export function RecipeForm({ onCreated }: Props) {
   const [servings, setServings] = useState(4);
   const [instructions, setInstructions] = useState("");
   const [rows, setRows] = useState<IngredientRow[]>([emptyRow(), emptyRow(), emptyRow()]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
 
   function updateRow(index: number, field: keyof IngredientRow, value: string) {
@@ -46,7 +47,7 @@ export function RecipeForm({ onCreated }: Props) {
       }));
 
     if (!title.trim() || ingredients.length === 0) {
-      setError("Give the recipe a title and at least one ingredient.");
+      setError(failure("Give the recipe a title and at least one ingredient."));
       return;
     }
 
@@ -59,7 +60,7 @@ export function RecipeForm({ onCreated }: Props) {
       setRows([emptyRow(), emptyRow(), emptyRow()]);
       onCreated();
     } catch (e) {
-      setError((e as Error).message);
+      setError(failure(e));
     } finally {
       setSaving(false);
     }
@@ -68,7 +69,6 @@ export function RecipeForm({ onCreated }: Props) {
   return (
     <form className="recipe-form" onSubmit={submit}>
       <h3>Add a recipe manually</h3>
-      {error && <p className="error">{error}</p>}
       <label>
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -126,6 +126,7 @@ export function RecipeForm({ onCreated }: Props) {
         <textarea rows={5} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
       </label>
 
+      <ErrorMessage error={error} />
       <button type="submit" disabled={saving}>
         {saving ? "Saving…" : "Save recipe"}
       </button>
