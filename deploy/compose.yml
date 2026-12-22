@@ -1,0 +1,115 @@
+# Production stack for dinner.marblehouse.tech, run on the Hetzner host.
+#
+# This is NOT the home `docker-compose.yml`: that one still builds from source
+# and is the household's LAN setup. This file runs the images CI publishes to
+# GHCR (`.github/workflows/publish.yml`), pinned by one tag — nothing here
+# builds. Start/update/roll back/back up/restore are in ./README.md.
+#
+#   deploy/compose.yml   run with: docker compose -f deploy/compose.yml ...
+#
+# Only nginx is reachable from the host, on 127.0.0.1:8083; the tunnel
+# (cloudflared/whatever terminates TLS) sits in front of it. The backend has no
+# host port at all — it is reached as `backend:4000` on the compose network.
+#
+# TRUST_PROXY_HOPS=2 because two proxies stand in front of the backend: the
+# tunnel, then nginx. Getting this wrong lets visitors share one import
+# rate-limit bucket (too low) or lets a client forge X-Forwarded-For (too high).
+
+name: dinner-planner-prod
+
+services:
+  backend:
+    # Published by CI as `sha-<short>`; pin the exact one you deployed.
+    image: ghcr.io/petterfranzen/dinner-planner-backend:${IMAGE_TAG:?set IMAGE_TAG to a published tag, e.g. sha-1a2b3c4}
+    restart: unless-stopped
+    environment:
+      PORT: "4000"
+      DATA_DIR: /app/data
+      NODE_ENV: production
+      TRUST_PROXY_HOPS: "2"
+      # A public instance with no login shows everyone's recipes to everyone.
+      # These two are required here, so compose refuses to start without them
+      # (`:?` reads the value or aborts with the message). The provider pair
+      # can't be expressed as an OR in compose — the backend then enforces "at
+      # least one complete provider pair" itself: it refuses to boot when
+      # PUBLIC_URL is set with no provider, when half a pair is set, or when a
+      # provider has no SESSION_SECRET (backend/src/auth.ts, loadLoginConfig).
+      # Between the two, a public start with no working login is unreachable.
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL to the https origin, e.g. https://dinner.marblehouse.tech}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET, e.g. openssl rand -hex 32}
+      # Fill in one complete pair (Google or GitHub) via the env file; the
+      # backend rejects a half-filled pair rather than falling back to no login.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # <provider>:<subject> of the user who adopts rows written before per-user
+      # data existed. Leave unset and those legacy rows stay hidden (see PR 19).
+      CLAIM_LEGACY_DATA_FOR: ${CLAIM_LEGACY_DATA_FOR:-}
+    volumes:
+      - backend-data:/app/data
+    # Everything else on the filesystem is read-only; SQLite writes only into
+    # the data volume, and /tmp is a small RAM-backed scratch.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Hard cap, not a request: the process never needs more than a few tens of
+    # MB, so 256 MB is headroom, not a budget. Over the cap the kernel OOM-kills
+    # it, which `restart: unless-stopped` then restarts.
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # node:24-bookworm-slim has no wget/curl; Node's built-in fetch does the same
+    # job (same as the home compose file).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  nginx:
+    image: ghcr.io/petterfranzen/dinner-planner-frontend:${IMAGE_TAG:?set IMAGE_TAG to a published tag, e.g. sha-1a2b3c4}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Loopback only: the tunnel reaches nginx here, and nothing on the LAN
+      # can hit the frontend directly. The backend has no host port at all.
+      - "127.0.0.1:8083:80"
+    read_only: true
+    tmpfs:
+      # nginx writes the pid (in /run, via /var/run), its proxy temp dirs and
+      # /tmp; none of it needs to survive a restart.
+      - /run
+      - /var/cache/nginx
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # The image's master runs as root and switches workers to `nginx`, and
+      # binds :80 — the smallest set that keeps it serving; everything else
+      # stays dropped.
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+      - CHOWN
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  backend-data:

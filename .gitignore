@@ -20,3 +20,6 @@ npm-debug.log*
 .env
 .env.local
 *.log
+
+# Production backups (deploy/backup.sh writes here)
+deploy/backups/
