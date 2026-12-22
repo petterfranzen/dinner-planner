@@ -38,7 +38,7 @@ export function createApp(): express.Express {
   const corsOrigins = parseOrigins(process.env.CORS_ORIGINS);
   app.use(cors({ origin: corsOrigin(corsOrigins) }));
 
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "1mb" })); // over it is a 413 (see the error handler)
 
   // /api/health stays open (registered before the gate below) so the compose
   // healthcheck keeps working even when a token or session is configured.
@@ -60,12 +60,15 @@ export function createApp(): express.Express {
   app.use("/api", login ? createSessionGate(process.env.API_TOKEN) : createTokenGate(process.env.API_TOKEN));
 
   // The URL importer is the one route that makes an outbound fetch, so it is the
-  // one place worth a per-IP cap. Other routes are cheap local reads/writes.
+  // one place worth a cap. Other routes are cheap local reads/writes. A signed-in
+  // request is keyed by user, so one person's imports cannot spend another's
+  // allowance; an anonymous one falls back to the client IP.
   app.use(
     "/api/recipes/import",
     createRateLimiter({
       windowMs: Number(process.env.IMPORT_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
       max: Number(process.env.IMPORT_RATE_LIMIT_MAX ?? 10),
+      key: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`),
     }),
   );
 
@@ -75,8 +78,16 @@ export function createApp(): express.Express {
   app.use("/api/shopping-list", pantryRouter);
 
   // Centralized error handler as a last resort - individual routes already
-  // catch their own errors, this is just a safety net.
+  // catch their own errors, this is just a safety net. A client-side status the
+  // framework set (a body over the size cap is a 413) is passed through with a
+  // fixed message rather than being turned into a 500.
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status = (err as { status?: number; statusCode?: number })?.status ??
+      (err as { statusCode?: number })?.statusCode;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      res.status(status).json({ error: status === 413 ? "Request body too large" : "Bad request" });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: "Internal server error" });
   });

@@ -3,6 +3,7 @@ import type { Request, RequestHandler, Response, Router } from "express";
 import { Router as createRouter } from "express";
 import * as oidc from "openid-client";
 import { db } from "./db.js";
+import { createRateLimiter } from "./middleware/rateLimit.js";
 import { COOKIE_OPTIONS, deleteExpiredSessions, endSession, readCookie, sessionUser, startSession } from "./session.js";
 
 // ---- configuration ----
@@ -218,6 +219,33 @@ function upsertUser(provider: string, profile: Profile): number {
   return row.id;
 }
 
+/**
+ * Hands the household's data to the user CLAIM_LEGACY_DATA_FOR names, as
+ * "<provider>:<subject>", when they sign in. Happens once per database: what
+ * the API_TOKEN bearer adds afterwards stays the household's.
+ */
+function claimLegacyData(provider: string, subject: string, userId: number): void {
+  const target = process.env.CLAIM_LEGACY_DATA_FOR?.trim();
+  if (!target || target !== `${provider}:${subject}`) return;
+  const claim = db.transaction(() => {
+    if (db.prepare("INSERT OR IGNORE INTO legacy_claim (id) VALUES (1)").run().changes === 0) return;
+    db.prepare("UPDATE recipe SET user_id = ? WHERE user_id IS NULL").run(userId);
+    // Moved, not copied, so nothing of the household's points at a user's
+    // recipe. Where the user already has the slot or mark, theirs wins.
+    db.prepare(
+      `INSERT OR IGNORE INTO user_meal_plan_entry
+         (user_id, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
+       SELECT ?, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note FROM meal_plan_entry`,
+    ).run(userId);
+    db.prepare("DELETE FROM meal_plan_entry").run();
+    db.prepare("INSERT OR IGNORE INTO user_pantry_have (user_id, name, have) SELECT ?, name, have FROM pantry_have").run(
+      userId,
+    );
+    db.prepare("DELETE FROM pantry_have").run();
+  });
+  claim();
+}
+
 function mountProvider(router: Router, provider: Provider, config: LoginConfig): void {
   const callbackPath = `/api/auth/callback/${provider.id}`;
 
@@ -291,7 +319,9 @@ function mountProvider(router: Router, provider: Provider, config: LoginConfig):
       });
       const profile = await provider.fetchProfile(cfg, tokens);
 
-      startSession(req, res, upsertUser(provider.id, profile));
+      const userId = upsertUser(provider.id, profile);
+      claimLegacyData(provider.id, profile.subject, userId);
+      startSession(req, res, userId);
       res.redirect("/");
     }),
   );
@@ -313,6 +343,16 @@ export function authRouter(config: LoginConfig | null): Router {
   });
   if (!config) return router;
 
+  // A cap on sign-in attempts, before the provider routes so it also covers a
+  // burst of callbacks. Keyed by client IP: there is no user yet. Over the cap
+  // is a 429, so a password-less login cannot be hammered either.
+  const limitSignIn = createRateLimiter({
+    windowMs: Number(process.env.SIGNIN_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
+    max: Number(process.env.SIGNIN_RATE_LIMIT_MAX ?? 20),
+  });
+  router.use("/api/auth/login", limitSignIn);
+  router.use("/api/auth/callback", limitSignIn);
+
   deleteExpiredSessions();
   for (const provider of config.providers) mountProvider(router, provider, config);
 
@@ -325,6 +365,16 @@ export function authRouter(config: LoginConfig | null): Router {
     const user = sessionUser(req, res);
     if (user) res.json(user);
     else res.status(401).json({ error: "Not signed in" });
+  });
+
+  // "Delete my account": everything a user owns, sessions included, references
+  // the user row with ON DELETE CASCADE.
+  router.delete("/api/auth/account", (req, res) => {
+    const user = sessionUser(req, res);
+    if (!user) return res.status(401).json({ error: "Not signed in" });
+    db.prepare("DELETE FROM user WHERE id = ?").run(user.id);
+    endSession(req, res);
+    res.json({ ok: true });
   });
 
   return router;

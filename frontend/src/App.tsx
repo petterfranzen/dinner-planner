@@ -20,6 +20,8 @@ export default function App() {
   const [providers, setProviders] = useState<AuthProvider[] | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
   // The backend sends a failed sign-in back here with this flag.
   const [signInFailed, setSignInFailed] = useState(() => window.location.search === "?signin=failed");
 
@@ -48,6 +50,24 @@ export default function App() {
       () => setUser(null),
       () => setAuthError("Sign out failed, please try again."),
     );
+  };
+
+  const handleDeleteAccount = async () => {
+    if (
+      !confirm(
+        "Delete your account? This removes your recipes, meal plans and pantry marks, and cannot be undone.",
+      )
+    ) {
+      return;
+    }
+    setAccountError(null);
+    try {
+      await api.deleteAccount();
+      setShowSettings(false);
+      setUser(null);
+    } catch {
+      setAccountError("Could not delete the account. Please try again.");
+    }
   };
 
   const ready = providers !== null && (providers.length === 0 || user !== null);
@@ -129,11 +149,26 @@ export default function App() {
         {user && (
           <div className="user-info">
             <span className="user-name">{user.displayName}</span>
+            <button aria-expanded={showSettings} onClick={() => setShowSettings((open) => !open)}>
+              Settings
+            </button>
             <button onClick={handleLogout}>Sign out</button>
           </div>
         )}
       </header>
       {authError && <p className="error">{authError}</p>}
+
+      {user && showSettings && (
+        <section className="settings" aria-label="Settings">
+          <h2>Settings</h2>
+          <p className="hint">Your recipes, meal plans and pantry marks belong to your account alone.</p>
+          {accountError && <p className="error">{accountError}</p>}
+          <button className="danger" onClick={handleDeleteAccount}>
+            Delete my account
+          </button>
+          <p className="hint">Deleting your account removes it and everything it owns, and cannot be undone.</p>
+        </section>
+      )}
 
       {tab === "plan" && (
         <main>
@@ -175,7 +210,7 @@ export default function App() {
       <footer>
         <p>
           {user
-            ? "Recipes and plans are shared by everyone who signs in."
+            ? "Your recipes, plans and pantry marks are private to your account."
             : "Runs privately for your household — no accounts, shared by everyone who can reach this app on your network."}{" "}
           See the README for details and limitations.
         </p>

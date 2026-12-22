@@ -1,0 +1,28 @@
+import type { Database } from "better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const schemaPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "schema.sql");
+
+/**
+ * Brings a new or existing database up to schema.sql. Runs on every start, in
+ * one transaction: a crash leaves the old schema, and the next start redoes it.
+ *
+ * Keep it additive (new tables, new nullable columns). A rollback runs the
+ * previous version on the migrated file, so no table, column or unique key it
+ * uses may change; see "Per-user data" in the README.
+ */
+export function migrate(database: Database): void {
+  const schema = fs.readFileSync(schemaPath, "utf-8");
+  const run = database.transaction(() => {
+    database.exec(schema);
+    // CREATE TABLE IF NOT EXISTS doesn't add a column to a table that exists.
+    const columns = database.pragma("table_info(recipe)") as { name: string }[];
+    if (!columns.some((column) => column.name === "user_id")) {
+      database.exec("ALTER TABLE recipe ADD COLUMN user_id INTEGER REFERENCES user(id) ON DELETE CASCADE");
+    }
+    database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
+  });
+  run.immediate();
+}

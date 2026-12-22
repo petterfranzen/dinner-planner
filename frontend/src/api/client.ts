@@ -90,4 +90,6 @@ export const api = {
     return res.json() as Promise<AuthUser>;
   },
   logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
+  /** Deletes the signed-in account and every row it owns. */
+  deleteAccount: () => request<{ ok: boolean }>("/auth/account", { method: "DELETE" }),
 };

@@ -1,11 +1,23 @@
 import { Router } from "express";
 import { db } from "../db.js";
+import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
 
 export const recipesRouter = Router();
+
+/** Default ceiling on recipes one user may keep. */
+const RECIPES_PER_USER_DEFAULT = 500;
+
+function recipeCap(): number {
+  const raw = Number(process.env.MAX_RECIPES_PER_USER);
+  return Number.isFinite(raw) && raw > 0 ? raw : RECIPES_PER_USER_DEFAULT;
+}
+
+/** Everything but the owner, which no client needs. */
+const RECIPE_COLUMNS = "r.id, r.title, r.servings, r.instructions, r.source_url, r.source_site, r.created_at";
 
 interface ManualIngredientInput {
   rawText?: unknown;
@@ -24,11 +36,15 @@ interface NewRecipe {
   sourceSite: string | null;
 }
 
-function insertRecipe(recipe: NewRecipe): number {
+const atRecipeLimit = (owner: number | null) => atRowLimit("recipe", owner, recipeCap());
+
+const recipeLimitResponse = { error: "Recipe limit reached - delete some recipes to add more." };
+
+function insertRecipe(recipe: NewRecipe, owner: number | null): number {
   const { title, servings, instructions, ingredients, sourceUrl, sourceSite } = recipe;
   const insertRecipeStmt = db.prepare(
-    `INSERT INTO recipe (title, servings, instructions, source_url, source_site)
-     VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO recipe (user_id, title, servings, instructions, source_url, source_site)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const insertIngredientStmt = db.prepare(
     `INSERT INTO recipe_ingredient (recipe_id, position, raw_text, quantity, unit, name, category)
@@ -36,7 +52,7 @@ function insertRecipe(recipe: NewRecipe): number {
   );
 
   const txn = db.transaction(() => {
-    const info = insertRecipeStmt.run(title, servings, instructions, sourceUrl, sourceSite);
+    const info = insertRecipeStmt.run(owner, title, servings, instructions, sourceUrl, sourceSite);
     const recipeId = Number(info.lastInsertRowid);
     ingredients.forEach((ing, index) => {
       insertIngredientStmt.run(
@@ -55,8 +71,10 @@ function insertRecipe(recipe: NewRecipe): number {
   return txn();
 }
 
-function getRecipeWithIngredients(id: number) {
-  const recipe = db.prepare(`SELECT * FROM recipe WHERE id = ?`).get(id) as RecipeRow | undefined;
+function getRecipeWithIngredients(id: number, owner: number | null) {
+  const recipe = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipe r WHERE id = ? AND user_id IS ?`).get(id, owner) as
+    | RecipeRow
+    | undefined;
   if (!recipe) return null;
   const ingredients = db
     .prepare(`SELECT * FROM recipe_ingredient WHERE recipe_id = ? ORDER BY position`)
@@ -64,22 +82,23 @@ function getRecipeWithIngredients(id: number) {
   return { ...recipe, ingredients };
 }
 
-recipesRouter.get("/", (_req, res) => {
+recipesRouter.get("/", (req, res) => {
   const recipes = db
     .prepare(
-      `SELECT r.*, COUNT(ri.id) AS ingredient_count
+      `SELECT ${RECIPE_COLUMNS}, COUNT(ri.id) AS ingredient_count
        FROM recipe r
        LEFT JOIN recipe_ingredient ri ON ri.recipe_id = r.id
+       WHERE r.user_id IS ?
        GROUP BY r.id
        ORDER BY r.created_at DESC`,
     )
-    .all();
+    .all(ownerId(req));
   res.json(recipes);
 });
 
 recipesRouter.get("/:id", (req, res) => {
   const id = Number(req.params.id);
-  const recipe = getRecipeWithIngredients(id);
+  const recipe = getRecipeWithIngredients(id, ownerId(req));
   if (!recipe) return res.status(404).json({ error: "Recipe not found" });
   res.json(recipe);
 });
@@ -136,10 +155,13 @@ recipesRouter.post("/", (req, res) => {
   const error = manualRecipeError(body);
   if (error) return res.status(400).json({ error });
 
+  const owner = ownerId(req);
+  if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
+
   try {
     const ingredients = (body.ingredients as ManualIngredientInput[]).map(toParsedIngredient);
-    const id = insertRecipe(manualRecipe(body, ingredients));
-    res.status(201).json(getRecipeWithIngredients(id));
+    const id = insertRecipe(manualRecipe(body, ingredients), owner);
+    res.status(201).json(getRecipeWithIngredients(id, owner));
   } catch (err) {
     const status = (err as { status?: number }).status ?? 500;
     res.status(status).json({ error: (err as Error).message });
@@ -151,10 +173,12 @@ recipesRouter.post("/import", async (req, res, next) => {
   if (typeof url !== "string" || !url.trim()) {
     return res.status(400).json({ error: "url is required" });
   }
+  const owner = ownerId(req);
+  if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
   try {
     const imported = await importRecipeFromUrl(url.trim());
-    const id = insertRecipe(imported);
-    res.status(201).json(getRecipeWithIngredients(id));
+    const id = insertRecipe(imported, owner);
+    res.status(201).json(getRecipeWithIngredients(id, owner));
   } catch (err) {
     if (err instanceof RecipeImportError) {
       return res.status(err.status).json({ error: err.message });
@@ -165,7 +189,7 @@ recipesRouter.post("/import", async (req, res, next) => {
 
 recipesRouter.delete("/:id", (req, res) => {
   const id = Number(req.params.id);
-  const info = db.prepare(`DELETE FROM recipe WHERE id = ?`).run(id);
+  const info = db.prepare(`DELETE FROM recipe WHERE id = ? AND user_id IS ?`).run(id, ownerId(req));
   if (info.changes === 0) return res.status(404).json({ error: "Recipe not found" });
   res.status(204).send();
 });
