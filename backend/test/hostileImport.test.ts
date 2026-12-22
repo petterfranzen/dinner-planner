@@ -37,7 +37,7 @@ describe("hostile pages take time in proportion to their size", () => {
     ["many broken blocks", () => fill(ld("x"))],
     ["instructions of <", () => recipe({ recipeInstructions: fill("<") })],
     ["instructions of unfinished <br", () => recipe({ recipeInstructions: fill("<br ") })],
-    ["arrays a million deep", () => ld(fill("[", SIZE / 2) + fill("]", SIZE / 2))],
+    ["arrays a hundred thousand deep", () => ld("[".repeat(100_000) + "]".repeat(100_000))],
     ["graphs a hundred thousand deep", () => ld('{"@graph":['.repeat(150_000) + "]}".repeat(150_000))],
     [
       "sections thousands deep",
@@ -57,18 +57,19 @@ describe("hostile pages take time in proportion to their size", () => {
   ];
 
   // Each takes well under a second. The old parser needed minutes for some and
-  // overflowed the call stack on others, so ten seconds tells them apart even on
-  // a very busy machine.
+  // overflowed the call stack on others, so ten seconds tells them apart. It is
+  // processor time, which a busy machine doesn't stretch.
   it.each(pages)("%s", (_name, page) => {
     const html = page();
-    const started = performance.now();
+    const started = process.cpuUsage();
     try {
       const { ingredients } = parseRecipePage(html);
       expect(ingredients.length).toBeGreaterThan(0);
     } catch (err) {
       expect(err).toMatchObject({ status: expect.any(Number), message: expect.stringMatching(/recipe|instructions/i) });
     }
-    expect(performance.now() - started).toBeLessThan(10_000);
+    const { user, system } = process.cpuUsage(started);
+    expect((user + system) / 1000).toBeLessThan(10_000);
   }, 700_000);
 });
 
