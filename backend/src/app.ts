@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import { appOrigin, authRouter, loadLoginConfig } from "./auth.js";
+import { createInFlightLimiter } from "./middleware/inFlightLimit.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { createSessionGate } from "./middleware/sessionGate.js";
 import { createTokenGate } from "./middleware/tokenGate.js";
@@ -57,6 +58,9 @@ export function createApp(): express.Express {
   // Every other /api route. With a login: a session or the API_TOKEN. Without:
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.
   app.use("/api", login ? createSessionGate(process.env.API_TOKEN) : createTokenGate(process.env.API_TOKEN));
+
+  // After the gate, which sets the user, and before a body is read.
+  app.use("/api", createInFlightLimiter());
 
   // After the gates, so a request that isn't allowed in never has its body
   // buffered and parsed. No route above this takes one.

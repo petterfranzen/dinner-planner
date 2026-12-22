@@ -128,6 +128,8 @@ a non-Docker run).
   instructions, ingredient lines, source fields) one signed-in user may store,
   besides the recipe count. Default `26214400` (25 MiB), counted as UTF-8; a
   create or import over it returns `413`. Without login there is no cap.
+- One signed-in user may have 10 requests open at once (not configurable); one
+  more returns `429`. It bounds what their responses take in memory.
 - `REQUEST_BODY_LIMIT` — the largest JSON body the API parses at all, whatever
   the size rules below allow. Default `512kb`; a larger body is a `413` before
   it is parsed. It used to be `1mb`, which let a single request carry a recipe

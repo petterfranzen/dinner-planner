@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import fs from "node:fs";
-import type http from "node:http";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -574,6 +574,35 @@ describe("text a client can store", () => {
     } finally {
       fake.profile.name = name;
     }
+  });
+
+  it("caps how many requests one user has open at once, not another user or the household", async () => {
+    const app = await start({ ...google(), ...github(), API_TOKEN: "test-bearer" });
+    const a = new Browser(app);
+    await a.signIn("google");
+    const b = new Browser(app);
+    await b.signIn("github");
+    // Ten requests whose body never arrives, so they stay open.
+    const cookie = [...a.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    const stuck = Array.from({ length: 10 }, () => {
+      const req = http.request(`${app}/api/recipes`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", "content-length": 100 },
+      });
+      req.on("error", () => {});
+      req.write("{");
+      return req;
+    });
+    const status = async (who: Browser) => (await who.fetch("/api/recipes")).status;
+    const eventually = async (expected: number) => {
+      for (let i = 0; i < 100 && (await status(a)) !== expected; i += 1) await new Promise((r) => setTimeout(r, 20));
+      expect(await status(a)).toBe(expected);
+    };
+    await eventually(429);
+    expect(await status(b)).toBe(200);
+    expect(await status(new Browser(app, BEARER))).toBe(200);
+    for (const req of stuck) req.destroy();
+    await eventually(200);
   });
 
   it("refuses an over-long import link before fetching it, and an over-long line to preview", async () => {
