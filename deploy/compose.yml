@@ -81,17 +81,22 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+        # nginx resolves `backend` once, so restart it when compose replaces
+        # the backend.
+        restart: true
     ports:
       # Loopback only: the tunnel reaches nginx here, and nothing on the LAN
       # can hit the frontend directly. The backend has no host port at all.
       - "127.0.0.1:8083:80"
     read_only: true
     tmpfs:
-      # nginx writes the pid (in /run, via /var/run), its proxy temp dirs and
-      # /tmp; none of it needs to survive a restart.
+      # nginx writes the pid (in /run, via /var/run) and /tmp.
       - /run
-      - /var/cache/nginx
       - /tmp
+    volumes:
+      # Request and response temp files. On disk, not tmpfs: in RAM they count
+      # against mem_limit, and anonymous uploads could run nginx out of memory.
+      - nginx-cache:/var/cache/nginx
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -113,3 +118,4 @@ services:
 
 volumes:
   backend-data:
+  nginx-cache:

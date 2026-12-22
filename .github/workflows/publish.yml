@@ -22,7 +22,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # No image from a commit whose tests fail.
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: ci
     # A manual run from another branch would publish unreviewed code under a tag
     # that looks like any other.
     if: github.ref == 'refs/heads/main'

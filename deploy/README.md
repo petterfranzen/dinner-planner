@@ -90,9 +90,17 @@ Check it without the tunnel:
 curl -sf http://127.0.0.1:8083/api/health   # {"status":"ok"}
 ```
 
+Then sign in once through the public address: a wrong `PUBLIC_URL` or a
+placeholder provider value starts fine and stays closed, but nobody gets in.
+
+nginx limits requests in progress to 20 per client and 200 in total (429 above
+that). It takes the client from the last `X-Forwarded-For` entry, so the tunnel
+must append the visitor's address, as Cloudflare does.
+
 ## Update
 
-CI builds every merge to `main` and pushes both images as `sha-<short>`. To move
+CI tests and builds `main` and pushes both images as `sha-<short>` (when several
+merges land in quick succession, only the newest may get an image). To move
 to a new build, edit `IMAGE_TAG` in `deploy/.env` and recreate:
 
 ```bash
@@ -129,7 +137,9 @@ docker compose -f compose.yml up -d
 `cp`): a copy taken while the app is serving requests is a valid, complete
 database, which a plain file copy of a live WAL database is not. It keeps the
 newest `KEEP` copies (14 by default, so a daily run keeps two weeks) and exits
-non-zero on any failure — a corrupt or failed copy is never kept.
+non-zero on any failure — a corrupt or failed copy is never kept. Only files
+named `<database>.<YYYY-MM-DD>T<HHMMSS>.bak` are rotated: rename a copy (for
+example `...-before-upgrade.bak`) to keep it.
 
 ```bash
 cd deploy
@@ -162,6 +172,15 @@ cd deploy
 ./backup.sh restore backups/dinner-planner.sqlite3.<timestamp>.bak
 ```
 
-The file must pass `integrity_check` and be a dinner-planner database. If it
-does not, the script exits non-zero and the current database is left as it was.
-Restoring discards everything written since the backup.
+The file must pass `integrity_check` and have this app's tables and columns, so
+backups made by this script work and databases from before per-user data (PR 19)
+do not. Before replacing anything, the current database is saved as
+`backups/<database>.pre-restore-<time>.bak`, which rotation never deletes; remove
+old ones by hand. If the file is rejected, the backend is not healthy on it, or
+the script is interrupted, the previous database is put back, the backend is
+started and the script exits non-zero. Restoring discards everything written
+since the backup.
+
+If the current database is too damaged to be saved, the restore refuses. To
+replace it anyway: `WITHOUT_SAVING=1 ./backup.sh restore <file>` (the replaced
+files then stay on the data volume as `<database>.previous-<time>`).
