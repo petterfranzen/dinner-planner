@@ -347,6 +347,12 @@ label {
 
 .error {
   color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.error-focus:focus {
+  outline: 2px solid var(--danger);
+  outline-offset: 4px;
 }
 
 .success {

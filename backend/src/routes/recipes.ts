@@ -4,7 +4,8 @@ import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
-import { overStorageLimit, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
+import { overStorageLimit, RECIPE_LIMITS, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
+import { shortened, textError } from "../services/textLimits.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
 
 export const recipesRouter = Router();
@@ -20,10 +21,13 @@ function recipeCap(): number {
 // Everything but the owner, which no client needs. The list deliberately omits
 // instructions: a page of every recipe must not pull a megabyte of instructions
 // per row into memory - that over-fetch is what let large recipes crash the
-// backend. Only the single-recipe endpoint, which the UI opens on demand, adds
-// them back.
-const RECIPE_LIST_COLUMNS = "r.id, r.title, r.servings, r.source_url, r.source_site, r.created_at";
-const RECIPE_DETAIL_COLUMNS = `${RECIPE_LIST_COLUMNS}, r.instructions`;
+// backend, and the source link, which can be long too and is only shown with
+// the opened recipe. An older over-long title is shortened. The single-recipe
+// endpoint, which the UI opens on demand, returns everything as stored.
+const RECIPE_LIST_COLUMNS = `r.id, ${shortened("r.title", RECIPE_LIMITS.titleMax)} AS title, r.servings,
+  ${shortened("r.source_site", RECIPE_LIMITS.sourceSiteMax)} AS source_site, r.created_at`;
+const RECIPE_DETAIL_COLUMNS =
+  "r.id, r.title, r.servings, r.source_url, r.source_site, r.created_at, r.instructions";
 
 interface ManualIngredientInput {
   rawText?: unknown;
@@ -183,6 +187,9 @@ recipesRouter.post("/import", async (req, res, next) => {
   if (typeof url !== "string" || !url.trim()) {
     return res.status(400).json({ error: "url is required" });
   }
+  // Checked again with the recipe, but there is no point in fetching it first.
+  const urlError = textError("Recipe source URL", url.trim(), RECIPE_LIMITS.sourceUrlMax);
+  if (urlError) return res.status(400).json({ error: urlError });
   const owner = ownerId(req);
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
   try {
@@ -216,5 +223,7 @@ recipesRouter.post("/ingredients/parse-preview", (req, res) => {
   if (text != null && typeof text !== "string") {
     return res.status(400).json({ error: "text must be a string" });
   }
+  const textTooLong = textError("Ingredient text", text ?? null, RECIPE_LIMITS.ingredientTextMax);
+  if (textTooLong) return res.status(400).json({ error: textTooLong });
   res.json(parseIngredientLine(text ?? ""));
 });

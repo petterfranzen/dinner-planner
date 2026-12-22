@@ -81,6 +81,7 @@ npm test           # unit tests (jest): ingredient parsing, shopping-list aggreg
 cd frontend
 npm install
 npm run dev         # http://localhost:5173, proxies /api to :4000
+npm run build && npm test   # browser tests (Playwright) in your Chrome, or the Chromium at PW_CHROMIUM_PATH
 ```
 
 No environment variables or secrets are required — the defaults work out
@@ -121,27 +122,34 @@ a non-Docker run).
   because there is no user yet. Defaults `20` per `900000` ms.
 - `MAX_RECIPES_PER_USER` — the most recipes one signed-in user may keep.
   Default `500`; a create or import over it returns `429`. (Plan slots and
-  pantry marks are capped at 5000 each per user. Without login nothing is.)
+  pantry marks are capped at 5000 each per user. Without login only the pantry
+  marks are.)
 - `MAX_STORAGE_BYTES_PER_USER` — how many bytes of recipe text (titles,
   instructions, ingredient lines, source fields) one signed-in user may store,
-  besides the recipe count. Default `26214400` (25 MiB); a create or import over
-  it returns `413`. Without login nothing is.
+  besides the recipe count. Default `26214400` (25 MiB), counted as UTF-8; a
+  create or import over it returns `413`. Without login there is no cap.
 - `REQUEST_BODY_LIMIT` — the largest JSON body the API parses at all, whatever
-  the size rules below allow. Default `256kb`; a larger body is a `413` before
+  the size rules below allow. Default `512kb`; a larger body is a `413` before
   it is parsed. It used to be `1mb`, which let a single request carry a recipe
   far larger than anything the app should store.
 - `CLAIM_LEGACY_DATA_FOR` — `<provider>:<subject>` naming the user who adopts
   the pre-existing rows on sign-in; see [Per-user data](#per-user-data).
 
-**Recipe size limits.** Every recipe, typed in or imported, is held to caps no
-real recipe reaches: title 300 characters, each ingredient name 200 and each raw
-ingredient line 500, at most 100 ingredients per recipe, instructions 20000
-characters, source URL 2048 and source site 255; a meal-plan note is capped at
-2000. Over any of them is a `400` naming the field and the limit, shown in the
-UI as it is. A recipe stored before these caps existed — or written straight to
-the database — stays readable, deletable and editable down. `GET /api/recipes`
-deliberately leaves instructions out, so a long list of big recipes can never
-pull them all into memory at once; `GET /api/recipes/:id` still returns them.
+**Text limits.** Everything a client can store is held to caps no real use
+reaches. A recipe, typed in or imported: title 300 characters, at most 100
+ingredients, each with a name of 200, a unit of 50 and a raw line of 500,
+instructions 20000, source URL 2048 and source site 255. A meal-plan note: 2000. A
+pantry mark: 200, as an ingredient's name. Over any of them, or with a NUL
+character in the text, is a `400` naming the field and the limit, shown in the UI
+as it is. A display name from the sign-in provider is cut to 200.
+
+Rows from before these caps, however large, are never changed or deleted, and
+such a recipe can still be opened, planned and deleted (there is no way to edit a
+recipe). What loads many rows at once is bounded instead: the recipe list, the
+week's plan and the shopping list shorten over-long text with an ellipsis, the
+shopping list stops at 5000 ingredient lines, and the pantry leaves out names
+over the limit. `GET /api/recipes` also leaves out instructions and source URLs;
+`GET /api/recipes/:id` returns the recipe as stored.
 
 The rate limit keys on the client IP, which the backend reads from the
 `X-Forwarded-For` header. `TRUST_PROXY_HOPS` (default `1`) says how many proxies
@@ -301,6 +309,8 @@ ordinary log lines.
   logic (unit conversion, merging, rounding, servings scaling); unit
   tested in `backend/test/aggregator.test.ts`.
 - `backend/src/services/icaExport.ts` — the plain-text/CSV export.
+- `backend/src/services/textLimits.ts` — the check on every text a client can
+  store, and the SQL that shortens older over-long text on reading.
 - `backend/src/services/recipeLimits.ts` — the per-recipe and per-user size
   limits above, and the messages they answer with.
 - `backend/scripts/measure-recipe-memory.mjs` — seeds one user to the maximum

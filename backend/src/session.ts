@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { CookieOptions, Request, Response } from "express";
 import { db } from "./db.js";
+import { shortened } from "./services/textLimits.js";
 
 export interface SessionUser {
   id: number;
@@ -22,6 +23,9 @@ declare global {
 // host-only and Path=/, so another subdomain can't plant one here.
 export const SESSION_COOKIE = "__Host-dp_sid";
 export const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const satisfies CookieOptions;
+
+/** Longest display name kept; sign-in cuts a longer one (see auth.ts). */
+export const DISPLAY_NAME_MAX = 200;
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -78,7 +82,7 @@ export function sessionUser(req: Request, res: Response): SessionUser | null {
   if (!token) return null;
   const row = db
     .prepare(
-      `SELECT u.id, u.provider, u.display_name AS displayName, s.expires_at AS expiresAt
+      `SELECT u.id, u.provider, ${shortened("u.display_name", DISPLAY_NAME_MAX)} AS displayName, s.expires_at AS expiresAt
        FROM session s JOIN user u ON u.id = s.user_id
        WHERE s.token = ?`,
     )

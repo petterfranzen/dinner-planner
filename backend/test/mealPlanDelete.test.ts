@@ -81,13 +81,13 @@ describe("PUT /api/meal-plan note size", () => {
       body: JSON.stringify({ note }),
     });
 
-  it("rejects a note over the limit with 400 and never touches the DB", async () => {
+  it("rejects a note over the limit with 400 and stores nothing", async () => {
     prepare.mockClear();
     run.mockClear();
     const res = await put("x".repeat(NOTE_MAX + 1));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: `note is too long (maximum ${NOTE_MAX} characters)` });
-    expect(prepare).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ error: `Note is too long (maximum ${NOTE_MAX} characters).` });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("accepts a note at the limit", async () => {

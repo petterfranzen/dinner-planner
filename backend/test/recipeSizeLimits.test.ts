@@ -20,7 +20,7 @@ let recipesRouter: typeof import("../src/routes/recipes.js")["recipesRouter"];
 let limits: typeof import("../src/services/recipeLimits.js");
 let bodyLimit: typeof import("../src/bodyLimit.js");
 
-const L = { titleMax: 300, ingredientCountMax: 100, ingredientNameMax: 200, ingredientTextMax: 500, instructionsMax: 20000 };
+const L = { titleMax: 300, ingredientCountMax: 100, ingredientNameMax: 200, ingredientTextMax: 500, ingredientUnitMax: 50, instructionsMax: 20000 };
 const long = (n: number) => "x".repeat(n);
 const servers: Server[] = [];
 let baseHousehold = "";
@@ -132,6 +132,12 @@ describe("per-recipe size limits (typed in)", () => {
     ["too many ingredients", { ingredients: Array.from({ length: L.ingredientCountMax + 1 }, () => ({ name: "Flour" })) }, `Recipe has too many ingredients (maximum ${L.ingredientCountMax}).`],
     ["ingredient name just over", { ingredients: [{ name: long(L.ingredientNameMax + 1) }] }, `Ingredient name is too long (maximum ${L.ingredientNameMax} characters).`],
     ["ingredient text just over", { ingredients: [{ name: "Salt", rawText: long(L.ingredientTextMax + 1) }] }, `Ingredient text is too long (maximum ${L.ingredientTextMax} characters).`],
+    ["ingredient unit just over", { ingredients: [{ name: "Salt", unit: long(L.ingredientUnitMax + 1) }] }, `Ingredient unit is too long (maximum ${L.ingredientUnitMax} characters).`],
+    ["NUL in the title", { title: "a\0b" }, "Recipe title: remove the invalid character (NUL)."],
+    ["NUL in the instructions", { instructions: `\0${long(19999)}` }, "Instructions: remove the invalid character (NUL)."],
+    ["NUL in an ingredient name", { ingredients: [{ name: "a\0" }] }, "Ingredient name: remove the invalid character (NUL)."],
+    ["NUL in an ingredient text", { ingredients: [{ name: "Salt", rawText: "\0a" }] }, "Ingredient text: remove the invalid character (NUL)."],
+    ["NUL in an ingredient unit", { ingredients: [{ name: "Salt", unit: "\0g" }] }, "Ingredient unit: remove the invalid character (NUL)."],
   ];
 
   for (const [name, over, message] of cases) {
@@ -147,7 +153,7 @@ describe("per-recipe size limits (typed in)", () => {
       title: long(L.titleMax),
       instructions: long(L.instructionsMax),
       ingredients: [
-        { name: long(L.ingredientNameMax), quantity: 1, unit: "tsk" },
+        { name: long(L.ingredientNameMax), quantity: 1, unit: long(L.ingredientUnitMax) },
         ...Array.from({ length: L.ingredientCountMax - 1 }, () => ({ name: "Flour", rawText: long(L.ingredientTextMax) })),
       ],
     });
@@ -196,6 +202,21 @@ describe("storage limit per account", () => {
     expect(second.body).toEqual({ error: limits.STORAGE_LIMIT_MESSAGE });
   });
 
+  test("counts bytes, not characters, and past a NUL in rows from before NUL was refused", async () => {
+    const chinese = "\u4e2d".repeat(1000);
+    expect((await call(baseUser, "POST", "/api/recipes", recipeBody({ instructions: chinese }))).status).toBe(201);
+    const typed = { ...recipeBody({ instructions: chinese }), sourceUrl: null, sourceSite: null } as never;
+    expect(limits.storedRecipeBytes(1)).toBe(limits.recipeBytes(typed));
+    expect(limits.storedRecipeBytes(1)).toBeGreaterThan(3000);
+    resetData();
+
+    const id = insertStored(1, "", `\0${long(50000)}`, 0);
+    db.prepare("INSERT INTO recipe_ingredient (recipe_id, raw_text, unit, name) VALUES (?, ?, ?, ?)").run(id, "\0aaa", "\0bbb", "\0ccc");
+    expect(limits.storedRecipeBytes(1)).toBe(50001 + 12);
+    process.env.MAX_STORAGE_BYTES_PER_USER = "50000";
+    expect((await call(baseUser, "POST", "/api/recipes", recipeBody())).status).toBe(413);
+  });
+
   test("the household (login off) is not capped, like the recipe count", async () => {
     process.env.MAX_STORAGE_BYTES_PER_USER = "10";
     const res = await call(baseHousehold, "POST", "/api/recipes", recipeBody());
@@ -221,11 +242,21 @@ describe("recipes already stored above the limits", () => {
     expect(list.status).toBe(200);
     expect(list.body).toHaveLength(1);
     expect(Object.keys(list.body[0])).not.toContain("instructions");
+    expect(Object.keys(list.body[0])).not.toContain("source_url");
     expect(list.body[0].ingredient_count).toBe(1);
 
     const one = await call(baseUser, "GET", `/api/recipes/${id}`);
     expect(one.status).toBe(200);
     expect(one.body.instructions.length).toBe(L.instructionsMax + 5000);
+  });
+
+  test("the list shortens an over-long title, and leaves one at the limit alone", async () => {
+    const atLimit = "\u4e2d".repeat(L.titleMax);
+    insertStored(1, long(1024 * 1024), "");
+    insertStored(1, `\0${long(1024 * 1024)}`, "");
+    insertStored(1, atLimit, "");
+    const titles = (await call(baseUser, "GET", "/api/recipes")).body.map((r: { title: string }) => r.title);
+    expect(titles.sort()).toEqual([`${long(L.titleMax - 1)}…`, "…", atLimit].sort());
   });
 
   test("an over-limit recipe can still be read and deleted", async () => {
@@ -240,13 +271,24 @@ describe("recipes already stored above the limits", () => {
 
 describe("request body limit", () => {
   test("the default cap is well under the old 1mb and honours the override", () => {
-    expect(bodyLimit.requestBodyLimit()).toBe("256kb");
+    expect(bodyLimit.requestBodyLimit()).toBe("512kb");
     process.env.REQUEST_BODY_LIMIT = "64kb";
     expect(bodyLimit.requestBodyLimit()).toBe("64kb");
   });
 
+  test("the largest recipe the rules allow fits, even at three bytes a character", async () => {
+    const z = (n: number) => "\u4e2d".repeat(n);
+    const ingredient = { name: z(L.ingredientNameMax), rawText: z(L.ingredientTextMax), unit: z(L.ingredientUnitMax), quantity: 1 };
+    const largest = {
+      title: z(L.titleMax),
+      instructions: z(L.instructionsMax),
+      ingredients: Array.from({ length: L.ingredientCountMax }, () => ingredient),
+    };
+    expect((await call(baseUser, "POST", "/api/recipes", recipeBody(largest))).status).toBe(201);
+  });
+
   test("a body over the cap is refused as a 413 before the size rules run", async () => {
-    const res = await call(baseHousehold, "POST", "/api/recipes", recipeBody({ instructions: long(400 * 1024) }));
+    const res = await call(baseHousehold, "POST", "/api/recipes", recipeBody({ instructions: long(600 * 1024) }));
     expect(res.status).toBe(413);
     expect(res.body).toEqual({ error: "Request body too large" });
   });

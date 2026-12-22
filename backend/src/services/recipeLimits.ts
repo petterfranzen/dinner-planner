@@ -1,4 +1,5 @@
 import { db } from "../db.js";
+import { textError } from "./textLimits.js";
 
 /**
  * Ceilings on one recipe's fields. Real recipes are a few KB even when long and
@@ -11,6 +12,7 @@ export const RECIPE_LIMITS = {
   ingredientCountMax: 100,
   ingredientNameMax: 200,
   ingredientTextMax: 500,
+  ingredientUnitMax: 50,
   instructionsMax: 20000,
   sourceUrlMax: 2048,
   sourceSiteMax: 255,
@@ -40,71 +42,65 @@ export interface SizedRecipe {
   ingredients: { name: string; rawText: string; unit: string | null }[];
 }
 
-/** The first field too long to store, or null when the recipe fits. */
+/** What is wrong with the first field that can't be stored, or null when all can. */
 export function recipeSizeError(recipe: SizedRecipe): string | null {
   const L = RECIPE_LIMITS;
-  if (recipe.title.length > L.titleMax) {
-    return `Recipe title is too long (maximum ${L.titleMax} characters).`;
-  }
   if (recipe.ingredients.length > L.ingredientCountMax) {
     return `Recipe has too many ingredients (maximum ${L.ingredientCountMax}).`;
   }
-  for (const ing of recipe.ingredients) {
-    if (ing.name.length > L.ingredientNameMax) {
-      return `Ingredient name is too long (maximum ${L.ingredientNameMax} characters).`;
-    }
-    if (ing.rawText.length > L.ingredientTextMax) {
-      return `Ingredient text is too long (maximum ${L.ingredientTextMax} characters).`;
-    }
-  }
-  if (recipe.instructions.length > L.instructionsMax) {
-    return `Instructions are too long (maximum ${L.instructionsMax} characters).`;
-  }
-  if ((recipe.sourceUrl?.length ?? 0) > L.sourceUrlMax) {
-    return `Recipe source URL is too long (maximum ${L.sourceUrlMax} characters).`;
-  }
-  if ((recipe.sourceSite?.length ?? 0) > L.sourceSiteMax) {
-    return `Recipe source name is too long (maximum ${L.sourceSiteMax} characters).`;
+  const fields: [label: string, value: string | null, max: number][] = [
+    ["Recipe title", recipe.title, L.titleMax],
+    ...recipe.ingredients.flatMap((ing): [string, string | null, number][] => [
+      ["Ingredient name", ing.name, L.ingredientNameMax],
+      ["Ingredient unit", ing.unit, L.ingredientUnitMax],
+      ["Ingredient text", ing.rawText, L.ingredientTextMax],
+    ]),
+    ["Instructions", recipe.instructions, L.instructionsMax],
+    ["Recipe source URL", recipe.sourceUrl, L.sourceUrlMax],
+    ["Recipe source name", recipe.sourceSite, L.sourceSiteMax],
+  ];
+  for (const [label, value, max] of fields) {
+    const error = textError(label, value, max);
+    if (error) return error;
   }
   return null;
 }
 
+const bytes = (text: string | null) => (text === null ? 0 : Buffer.byteLength(text, "utf8"));
+
 /**
- * Characters one recipe would add to its owner's stored total. Counts the same
- * text fields as storedBytes, so a recipe that fits by this measure also keeps
- * the running total honest (both count characters, not bytes).
+ * Bytes one recipe would add to its owner's stored total. Counts the same text
+ * fields as storedRecipeBytes, the same way (UTF-8).
  */
 export function recipeBytes(recipe: SizedRecipe): number {
-  const text =
-    recipe.title.length +
-    recipe.instructions.length +
-    (recipe.sourceUrl?.length ?? 0) +
-    (recipe.sourceSite?.length ?? 0);
-  const ingredients = recipe.ingredients.reduce(
-    (sum, ing) => sum + ing.rawText.length + ing.name.length + (ing.unit?.length ?? 0),
-    0,
+  return (
+    bytes(recipe.title) +
+    bytes(recipe.instructions) +
+    bytes(recipe.sourceUrl) +
+    bytes(recipe.sourceSite) +
+    recipe.ingredients.reduce((sum, ing) => sum + bytes(ing.rawText) + bytes(ing.name) + bytes(ing.unit), 0)
   );
-  return text + ingredients;
 }
 
 /**
- * Text characters already stored for one account, across its recipes and their
+ * Bytes of text already stored for one account, across its recipes and their
  * ingredient lines. Only the text a user can grow is counted, which is what the
- * storage cap is there to bound.
+ * storage cap is there to bound. OCTET_LENGTH, not LENGTH: that counts
+ * characters, and stops at a NUL, which rows from before textError may hold.
  */
 export function storedRecipeBytes(owner: number | null): number {
   const row = db
     .prepare(
       `SELECT
-         (SELECT COALESCE(SUM(LENGTH(title) + LENGTH(instructions)
-                                + LENGTH(COALESCE(source_url, '')) + LENGTH(COALESCE(source_site, ''))), 0)
-            FROM recipe WHERE user_id IS ?) AS recipe_chars,
-         (SELECT COALESCE(SUM(LENGTH(raw_text) + LENGTH(name) + LENGTH(COALESCE(unit, ''))), 0)
+         (SELECT COALESCE(SUM(OCTET_LENGTH(title) + OCTET_LENGTH(instructions)
+                                + COALESCE(OCTET_LENGTH(source_url), 0) + COALESCE(OCTET_LENGTH(source_site), 0)), 0)
+            FROM recipe WHERE user_id IS ?) AS recipe_bytes,
+         (SELECT COALESCE(SUM(OCTET_LENGTH(raw_text) + OCTET_LENGTH(name) + COALESCE(OCTET_LENGTH(unit), 0)), 0)
             FROM recipe_ingredient ri JOIN recipe r ON r.id = ri.recipe_id
-           WHERE r.user_id IS ?) AS ingredient_chars`,
+           WHERE r.user_id IS ?) AS ingredient_bytes`,
     )
-    .get(owner, owner) as { recipe_chars: number; ingredient_chars: number };
-  return row.recipe_chars + row.ingredient_chars;
+    .get(owner, owner) as { recipe_bytes: number; ingredient_bytes: number };
+  return row.recipe_bytes + row.ingredient_bytes;
 }
 
 /** Message returned with the 413 when an account is out of storage. */

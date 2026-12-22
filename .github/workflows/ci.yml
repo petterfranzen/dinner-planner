@@ -38,6 +38,11 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      # In the runner's own Chrome (see frontend/playwright.config.ts).
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test
+
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci

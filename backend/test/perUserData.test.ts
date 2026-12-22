@@ -436,7 +436,7 @@ describe("public hardening", () => {
     const recipe = (size: number) => post({ ...recipeBody("Big", "a"), instructions: "x".repeat(size) });
     // A recipe at the per-field instructions limit is well under the body cap.
     expect((await fetch(`${app}/api/recipes`, recipe(20000))).status).toBe(201);
-    const res = await fetch(`${app}/api/recipes`, recipe(400 * 1024));
+    const res = await fetch(`${app}/api/recipes`, recipe(600 * 1024));
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: "Request body too large" });
   });
@@ -465,5 +465,123 @@ describe("public hardening", () => {
     const app = await start({});
     expect((await fetch(`${app}/api/recipes`, post(recipeBody("one", "a")))).status).toBe(201);
     expect((await fetch(`${app}/api/recipes`, post(recipeBody("two", "b")))).status).toBe(201);
+  });
+});
+
+describe("text a client can store", () => {
+  const long = (n: number) => "x".repeat(n);
+  const NUL = "\0";
+  const signedIn = async (extra: Record<string, string> = {}) => {
+    const user = new Browser(await start({ ...google(), API_TOKEN: "test-bearer", ...extra }));
+    await user.signIn("google");
+    return user;
+  };
+  const userId = () => (db.prepare("SELECT id FROM user").get() as { id: number }).id;
+  const pantry = (b: Browser) => b.json("/api/shopping-list/pantry");
+  const mark = (b: Browser, name: string) => b.fetch("/api/shopping-list/pantry", put({ name }));
+
+  it("limits a pantry mark's name, for a user and for the household", async () => {
+    const user = await signedIn();
+    const household = new Browser(await start({}));
+    for (const who of [user, household]) {
+      expect((await mark(who, "\u4e2d".repeat(200))).status).toBe(200);
+      const tooLong = await mark(who, long(201));
+      expect(tooLong.status).toBe(400);
+      expect(await tooLong.json()).toEqual({ error: "Ingredient name is too long (maximum 200 characters)." });
+      expect((await mark(who, `${NUL}salt`)).status).toBe(400);
+      expect((await pantry(who)).names).toEqual(["\u4e2d".repeat(200)]);
+    }
+  });
+
+  it("caps the household's pantry marks too", async () => {
+    const household = new Browser(await start({}));
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+             INSERT INTO pantry_have (name) SELECT 'filler-' || i FROM n`);
+    expect((await mark(household, "salt")).status).toBe(429);
+    expect(await (await mark(household, "filler-1")).json()).toEqual({ have: false });
+  });
+
+  it("lists the pantry without older oversized names, and leaves them stored", async () => {
+    const user = await signedIn();
+    await mark(user, "salt");
+    const insert = db.prepare("INSERT INTO user_pantry_have (user_id, name) VALUES (?, ?)");
+    for (const name of [long(250_000), `${NUL}${long(250_000)}`]) insert.run(userId(), name);
+    expect(await pantry(user)).toEqual({ names: ["salt"] });
+    expect(db.prepare("SELECT COUNT(*) FROM user_pantry_have").pluck().get()).toBe(3);
+  });
+
+  it("claims oversized household rows unchanged, and still reads them safely", async () => {
+    const app = await start({ ...google(), CLAIM_LEGACY_DATA_FOR: "google:google-sub-123" });
+    db.prepare("INSERT INTO pantry_have (name) VALUES (?), ('salt')").run(long(250_000));
+    db.prepare("INSERT INTO meal_plan_entry (week_start_date, day_of_week, note) VALUES (?, 0, ?)").run(WEEK, long(250_000));
+    const user = new Browser(app);
+    await user.signIn("google");
+    expect(await pantry(user)).toEqual({ names: ["salt"] });
+    expect((await user.json(`/api/meal-plan?week=${WEEK}`)).entries[0].note).toBe(`${long(1999)}…`);
+    expect(db.prepare("SELECT MAX(OCTET_LENGTH(name)) FROM user_pantry_have").pluck().get()).toBe(250_000);
+    expect(db.prepare("SELECT OCTET_LENGTH(note) FROM user_meal_plan_entry").pluck().get()).toBe(250_000);
+  });
+
+  it("shortens an older oversized note and title in the plan, and keeps the note when only servings change", async () => {
+    const user = await signedIn();
+    const slot = `/api/meal-plan/${WEEK}/0/dinner`;
+    const recipeId = Number(
+      db.prepare("INSERT INTO recipe (user_id, title) VALUES (?, ?)").run(userId(), long(500_000)).lastInsertRowid,
+    );
+    // Emoji: two JavaScript characters each, so even the shortened note is over the limit.
+    const stored = "\u{1F35D}".repeat(5000);
+    db.prepare(
+      "INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, recipe_id, note) VALUES (?, ?, 0, ?, ?)",
+    ).run(userId(), WEEK, recipeId, stored);
+    const storedNote = () => db.prepare("SELECT note FROM user_meal_plan_entry").pluck().get();
+
+    const [entry] = (await user.json(`/api/meal-plan?week=${WEEK}`)).entries;
+    expect(entry.recipe_title).toBe(`${long(299)}…`);
+    expect(entry.note).toBe(`${"\u{1F35D}".repeat(1999)}…`);
+
+    const saved = await user.fetch(slot, put({ recipeId, servingsOverride: 6, note: entry.note }));
+    expect(saved.status).toBe(200);
+    expect(storedNote()).toBe(stored);
+    expect((await user.fetch(slot, put({ recipeId, note: "leftovers" }))).status).toBe(200);
+    expect(storedNote()).toBe("leftovers");
+    expect((await user.fetch(slot, put({ note: `${NUL}x` }))).status).toBe(400);
+    expect((await user.fetch(slot, put({ note: long(2001) }))).status).toBe(400);
+  });
+
+  it("builds a bounded shopping list from older oversized recipes, whose items can be marked", async () => {
+    const user = await signedIn();
+    const recipeId = Number(db.prepare("INSERT INTO recipe (user_id, title) VALUES (?, 'Old')").run(userId()).lastInsertRowid);
+    const line = db.prepare("INSERT INTO recipe_ingredient (recipe_id, position, raw_text, quantity, unit, name) VALUES (?, ?, ?, 1, ?, ?)");
+    line.run(recipeId, 0, long(500_000), long(500_000), long(500_000));
+    for (let i = 1; i < 6000; i += 1) line.run(recipeId, i, `raw ${i}`, null, `item ${i}`);
+    await user.fetch(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId }));
+
+    const { items } = await user.json(`/api/shopping-list?week=${WEEK}`);
+    expect(items).toHaveLength(5000);
+    const big = items.find((i: { name: string }) => i.name.startsWith("xxx"));
+    expect(big).toMatchObject({ name: `${long(199)}…`, unit: `${long(49)}…`, sources: [`${long(499)}…`] });
+    expect((await mark(user, big.name)).status).toBe(200);
+  });
+
+  it("cuts an oversized display name from the provider, and one already stored", async () => {
+    const name = fake.profile.name;
+    try {
+      fake.profile.name = `${NUL}${long(5000)}`;
+      const user = await signedIn();
+      expect((await user.json("/api/auth/me")).displayName).toBe(long(200));
+      db.prepare("UPDATE user SET display_name = ?").run(long(5000));
+      expect((await user.json("/api/auth/me")).displayName).toBe(`${long(199)}…`);
+    } finally {
+      fake.profile.name = name;
+    }
+  });
+
+  it("refuses an over-long import link before fetching it, and an over-long line to preview", async () => {
+    const user = await signedIn();
+    const link = (tail: string) => user.fetch("/api/recipes/import", post({ url: `https://example.com/${tail}` }));
+    expect(await (await link(long(3000))).json()).toEqual({ error: "Recipe source URL is too long (maximum 2048 characters)." });
+    expect(await (await link(NUL)).json()).toEqual({ error: "Recipe source URL: remove the invalid character (NUL)." });
+    const preview = await user.fetch("/api/recipes/ingredients/parse-preview", post({ text: long(501) }));
+    expect(preview.status).toBe(400);
   });
 });
