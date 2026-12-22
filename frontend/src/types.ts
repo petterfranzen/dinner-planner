@@ -13,7 +13,9 @@ export interface Recipe {
   id: number;
   title: string;
   servings: number;
-  instructions: string;
+  // Absent in the list response, which omits instructions to keep the payload
+  // small (see the backend's recipe list query); present on a single recipe.
+  instructions?: string;
   source_url: string | null;
   source_site: string | null;
   created_at: string;
@@ -21,6 +23,7 @@ export interface Recipe {
 }
 
 export interface RecipeWithIngredients extends Recipe {
+  instructions: string;
   ingredients: Ingredient[];
 }
 

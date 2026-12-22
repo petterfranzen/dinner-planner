@@ -9,6 +9,8 @@ const prepare = jest.fn(() => ({ run, get: jest.fn(), all: jest.fn() }));
 
 jest.unstable_mockModule("../src/db.js", () => ({ db: { prepare } }));
 
+import { NOTE_MAX } from "../src/services/recipeLimits.js";
+
 const { mealPlanRouter } = await import("../src/routes/mealPlan.js");
 
 let server: Server;
@@ -68,5 +70,28 @@ describe("DELETE /api/meal-plan/:week/:day/:mealType", () => {
     expect(res.status).toBe(204);
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(run).toHaveBeenCalledWith("2026-11-02", Number(day), "dinner");
+  });
+});
+
+describe("PUT /api/meal-plan note size", () => {
+  const put = (note: string) =>
+    fetch(`${base}/api/meal-plan/2026-11-02/1/dinner`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ note }),
+    });
+
+  it("rejects a note over the limit with 400 and never touches the DB", async () => {
+    prepare.mockClear();
+    run.mockClear();
+    const res = await put("x".repeat(NOTE_MAX + 1));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: `note is too long (maximum ${NOTE_MAX} characters)` });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("accepts a note at the limit", async () => {
+    const res = await put("x".repeat(NOTE_MAX));
+    expect(res.status).toBe(200);
   });
 });

@@ -3,6 +3,7 @@ import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
+import { NOTE_MAX } from "../services/recipeLimits.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
 
 export const mealPlanRouter = Router();
@@ -105,6 +106,9 @@ function upsertError(body: UpsertBody): string | null {
     return "servingsOverride must be positive";
   }
   if (body.note != null && typeof body.note !== "string") return "note must be a string";
+  if (typeof body.note === "string" && body.note.length > NOTE_MAX) {
+    return `note is too long (maximum ${NOTE_MAX} characters)`;
+  }
   return null;
 }
 

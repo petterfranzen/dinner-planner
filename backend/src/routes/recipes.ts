@@ -4,6 +4,7 @@ import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
+import { overStorageLimit, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
 
 export const recipesRouter = Router();
@@ -16,8 +17,13 @@ function recipeCap(): number {
   return Number.isFinite(raw) && raw > 0 ? raw : RECIPES_PER_USER_DEFAULT;
 }
 
-/** Everything but the owner, which no client needs. */
-const RECIPE_COLUMNS = "r.id, r.title, r.servings, r.instructions, r.source_url, r.source_site, r.created_at";
+// Everything but the owner, which no client needs. The list deliberately omits
+// instructions: a page of every recipe must not pull a megabyte of instructions
+// per row into memory - that over-fetch is what let large recipes crash the
+// backend. Only the single-recipe endpoint, which the UI opens on demand, adds
+// them back.
+const RECIPE_LIST_COLUMNS = "r.id, r.title, r.servings, r.source_url, r.source_site, r.created_at";
+const RECIPE_DETAIL_COLUMNS = `${RECIPE_LIST_COLUMNS}, r.instructions`;
 
 interface ManualIngredientInput {
   rawText?: unknown;
@@ -72,7 +78,7 @@ function insertRecipe(recipe: NewRecipe, owner: number | null): number {
 }
 
 function getRecipeWithIngredients(id: number, owner: number | null) {
-  const recipe = db.prepare(`SELECT ${RECIPE_COLUMNS} FROM recipe r WHERE id = ? AND user_id IS ?`).get(id, owner) as
+  const recipe = db.prepare(`SELECT ${RECIPE_DETAIL_COLUMNS} FROM recipe r WHERE id = ? AND user_id IS ?`).get(id, owner) as
     | RecipeRow
     | undefined;
   if (!recipe) return null;
@@ -85,7 +91,7 @@ function getRecipeWithIngredients(id: number, owner: number | null) {
 recipesRouter.get("/", (req, res) => {
   const recipes = db
     .prepare(
-      `SELECT ${RECIPE_COLUMNS}, COUNT(ri.id) AS ingredient_count
+      `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count
        FROM recipe r
        LEFT JOIN recipe_ingredient ri ON ri.recipe_id = r.id
        WHERE r.user_id IS ?
@@ -160,7 +166,11 @@ recipesRouter.post("/", (req, res) => {
 
   try {
     const ingredients = (body.ingredients as ManualIngredientInput[]).map(toParsedIngredient);
-    const id = insertRecipe(manualRecipe(body, ingredients), owner);
+    const recipe = manualRecipe(body, ingredients);
+    const sizeError = recipeSizeError(recipe);
+    if (sizeError) return res.status(400).json({ error: sizeError });
+    if (overStorageLimit(owner, recipe)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
+    const id = insertRecipe(recipe, owner);
     res.status(201).json(getRecipeWithIngredients(id, owner));
   } catch (err) {
     const status = (err as { status?: number }).status ?? 500;
@@ -177,6 +187,11 @@ recipesRouter.post("/import", async (req, res, next) => {
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
   try {
     const imported = await importRecipeFromUrl(url.trim());
+    // Imported recipes obey the same size rules as typed-in ones, so a crafted
+    // page cannot slip an over-large recipe past the caps.
+    const sizeError = recipeSizeError(imported);
+    if (sizeError) return res.status(400).json({ error: sizeError });
+    if (overStorageLimit(owner, imported)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
     const id = insertRecipe(imported, owner);
     res.status(201).json(getRecipeWithIngredients(id, owner));
   } catch (err) {

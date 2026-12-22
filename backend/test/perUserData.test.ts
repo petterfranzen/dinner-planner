@@ -431,11 +431,12 @@ describe("public hardening", () => {
     expect((await b.fetch("/api/recipes", post(recipeBody("B's", "d")))).status).toBe(201);
   });
 
-  it("takes a JSON body up to 1 MB, as before, and answers 413 over it", async () => {
+  it("caps the JSON body well under a megabyte, and answers 413 over it", async () => {
     const app = await start({});
     const recipe = (size: number) => post({ ...recipeBody("Big", "a"), instructions: "x".repeat(size) });
-    expect((await fetch(`${app}/api/recipes`, recipe(900 * 1024))).status).toBe(201);
-    const res = await fetch(`${app}/api/recipes`, recipe(1024 * 1024));
+    // A recipe at the per-field instructions limit is well under the body cap.
+    expect((await fetch(`${app}/api/recipes`, recipe(20000))).status).toBe(201);
+    const res = await fetch(`${app}/api/recipes`, recipe(400 * 1024));
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: "Request body too large" });
   });
