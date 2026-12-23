@@ -2,7 +2,7 @@ import { db } from "../db.js";
 import { aggregateIngredients } from "./aggregator.js";
 import type { PlannedRecipe, RecipeForAggregation } from "./aggregator.js";
 import { RECIPE_LIMITS } from "./recipeLimits.js";
-import { shortened } from "./textLimits.js";
+import { ROW_BYTES, sentBytes, shortened } from "./textLimits.js";
 import type { RecipeIngredientRow, ShoppingListItem } from "../types.js";
 
 export type { PlannedRecipe } from "./aggregator.js";
@@ -15,6 +15,19 @@ const LINE_COLUMNS = `ri.id, ri.recipe_id, ri.position, ri.quantity, ri.category
               ${shortened("ri.raw_text", RECIPE_LIMITS.ingredientTextMax)} AS raw_text,
               ${shortened("ri.unit", RECIPE_LIMITS.ingredientUnitMax)} AS unit,
               ${shortened("ri.name", RECIPE_LIMITS.ingredientNameMax)} AS name`;
+
+/** About how large a list of these recipes is, without loading them. */
+export function shoppingListBytes(recipes: PlannedRecipe[]): number {
+  const ids = [...new Set(recipes.map((r) => r.recipeId))];
+  const { bytes } = db
+    .prepare(
+      `SELECT COALESCE(SUM(${sentBytes("name", RECIPE_LIMITS.ingredientNameMax)}
+                           + ${sentBytes("unit", RECIPE_LIMITS.ingredientUnitMax)} + ${ROW_BYTES}), 0) AS bytes
+       FROM recipe_ingredient WHERE recipe_id IN (${ids.map(() => "?").join(",")})`,
+    )
+    .get(...ids) as { bytes: number };
+  return bytes;
+}
 
 /**
  * Builds the consolidated shopping list for a set of planned recipes.

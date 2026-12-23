@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { appOrigin, authRouter, loadLoginConfig } from "./auth.js";
 import { createInFlightLimiter } from "./middleware/inFlightLimit.js";
+import { memoryBudget } from "./middleware/memoryBudget.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { createSessionGate } from "./middleware/sessionGate.js";
 import { createTokenGate } from "./middleware/tokenGate.js";
@@ -61,6 +62,7 @@ export function createApp(): express.Express {
 
   // After the gate, which sets the user, and before a body is read.
   app.use("/api", createInFlightLimiter());
+  app.use("/api", memoryBudget.track);
 
   // After the gates, so a request that isn't allowed in never has its body
   // buffered and parsed. No route above this takes one.

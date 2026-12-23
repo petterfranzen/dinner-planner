@@ -1,8 +1,9 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { db } from "../db.js";
 import { ownerId } from "../owner.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
-import { buildShoppingList } from "../services/shoppingList.js";
+import { memoryBudget } from "../middleware/memoryBudget.js";
+import { buildShoppingList, shoppingListBytes } from "../services/shoppingList.js";
 import { toCsv, toPlainText } from "../services/icaExport.js";
 
 export const shoppingListRouter = Router();
@@ -24,11 +25,16 @@ function plannedRecipesForWeek(week: string, owner: number | null) {
   return rows as { recipeId: number; servingsOverride: number | null }[];
 }
 
+const weekOf = (req: Request) => mondayOf(typeof req.query.week === "string" ? req.query.week : todayIso());
+
+const roomForList = memoryBudget.reserve((req) => shoppingListBytes(plannedRecipesForWeek(weekOf(req), ownerId(req))));
+
 // GET /api/shopping-list?week=YYYY-MM-DD
-shoppingListRouter.get("/", (req, res) => {
-  const week = mondayOf(typeof req.query.week === "string" ? req.query.week : todayIso());
+shoppingListRouter.get("/", roomForList, (req, res) => {
+  const week = weekOf(req);
   const planned = plannedRecipesForWeek(week, ownerId(req));
-  const items = buildShoppingList(planned);
+  // The raw lines behind each item would triple the response, and no client uses them.
+  const items = buildShoppingList(planned).map(({ sources: _sources, ...item }) => item);
   res.json({ weekStartDate: week, items });
 });
 
@@ -37,8 +43,8 @@ shoppingListRouter.get("/", (req, res) => {
 // API integration (ICA has none, publicly) - this is a clean, categorized,
 // downloadable list meant to be pasted into notes or worked from while
 // searching item-by-item in the ICA app.
-shoppingListRouter.get("/export", (req, res) => {
-  const week = mondayOf(typeof req.query.week === "string" ? req.query.week : todayIso());
+shoppingListRouter.get("/export", roomForList, (req, res) => {
+  const week = weekOf(req);
   const format = req.query.format === "csv" ? "csv" : "txt";
   const planned = plannedRecipesForWeek(week, ownerId(req));
   const items = buildShoppingList(planned);
