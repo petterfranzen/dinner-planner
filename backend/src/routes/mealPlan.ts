@@ -3,8 +3,9 @@ import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
+import { memoryBudget } from "../middleware/memoryBudget.js";
 import { NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits.js";
-import { shortened, textError } from "../services/textLimits.js";
+import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
 
 export const mealPlanRouter = Router();
@@ -20,11 +21,18 @@ const ENTRY_COLUMNS = `mpe.id, mpe.week_start_date, mpe.day_of_week, mpe.meal_ty
             ${shortened("mpe.note", NOTE_MAX)} AS note,
             ${shortened("r.title", RECIPE_LIMITS.titleMax)} AS recipe_title, r.servings AS recipe_servings`;
 
+const ENTRY_BYTES = `COALESCE(SUM(${sentBytes("mpe.note", NOTE_MAX)}
+            + ${sentBytes("r.title", RECIPE_LIMITS.titleMax)} + ${ROW_BYTES}), 0) AS bytes`;
+
 // The same statements for the household and for a user; the user's id, when
 // there is one, is always the last positional parameter. An entry only shows a
 // recipe that has the same owner.
 const HOUSEHOLD = {
   entries: `SELECT ${ENTRY_COLUMNS}
+            FROM meal_plan_entry mpe
+            LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id IS NULL
+            WHERE `,
+  size: `SELECT ${ENTRY_BYTES}
             FROM meal_plan_entry mpe
             LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id IS NULL
             WHERE `,
@@ -37,6 +45,10 @@ const HOUSEHOLD = {
 };
 const USER: typeof HOUSEHOLD = {
   entries: `SELECT ${ENTRY_COLUMNS}
+            FROM user_meal_plan_entry mpe
+            LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id = mpe.user_id
+            WHERE `,
+  size: `SELECT ${ENTRY_BYTES}
             FROM user_meal_plan_entry mpe
             LEFT JOIN recipe r ON r.id = mpe.recipe_id AND r.user_id = mpe.user_id
             WHERE `,
@@ -65,10 +77,18 @@ function weekParam(req: { query: { week?: unknown } }): string | null {
   return typeof req.query.week === "string" ? mondayOrNull(req.query.week) : null;
 }
 
+const roomForWeek = memoryBudget.reserve((req) => {
+  const week = weekParam(req);
+  if (!week) return 0; // refused below
+  const { sql, who } = scope(ownerId(req));
+  const row = db.prepare(`${sql.size}week_start_date = ?${sql.andOwner}`).get(week, ...who) as { bytes: number } | undefined;
+  return row?.bytes ?? 0;
+});
+
 // GET /api/meal-plan?week=YYYY-MM-DD
 // Returns every entry for that week plus the recipe title/servings so the
 // frontend doesn't need a second round trip per cell.
-mealPlanRouter.get("/", (req, res) => {
+mealPlanRouter.get("/", roomForWeek, (req, res) => {
   const week = weekParam(req);
   if (!week) return res.status(400).json({ error: WEEK_ERROR });
   const { sql, who } = scope(ownerId(req));

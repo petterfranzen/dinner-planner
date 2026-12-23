@@ -24,7 +24,7 @@ async function open(page: Page, error: string) {
     if (path === "/api/meal-plan") return route.fulfill({ json: { weekStartDate: "2026-11-02", entries: [WEEK_ENTRY] } });
     if (path === "/api/shopping-list/pantry") return route.fulfill({ json: { names: [] } });
     if (path === "/api/shopping-list") {
-      const item = { name: "salt", quantity: 1, unit: "tsk", category: "Pantry", sources: [] };
+      const item = { name: "salt", quantity: 1, unit: "tsk", category: "Pantry" };
       return route.fulfill({ json: { weekStartDate: "2026-11-02", items: [item] } });
     }
     return route.fulfill({ json: [] });

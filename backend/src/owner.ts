@@ -18,8 +18,8 @@ export function ownerId(req: Request): number | null {
   return req.user?.id ?? null;
 }
 
-/** Most meal plan slots, and most pantry marks, one user may keep. */
-export const MAX_ROWS_PER_USER = 5000;
+/** Most meal plan slots one user may keep. */
+const MAX_ROWS_PER_USER = 5000;
 
 /** True when a user may not add another row. The household has no limit. */
 export function atRowLimit(

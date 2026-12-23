@@ -2,10 +2,11 @@ import { Router } from "express";
 import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
+import { memoryBudget } from "../middleware/memoryBudget.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
 import { overStorageLimit, RECIPE_LIMITS, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
-import { shortened, textError } from "../services/textLimits.js";
+import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
 
 export const recipesRouter = Router();
@@ -92,7 +93,32 @@ function getRecipeWithIngredients(id: number, owner: number | null) {
   return { ...recipe, ingredients };
 }
 
-recipesRouter.get("/", (req, res) => {
+const roomForAll = memoryBudget.reserve((req) => {
+  const { bytes } = db
+    .prepare(
+      `SELECT COALESCE(SUM(${sentBytes("title", RECIPE_LIMITS.titleMax)}
+                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES}), 0) AS bytes
+       FROM recipe WHERE user_id IS ?`,
+    )
+    .get(ownerId(req)) as { bytes: number };
+  return bytes;
+});
+
+// As stored, so an older recipe can be far larger than a new one.
+const roomForOne = memoryBudget.reserve((req) => {
+  const row = db
+    .prepare(
+      `SELECT OCTET_LENGTH(title) + OCTET_LENGTH(instructions) + COALESCE(OCTET_LENGTH(source_url), 0)
+              + (SELECT COALESCE(SUM(OCTET_LENGTH(raw_text) + OCTET_LENGTH(name) + COALESCE(OCTET_LENGTH(unit), 0)
+                                     + ${ROW_BYTES}), 0)
+                   FROM recipe_ingredient WHERE recipe_id = r.id) AS bytes
+       FROM recipe r WHERE id = ? AND user_id IS ?`,
+    )
+    .get(Number(req.params.id), ownerId(req)) as { bytes: number } | undefined;
+  return row?.bytes ?? 0;
+});
+
+recipesRouter.get("/", roomForAll, (req, res) => {
   const recipes = db
     .prepare(
       `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count
@@ -106,7 +132,7 @@ recipesRouter.get("/", (req, res) => {
   res.json(recipes);
 });
 
-recipesRouter.get("/:id", (req, res) => {
+recipesRouter.get("/:id", roomForOne, (req, res) => {
   const id = Number(req.params.id);
   const recipe = getRecipeWithIngredients(id, ownerId(req));
   if (!recipe) return res.status(404).json({ error: "Recipe not found" });

@@ -49,5 +49,4 @@ export interface ShoppingListItem {
   quantity: number | null;
   unit: string | null;
   category: string;
-  sources: string[];
 }
