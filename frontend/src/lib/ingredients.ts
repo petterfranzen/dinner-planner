@@ -77,37 +77,55 @@ export function parseLine(raw: string): ParsedLine {
 }
 
 const NICE = [
+  [0, ""],
   [0.25, "¼"],
   [1 / 3, "⅓"],
   [0.5, "½"],
   [2 / 3, "⅔"],
   [0.75, "¾"],
+  [1, ""],
 ] as const;
+/** Below a whole one an eighth matters: 0.1 tsk is not ¼ tsk, and not nothing. */
+const SMALL = [...NICE, [0.125, "⅛"]] as const;
 const WEIGHED = new Set(["g", "ml", "kg", "l", "cl"]);
 
 const PLURAL: Record<string, string> = { klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
 
-/** An amount as a cook would write it: 1½ dl, 450 g, 1,2 kg. */
+/** How finely a scale or a measuring jug is read: never more than 5 % from the real amount. */
+function weighed(q: number, unitName: string): number {
+  const large = unitName === "kg" || unitName === "l";
+  const decimals = large ? (q >= 10 ? 1 : 2) : q >= 10 ? 0 : q >= 1 ? 1 : 2;
+  if (!large && q >= 100) return Math.round(q / 5) * 5;
+  return Number(q.toFixed(decimals));
+}
+
+/** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
   if (quantity === null) return "";
   let q = quantity;
   let u = unitName;
   if (u === "g" && q >= 1000) [q, u] = [q / 1000, "kg"];
-  if (u === "ml" && q >= 1000) [q, u] = [q / 1000, "l"];
+  else if (u === "ml" && q >= 1000) [q, u] = [q / 1000, "l"];
+  else if (u === "kg" && q < 0.1 && !isExact(q)) [q, u] = [q * 1000, "g"];
+  else if (u === "l" && q < 0.1 && !isExact(q)) [q, u] = [q * 1000, "ml"];
+  let value: number;
   let shown: string;
   if (u && WEIGHED.has(u)) {
-    const step = q >= 100 ? 5 : q >= 10 ? 1 : 0.1;
-    shown = String(Math.round(Math.round(q / step) * step * 10) / 10);
+    value = weighed(q, u);
+    shown = String(value);
   } else {
-    let whole = Math.floor(q + 0.04);
+    const whole = Math.floor(q);
     const part = q - whole;
-    const nice = part < 0.09 ? null : NICE.reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
-    if (nice && Math.abs(nice[0] - part) > 0.13) whole += 1;
-    const tail = nice && Math.abs(nice[0] - part) <= 0.13 ? nice[1] : "";
-    shown = whole === 0 && !tail ? "a little" : `${whole || ""}${tail}`;
+    const [near, sign] = (whole ? NICE : SMALL).reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
+    value = whole + near;
+    shown = `${Math.floor(value) || ""}${sign}`;
   }
-  return u ? `${shown}\u00a0${q > 1 ? (PLURAL[u] ?? u) : u}` : shown;
+  if (value === 0) return "a little";
+  return u ? `${shown}\u00a0${value > 1 ? (PLURAL[u] ?? u) : u}` : shown;
 }
+
+/** Whether two decimals say it all: 0.05 l does, 0.033 l is better as 33 ml. */
+const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 
 /** One line for the editor, from what is stored. */
 export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }) =>

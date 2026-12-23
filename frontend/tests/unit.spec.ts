@@ -26,6 +26,45 @@ test("amounts read as a cook writes them", () => {
   ]);
 });
 
+/** What a shown amount says, back in the unit it was given in. */
+function readBack(shown: string, unit: string | null): number {
+  const [amount, shownUnit = ""] = shown.split("\u00a0");
+  const value = parseLine(`${amount} x`).quantity ?? NaN;
+  const to: Record<string, number> = { "g>kg": 1000, "ml>l": 1000, "kg>g": 0.001, "l>ml": 0.001 };
+  return value * (to[`${unit}>${shownUnit}`] ?? 1);
+}
+
+test("the amount shown is the nearest one, whatever the servings", () => {
+  const quantities = [0.05, 0.1, 0.125, 0.15, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7, 8, 12, 15, 45, 75, 100, 125, 150, 400, 600, 850, 1000, 1250];
+  const units = ["g", "kg", "ml", "cl", "l", "dl", "msk", "tsk", "krm", "st", "klyfta", "burk", "cup", "tbsp", "tsp", "oz", "lb", null];
+  const wrong: string[] = [];
+  let compared = 0;
+  for (const unit of units)
+    for (const quantity of quantities)
+      for (let from = 1; from <= 12; from++)
+        for (let to = 1; to <= 12; to++) {
+          const real = (quantity * to) / from;
+          const shown = formatAmount(real, unit);
+          const weighed = ["g", "kg", "ml", "cl", "l"].includes(unit ?? "");
+          // Weighed: within 5 %. Spoons and pieces: within half the widest step between the fractions, ¼.
+          const allowed = weighed ? Math.max(real * 0.05, 0.005) : real < 1 / 4 ? 0.0626 : 0.1251;
+          const off = shown === "a little" ? real : Math.abs(readBack(shown, unit) - real);
+          compared++;
+          if (!(off <= allowed + 1e-9)) wrong.push(`${real} ${unit} is shown as ${shown}`);
+        }
+  expect(wrong.slice(0, 20)).toEqual([]);
+  expect(compared).toBeGreaterThan(80_000);
+});
+
+test("small and in-between amounts keep their size", () => {
+  const cases: [number, string | null, string][] = [
+    [0.1, "tsk", "⅛ tsk"], [0.03, "tsk", "a little"], [0.9, "dl", "1 dl"], [1.1, "dl", "1 dl"], [2.1, "dl", "2 dl"], [1.9, "dl", "2 dl"],
+    [1.1, "lb", "1 lb"], [1.1, "klyfta", "1 klyfta"], [2.95, null, "3"], [0.25, "l", "0.25 l"], [0.15, "kg", "0.15 kg"], [0.05, "l", "0.05 l"],
+    [0.033, "l", "33 ml"], [1250, "g", "1.25 kg"], [0.25, "g", "0.25 g"], [333.3, "g", "335 g"],
+  ];
+  for (const [quantity, unit, shown] of cases) expect(formatAmount(quantity, unit).replace("\u00a0", " "), `${quantity} ${unit}`).toBe(shown);
+});
+
 test("what is at home covers the same food and no other", () => {
   expect(isMarked("lök", "gul lök")).toBe(true);
   expect(isMarked("ris", "riskakor")).toBe(false);
