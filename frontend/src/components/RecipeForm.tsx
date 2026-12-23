@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { api, type RecipeDraft } from "../api/client";
 import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
 import type { RecipeWithIngredients } from "../types";
 
@@ -15,9 +15,9 @@ const blankRows = (): IngredientRow[] => [emptyRow(), emptyRow(), emptyRow()];
 
 /** The form's rows for a recipe being edited, padded so there are always a few
  *  blank lines to type into. */
-function rowsFrom(recipe: RecipeWithIngredients): IngredientRow[] {
+function rowsFrom(recipe: Pick<RecipeDraft, "ingredients">): IngredientRow[] {
   const rows = recipe.ingredients.map((ing) => ({
-    quantity: ing.quantity === null ? "" : String(ing.quantity),
+    quantity: ing.quantity === null ? "" : String(Math.round(ing.quantity * 1000) / 1000), // 1/3 is 0.333
     unit: ing.unit ?? "",
     name: ing.name,
   }));
@@ -28,10 +28,14 @@ interface Props {
   onSaved: () => void;
   /** The recipe to edit, or null/absent to add a new one. */
   editing?: RecipeWithIngredients | null;
+  /** A recipe read from pasted text, for the user to check and save as a new one. */
+  draft?: RecipeDraft | null;
+  /** Called when the user types in the form. */
+  onTyped?: () => void;
   onCancel?: () => void;
 }
 
-export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
+export function RecipeForm({ onSaved, editing = null, draft = null, onTyped, onCancel }: Props) {
   const [title, setTitle] = useState("");
   const [servings, setServings] = useState(4);
   const [instructions, setInstructions] = useState("");
@@ -46,18 +50,27 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
     setRows(blankRows());
   };
 
-  // Pre-fill from the recipe being edited, and clear the form when editing stops.
+  // Pre-fill from the recipe being edited or checked, and clear the form when that stops.
   useEffect(() => {
     setError(null);
-    if (!editing) {
+    const recipe = editing ?? draft;
+    if (!recipe) {
       blank();
       return;
     }
-    setTitle(editing.title);
-    setServings(editing.servings);
-    setInstructions(editing.instructions);
-    setRows(rowsFrom(editing));
-  }, [editing]);
+    setTitle(recipe.title);
+    setServings(recipe.servings ?? 4);
+    setInstructions(recipe.instructions);
+    setRows(rowsFrom(recipe));
+  }, [editing, draft]);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // On a phone the form is below the box the draft was pasted in.
+  useEffect(() => {
+    if (!draft) return;
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.scrollIntoView({ block: "start" });
+  }, [draft]);
 
   function updateRow(index: number, field: keyof IngredientRow, value: string) {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
@@ -106,8 +119,11 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
   }
 
   return (
-    <form className="recipe-form" onSubmit={submit}>
-      <h3>{editing ? "Edit recipe" : "Add a recipe manually"}</h3>
+    <form className="recipe-form" onSubmit={submit} onChange={onTyped}>
+      <h3 ref={headingRef} tabIndex={-1}>
+        {editing ? "Edit recipe" : draft ? "Check the recipe" : "Add a recipe manually"}
+      </h3>
+      {!editing && draft && <DraftNote draft={draft} />}
       <label>
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -170,12 +186,36 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
         <button type="submit" disabled={saving}>
           {saving ? "Saving…" : editing ? "Save changes" : "Save recipe"}
         </button>
-        {editing && (
+        {(editing || draft) && (
           <button type="button" className="link-button" onClick={onCancel}>
             Cancel
           </button>
         )}
       </div>
     </form>
+  );
+}
+
+/** What the user should look at before saving a draft. */
+function DraftNote({ draft }: { draft: RecipeDraft }) {
+  const { title, servings, instructions, shortenedIngredients, leftOut } = draft;
+  const checks = [
+    !title && "Fill in the title: it wasn't clear from the text.",
+    servings === null && "Set the servings: the text didn't say, so it is 4 for now.",
+    !instructions && "No method was found.",
+    shortenedIngredients > 0 && "A long ingredient line was shortened.",
+    leftOut.length > 0 && `Left out of the ingredients: ${leftOut.join(", ")}.`,
+  ].filter((check): check is string => Boolean(check));
+  return (
+    <div className="draft-note">
+      <p>This is not saved yet. Compare it with the page, correct what is wrong, then save.</p>
+      {checks.length > 0 && (
+        <ul>
+          {checks.map((check) => (
+            <li key={check}>{check}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

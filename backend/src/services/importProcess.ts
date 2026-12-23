@@ -3,7 +3,8 @@ import { writeFile } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { duringPhase } from "../phase.js";
 import { assertSupportedUrl } from "./recipeImport.js";
-import { RecipeImportError, type PageRecipe } from "./recipePage.js";
+import { PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
+import type { RecipeDraft } from "./recipeText.js";
 
 // Each import, from the name lookup to the recipe, runs in a short-lived process
 // of its own. The server only starts it, takes a small answer and stops it at a
@@ -11,7 +12,7 @@ import { RecipeImportError, type PageRecipe } from "./recipePage.js";
 // and nothing is left behind. (Not a worker thread: one that runs out of memory
 // inside JSON.parse takes the whole server down with it.)
 
-export type ImportAnswer = { recipe: PageRecipe } | { refused: string; status: number };
+export type ImportAnswer = { recipe: PageRecipe | RecipeDraft } | { refused: string; status: number };
 
 export interface ImportedRecipe extends PageRecipe {
   sourceUrl: string;
@@ -45,7 +46,7 @@ const TIMEOUT_MS = 15_000;
 // A recipe within RECIPE_LIMITS is at most about 300 KB of JSON.
 const MAX_ANSWER_BYTES = 1024 * 1024;
 
-const TOO_SLOW_MESSAGE = "That page took too long to respond. Try again, or add the recipe manually.";
+const TOO_SLOW_MESSAGE = `That page took too long to respond. Try again later. Or: ${PASTE_INSTEAD}`;
 const TOO_COMPLEX_MESSAGE =
   "That page is too complicated to import. Try adding the recipe manually instead.";
 const BUSY_MESSAGE = "Many recipes are being imported right now. Please try again in a minute.";
@@ -65,17 +66,21 @@ const NODE_FLAGS = [
     : ["--permission", `--allow-fs-read=${fileURLToPath(new URL("..", import.meta.url))}`]),
 ];
 
-function runProcess(url: string, { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_MS }: ImportOptions) {
-  return new Promise<PageRecipe>((resolve, reject) => {
+/** Reads a recipe from the page at `url`, or from what a person `pasted`. */
+function runProcess<T extends PageRecipe | RecipeDraft>(
+  input: { url: string } | { pasted: string },
+  { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_MS }: ImportOptions,
+) {
+  return new Promise<T>((resolve, reject) => {
     const child = execFile(
       process.execPath,
-      [...NODE_FLAGS, fileURLToPath(script), url],
+      [...NODE_FLAGS, fileURLToPath(script), ...("url" in input ? [input.url] : [])],
       // An empty environment: the process has no use for our secrets.
       { env: {}, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: MAX_ANSWER_BYTES },
       (err, stdout) => {
         // Stopped: out of time, or out of memory (Node aborts itself).
         if (err?.killed && stdout === "") {
-          reject(new RecipeImportError(TOO_SLOW_MESSAGE, 502)); // still downloading
+          reject(new RecipeImportError(TOO_SLOW_MESSAGE)); // still downloading
         } else if (err?.signal) {
           reject(new RecipeImportError(TOO_COMPLEX_MESSAGE));
         } else if (err) {
@@ -84,7 +89,7 @@ function runProcess(url: string, { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_M
           // Thrown here, an error would take the server down: this is a callback.
           try {
             const answer = JSON.parse(stdout) as ImportAnswer;
-            if ("recipe" in answer) resolve(answer.recipe);
+            if ("recipe" in answer) resolve(answer.recipe as T);
             else reject(new RecipeImportError(answer.refused, answer.status));
           } catch {
             reject(new Error("the import process gave no readable answer"));
@@ -92,6 +97,9 @@ function runProcess(url: string, { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_M
         }
       },
     );
+    // Without a listener, a process that ends before it has read it all would take the server down.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end("pasted" in input ? input.pasted : "");
     // Makes this process the one Linux stops when the container is out of memory.
     writeFile(`/proc/${child.pid}/oom_score_adj`, "1000", () => {});
   });
@@ -150,8 +158,26 @@ export async function importRecipeFromUrl(
 ): Promise<ImportedRecipe> {
   const url = assertSupportedUrl(rawUrl);
   const recipe = await inTurn(owner, options.waitMs ?? WAIT_MS, () =>
-    duringPhase(`importing a recipe from ${url.hostname}`, () => runProcess(url.href, options)),
+    duringPhase(`importing a recipe from ${url.hostname}`, () => runProcess<PageRecipe>({ url: url.href }, options)),
   );
   // The URL as pasted, not as the URL class rewrites it.
   return { ...recipe, sourceUrl: rawUrl, sourceSite: url.hostname.replace(/^www\./, "") };
+}
+
+// Less than an import from a link: nothing is downloaded, and a large request is cut
+// off after ten seconds in all (see memoryBudget.ts).
+const PASTE_WAIT_MS = 5_000;
+const PASTE_TIMEOUT_MS = 4_000;
+
+/** Reads what a person copied from a page, for `owner` to check. Saves nothing. */
+export async function readPastedRecipe(
+  pasted: string,
+  owner: number | null,
+  options: ImportOptions = {},
+): Promise<RecipeDraft> {
+  return inTurn(owner, options.waitMs ?? PASTE_WAIT_MS, () =>
+    duringPhase("reading a pasted recipe", () =>
+      runProcess<RecipeDraft>({ pasted }, { timeoutMs: PASTE_TIMEOUT_MS, ...options }),
+    ),
+  );
 }

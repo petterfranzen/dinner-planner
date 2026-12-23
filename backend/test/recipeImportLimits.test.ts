@@ -24,6 +24,7 @@ jest.unstable_mockModule("../src/services/importProcess.js", () => ({
     if (stub.error) throw new RecipeImportError(stub.error.message, stub.error.status);
     return stub.recipe;
   },
+  readPastedRecipe: async () => stub.recipe,
 }));
 
 let db: typeof import("../src/db.js")["db"];

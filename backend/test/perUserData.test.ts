@@ -408,6 +408,20 @@ describe("public hardening", () => {
     expect((await b.fetch("/api/recipes/import", badUrl)).status).not.toBe(429);
   });
 
+  it("reads a pasted recipe only for a signed-in user on this site, and within limits", async () => {
+    const app = await start({ ...google(), IMPORT_RATE_LIMIT_MAX: "1", IMPORT_RATE_LIMIT_WINDOW_MS: "600000" });
+    const paste = post({ text: "Soup\nIngredients\n1 dl milk\nMethod\nStir." });
+    expect((await fetch(`${app}/api/recipes/draft`, paste)).status).toBe(401);
+    const a = new Browser(app);
+    await a.signIn("google");
+    const elsewhere = { ...paste, headers: { ...paste.headers, origin: "https://evil.example" } };
+    expect((await a.fetch("/api/recipes/draft", elsewhere)).status).toBe(403);
+    for (let i = 0; i < 3; i += 1) expect((await a.fetch("/api/recipes/draft", paste)).status).toBe(200);
+    expect((await a.fetch("/api/recipes/draft", paste)).status).toBe(429);
+    // Links have an allowance of their own.
+    expect((await a.fetch("/api/recipes/import", post({ url: "https://www.ica.se/recept/x" }))).status).toBe(422);
+  });
+
   it("rate-limits sign-in", async () => {
     const app = await start({ ...google(), SIGNIN_RATE_LIMIT_MAX: "2", SIGNIN_RATE_LIMIT_WINDOW_MS: "600000" });
     const browser = new Browser(app);

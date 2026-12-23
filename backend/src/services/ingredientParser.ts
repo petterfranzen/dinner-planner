@@ -59,6 +59,8 @@ const UNIT_ALIASES: Record<string, string> = {
   tsk: "tsk",
   tesked: "tsk",
   teskedar: "tsk",
+  krm: "krm",
+  kryddmått: "krm",
   st: "st",
   styck: "st",
   stycken: "st",
@@ -210,10 +212,10 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
     rest = rest.slice(qtyMatch[0].length);
   }
 
-  // Optional range like "2-3" or "2 to 3" collapses to the first number -
+  // Optional range like "2-3", "2–3", "2 to 3" or "2 till 3" collapses to the first number -
   // good enough for shopping-list purposes (better to have slightly too
   // much than too little).
-  const rangeMatch = rest.match(/^(?:-|to)\s*\d+(?:[.,]\d+)?\s*/);
+  const rangeMatch = rest.match(/^(?:[-–]|to|till)\s*\d+(?:[.,]\d+)?\s*/);
   if (quantity !== null && rangeMatch) {
     rest = rest.slice(rangeMatch[0].length);
   }

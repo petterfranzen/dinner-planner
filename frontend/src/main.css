@@ -405,6 +405,12 @@ label {
   gap: 1.5rem;
 }
 
+/* The form's own buttons ("Save recipe", "+ add ingredient") are used on a
+   phone too: give them a thumb-sized target. */
+.recipe-form button {
+  min-height: 44px;
+}
+
 .recipe-form-actions {
   display: flex;
   align-items: center;
@@ -449,6 +455,69 @@ label {
 .import-row input {
   flex: 1;
   min-width: 0;
+}
+
+.recipe-import h3 {
+  margin-top: 0;
+}
+
+.import-paste {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.import-paste p,
+.import-paste ul {
+  margin: 0 0 0.5rem;
+}
+
+.import-paste ul {
+  padding-left: 1.25rem;
+}
+
+.import-paste button {
+  align-self: flex-start;
+  margin: 0.5rem 0;
+}
+
+.recipe-import button,
+.recipe-import input {
+  min-height: 44px;
+}
+
+/* 16 px: an iPhone zooms in on a field with smaller text. */
+.recipe-import input,
+.recipe-import textarea {
+  font-size: 1rem;
+}
+
+.recipe-form input {
+  min-height: 44px;
+}
+
+.recipe-form h3 {
+  margin-top: 0;
+  scroll-margin-top: 1rem;
+}
+
+.draft-note {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.draft-note p {
+  margin: 0;
+}
+
+.draft-note ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
 }
 
 .error {
