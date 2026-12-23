@@ -47,6 +47,15 @@ export const api = {
     instructions: string;
     ingredients: { rawText?: string; quantity: number | null; unit: string | null; name: string }[];
   }) => request<RecipeWithIngredients>("/recipes", { method: "POST", body: JSON.stringify(payload) }),
+  updateRecipe: (
+    id: number,
+    payload: {
+      title: string;
+      servings: number;
+      instructions: string;
+      ingredients: { quantity: number | null; unit: string | null; name: string }[];
+    },
+  ) => request<RecipeWithIngredients>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   importRecipe: (url: string) =>
     request<RecipeWithIngredients & { shortenedIngredients: number }>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),

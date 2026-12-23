@@ -6,9 +6,16 @@ import { memoryBudget } from "../middleware/memoryBudget.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
-import { overStorageLimit, RECIPE_LIMITS, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
+import {
+  overStorageLimit,
+  overStorageLimitOnEdit,
+  RECIPE_LIMITS,
+  recipeSizeError,
+  STORAGE_LIMIT_MESSAGE,
+  type SizedRecipe,
+} from "../services/recipeLimits.js";
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
-import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
+import type { ParsedIngredient, RecipeIngredientRow, RecipeRow, RecipeWithIngredients } from "../types.js";
 
 export const recipesRouter = Router();
 
@@ -52,35 +59,58 @@ const atRecipeLimit = (owner: number | null) => atRowLimit("recipe", owner, reci
 
 const recipeLimitResponse = { error: "Recipe limit reached - delete some recipes to add more." };
 
+/** Writes one recipe's ingredient rows, in order. */
+function insertIngredients(recipeId: number, ingredients: ParsedIngredient[]): void {
+  const stmt = db.prepare(
+    `INSERT INTO recipe_ingredient (recipe_id, position, raw_text, quantity, unit, name, category)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  ingredients.forEach((ing, index) =>
+    stmt.run(recipeId, index, ing.rawText, ing.quantity, ing.unit, ing.name, ing.category),
+  );
+}
+
 function insertRecipe(recipe: NewRecipe, owner: number | null): number {
   const { title, servings, instructions, ingredients, sourceUrl, sourceSite } = recipe;
   const insertRecipeStmt = db.prepare(
     `INSERT INTO recipe (user_id, title, servings, instructions, source_url, source_site)
      VALUES (?, ?, ?, ?, ?, ?)`,
   );
-  const insertIngredientStmt = db.prepare(
-    `INSERT INTO recipe_ingredient (recipe_id, position, raw_text, quantity, unit, name, category)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  );
 
   const txn = db.transaction(() => {
     const info = insertRecipeStmt.run(owner, title, servings, instructions, sourceUrl, sourceSite);
     const recipeId = Number(info.lastInsertRowid);
-    ingredients.forEach((ing, index) => {
-      insertIngredientStmt.run(
-        recipeId,
-        index,
-        ing.rawText,
-        ing.quantity,
-        ing.unit,
-        ing.name,
-        ing.category,
-      );
-    });
+    insertIngredients(recipeId, ingredients);
     return recipeId;
   });
 
   return txn();
+}
+
+/** Rewrites a recipe in place, keeping its id so planned meals keep pointing at it. */
+function updateRecipe(id: number, recipe: NewRecipe): void {
+  const { title, servings, instructions, ingredients, sourceUrl, sourceSite } = recipe;
+  const txn = db.transaction(() => {
+    db.prepare(
+      `UPDATE recipe SET title = ?, servings = ?, instructions = ?, source_url = ?, source_site = ?
+       WHERE id = ?`,
+    ).run(title, servings, instructions, sourceUrl, sourceSite, id);
+    db.prepare(`DELETE FROM recipe_ingredient WHERE recipe_id = ?`).run(id);
+    insertIngredients(id, ingredients);
+  });
+
+  txn();
+}
+
+/** The size-rule fields (see recipeLimits.ts) of an already-stored recipe. */
+function storedSize(recipe: RecipeWithIngredients): SizedRecipe {
+  return {
+    title: recipe.title,
+    instructions: recipe.instructions,
+    sourceUrl: recipe.source_url,
+    sourceSite: recipe.source_site,
+    ingredients: recipe.ingredients.map((ing) => ({ name: ing.name, rawText: ing.raw_text, unit: ing.unit })),
+  };
 }
 
 function getRecipeWithIngredients(id: number, owner: number | null) {
@@ -176,14 +206,18 @@ function servingsOrDefault(servings: unknown): number {
   return typeof servings === "number" && servings > 0 ? servings : 4;
 }
 
-function manualRecipe(body: ManualRecipeBody, ingredients: ParsedIngredient[]): NewRecipe {
+function manualRecipe(
+  body: ManualRecipeBody,
+  ingredients: ParsedIngredient[],
+  source: { url: string | null; site: string | null } = { url: null, site: null },
+): NewRecipe {
   return {
     title: (body.title as string).trim(),
     servings: servingsOrDefault(body.servings),
     instructions: optionalText(body.instructions) ?? "",
     ingredients,
-    sourceUrl: null,
-    sourceSite: null,
+    sourceUrl: source.url,
+    sourceSite: source.site,
   };
 }
 
@@ -203,6 +237,36 @@ recipesRouter.post("/", (req, res) => {
     if (overStorageLimit(owner, recipe)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
     const id = insertRecipe(recipe, owner);
     res.status(201).json(getRecipeWithIngredients(id, owner));
+  } catch (err) {
+    const status = (err as { status?: number }).status ?? 500;
+    res.status(status).json({ error: (err as Error).message });
+  }
+});
+
+// PUT /api/recipes/:id
+// Edits a recipe in place: only its owner may, planned meals keep pointing at
+// it, and the size and validation rules are the same as adding one.
+recipesRouter.put("/:id", roomForOne, (req, res) => {
+  const id = Number(req.params.id);
+  const body = req.body as ManualRecipeBody;
+  const error = manualRecipeError(body);
+  if (error) return res.status(400).json({ error });
+
+  const owner = ownerId(req);
+  // Scoped to the owner: another user's recipe, or a missing one, is a 404.
+  const previous = getRecipeWithIngredients(id, owner);
+  if (!previous) return res.status(404).json({ error: "Recipe not found" });
+
+  try {
+    const ingredients = (body.ingredients as ManualIngredientInput[]).map(toParsedIngredient);
+    const recipe = manualRecipe(body, ingredients, { url: previous.source_url, site: previous.source_site });
+    const sizeError = recipeSizeError(recipe);
+    if (sizeError) return res.status(400).json({ error: sizeError });
+    if (overStorageLimitOnEdit(owner, storedSize(previous), recipe)) {
+      return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
+    }
+    updateRecipe(id, recipe);
+    res.json(getRecipeWithIngredients(id, owner));
   } catch (err) {
     const status = (err as { status?: number }).status ?? 500;
     res.status(status).json({ error: (err as Error).message });

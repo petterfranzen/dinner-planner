@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
 import type { Recipe, RecipeWithIngredients } from "../types";
@@ -6,11 +6,15 @@ import type { Recipe, RecipeWithIngredients } from "../types";
 interface Props {
   recipes: Recipe[];
   onChanged: () => void;
+  onEdit: (recipe: RecipeWithIngredients) => void;
 }
 
-export function RecipeList({ recipes, onChanged }: Props) {
+export function RecipeList({ recipes, onChanged, onEdit }: Props) {
   const [expanded, setExpanded] = useState<Record<number, RecipeWithIngredients | undefined>>({});
   const [error, setError] = useState<Failure | null>(null);
+
+  // The list reloads after every change, so opened details may be out of date.
+  useEffect(() => setExpanded({}), [recipes]);
 
   async function toggle(id: number) {
     if (expanded[id]) {
@@ -20,6 +24,16 @@ export function RecipeList({ recipes, onChanged }: Props) {
     try {
       const full = await api.getRecipe(id);
       setExpanded((prev) => ({ ...prev, [id]: full }));
+    } catch (e) {
+      setError(failure(e));
+    }
+  }
+
+  async function edit(id: number) {
+    try {
+      // Always the recipe as stored: editing an opened, older copy would undo a
+      // newer edit on save.
+      onEdit(await api.getRecipe(id));
     } catch (e) {
       setError(failure(e));
     }
@@ -55,6 +69,9 @@ export function RecipeList({ recipes, onChanged }: Props) {
                   {r.servings} servings · {r.ingredient_count ?? "?"} ingredients
                   {r.source_site ? ` · from ${r.source_site}` : ""}
                 </span>
+                <button className="link-button edit-recipe" onClick={() => edit(r.id)}>
+                  Edit
+                </button>
                 <button className="danger" onClick={() => remove(r.id)}>
                   Delete
                 </button>
