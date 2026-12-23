@@ -138,6 +138,9 @@ label {
   align-items: center;
   justify-items: center;
   gap: 0.5rem 0.75rem;
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
 }
 
 .week-nav button {
@@ -318,7 +321,12 @@ label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  flex-wrap: wrap;
   margin-bottom: 0.5rem;
+}
+
+.shopping-list-actions button {
+  white-space: nowrap;
 }
 
 .copy-status {
@@ -402,6 +410,15 @@ label {
   align-items: center;
   gap: 1rem;
   margin-top: 0.5rem;
+}
+
+/* Small text buttons that sit next to other controls: a full-size target. */
+.edit-recipe,
+.recipe-form-actions .link-button,
+.ingredient-row .link-button {
+  min-width: 44px;
+  min-height: 44px;
+  text-align: center;
 }
 
 .ingredient-row {

@@ -38,7 +38,8 @@ async function openApp(page: Page, recipe = FULL, putError?: string) {
     if (req.method() === "PUT" && path.startsWith("/api/recipes/")) {
       writes.push({ method: "PUT", path, body: req.postDataJSON() });
       if (putError) return route.fulfill({ status: 400, json: { error: putError } });
-      return route.fulfill({ json: { ...recipe, title: req.postDataJSON().title } });
+      recipe = { ...recipe, title: req.postDataJSON().title };
+      return route.fulfill({ json: recipe });
     }
     if (req.method() !== "GET") {
       writes.push({ method: req.method(), path, body: req.postDataJSON() });
@@ -90,6 +91,39 @@ for (const viewport of [
       await expect.poll(() => writes.length).toBe(1);
       expect(writes[0]).toMatchObject({ method: "PUT", path: "/api/recipes/7" });
       expect(writes[0].body?.title).toBe("Chilli con carne");
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("a second edit starts from the saved recipe, also when its details are open", async ({ page }) => {
+      const writes = await openApp(page);
+      await page.getByRole("button", { name: "Recipes" }).click();
+      await page.getByRole("button", { name: /Chilli/ }).click();
+      await expect(page.locator(".recipe-detail")).toBeVisible();
+
+      const edit = page.getByRole("button", { name: "Edit", exact: true });
+      const form = page.locator(".recipe-form");
+      await edit.click();
+      await form.getByLabel("Title").fill("Chilli con carne");
+      await form.getByRole("button", { name: "Save changes" }).click();
+      await expect.poll(() => writes.length).toBe(1);
+      await expect(form.getByRole("heading", { name: "Add a recipe manually" })).toBeVisible();
+
+      await edit.click();
+      await expect(form.getByLabel("Title")).toHaveValue("Chilli con carne");
+    });
+
+    test("the small buttons are big enough for a thumb", async ({ page }) => {
+      await openApp(page);
+      const form = await openEditForm(page);
+      for (const button of [
+        page.getByRole("button", { name: "Edit", exact: true }),
+        form.getByRole("button", { name: "Remove ingredient 1" }),
+        form.getByRole("button", { name: "Cancel" }),
+      ]) {
+        const box = (await button.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
       await noSidewaysScroll(page, viewport.width);
     });
 
