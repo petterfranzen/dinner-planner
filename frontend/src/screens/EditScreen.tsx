@@ -16,7 +16,10 @@ export function EditScreen({ id }: { id: number | null }) {
   const details = useDetails();
   const stored = id === null ? null : details[id];
   const [kept, setKept] = useStored<Draft | null>(draftKey(id), null);
-  const [imported] = useState(() => location.search === "?imported=1");
+  const [{ imported, shortened }] = useState(() => {
+    const asked = new URLSearchParams(location.search);
+    return { imported: asked.has("imported"), shortened: Number(asked.get("shortened")) > 0 };
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +94,7 @@ export function EditScreen({ id }: { id: number | null }) {
             <div className="notice wide-notice">
               <p>
                 <strong>Saved{stored.source_site ? ` from ${stored.source_site}` : ""}.</strong> Compare it with the page, and correct anything that looks wrong.
+                {shortened && " A very long ingredient line was shortened."}
               </p>
               <button
                 type="button"

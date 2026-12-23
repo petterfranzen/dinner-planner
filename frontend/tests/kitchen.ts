@@ -1,0 +1,133 @@
+import { expect, test as base, type Page } from "@playwright/test";
+
+/** Wednesday, so there are days both behind and ahead in the week of 2 November 2026. */
+export const NOW = new Date("2026-11-04T17:00:00");
+export const WEEK = "2026-11-02";
+
+const line = (quantity: number | null, unit: string | null, name: string) => ({ quantity, unit, name });
+const recipe = (id: number, title: string, servings: number, ingredients: ReturnType<typeof line>[], instructions: string) => ({
+  id,
+  title,
+  servings,
+  instructions,
+  source_url: null,
+  source_site: null,
+  ingredients: ingredients.map((i, n) => ({ id: id * 100 + n, raw_text: i.name, ...i })),
+});
+
+export const recipes = () => [
+  recipe(1, "Ugnslax med potatis", 4, [line(600, "g", "laxfilé"), line(900, "g", "potatis"), line(1, null, "citron"), line(null, null, "salt")], "Rosta potatisen i 20 minuter.\nLägg på laxen och baka i 12 minuter."),
+  recipe(2, "Linssoppa", 2, [line(3, "dl", "röda linser"), line(1, null, "gul lök"), line(2, "klyfta", "vitlök")], "Koka allt i 25 minuter."),
+  recipe(3, "Pannkakor", 4, [line(3, "dl", "vetemjöl"), line(6, "dl", "mjölk"), line(3, null, "ägg")], "Vispa smeten.\nStek pannkakorna."),
+];
+
+type Entry = { day_of_week: number; meal_type: string; recipe_id: number | null; servings_override: number | null; note: string | null };
+type Answer = { status?: number; json: unknown };
+
+export interface Server {
+  writes: { method: string; path: string; body: any }[];
+  /** Answers given instead of the usual ones, by "METHOD /api/path". */
+  answers: Record<string, Answer>;
+  recipes: ReturnType<typeof recipes>;
+  week: Entry[];
+  pantry: string[];
+  signedIn: boolean;
+}
+
+const dinner = (day: number, recipe_id: number | null, note: string | null = null): Entry => ({ day_of_week: day, meal_type: "dinner", recipe_id, servings_override: null, note });
+
+/** Answers /api from memory, the way the real one does for these calls. */
+async function serve(page: Page): Promise<Server> {
+  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true };
+  const full = (week: string) => (e: Entry) => {
+    const found = server.recipes.find((r) => r.id === e.recipe_id);
+    return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null };
+  };
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const [method, path] = [request.method(), url.pathname];
+    const body = request.postDataJSON();
+    if (method !== "GET") server.writes.push({ method, path, body });
+    const instead = server.answers[`${method} ${path}`];
+    if (instead) return route.fulfill(instead);
+    if (path === "/api/auth/providers") return route.fulfill({ json: { providers: [{ id: "google", name: "Google" }, { id: "github", name: "GitHub" }] } });
+    if (path === "/api/auth/me") return route.fulfill(server.signedIn ? { json: { id: 1, provider: "google", displayName: "Kim Test" } } : { status: 401, json: { error: "Sign in" } });
+    if (path === "/api/recipes" && method === "GET") return route.fulfill({ json: server.recipes.map(({ ingredients, instructions, ...r }) => ({ ...r, ingredient_count: ingredients.length })) });
+    if (path === "/api/recipes" && method === "POST") {
+      const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions) };
+      server.recipes.push(saved);
+      return route.fulfill({ status: 201, json: saved });
+    }
+    const one = path.match(/^\/api\/recipes\/(\d+)$/);
+    if (one) {
+      const found = server.recipes.find((r) => r.id === Number(one[1]));
+      if (method === "DELETE") server.recipes = server.recipes.filter((r) => r !== found);
+      if (method === "PUT" && found) Object.assign(found, body);
+      return method === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill(found ? { json: found } : { status: 404, json: { error: "Not found" } });
+    }
+    const slot = path.match(/^\/api\/meal-plan\/([\d-]+)\/(\d)\/(\w+)$/);
+    if (slot) {
+      const [, week, day, meal] = slot;
+      server.week = server.week.filter((e) => !(e.day_of_week === Number(day) && e.meal_type === meal));
+      if (method === "DELETE") return route.fulfill({ status: 204 });
+      const entry = { day_of_week: Number(day), meal_type: meal, recipe_id: body.recipeId, servings_override: body.servingsOverride, note: body.note };
+      server.week.push(entry);
+      return route.fulfill({ json: full(week)(entry) });
+    }
+    if (path === "/api/meal-plan") {
+      const week = url.searchParams.get("week")!;
+      return route.fulfill({ json: { weekStartDate: week, entries: week === WEEK ? server.week.map(full(week)) : [] } });
+    }
+    if (path === "/api/shopping-list/pantry") {
+      if (method === "PUT") server.pantry = server.pantry.includes(body.name) ? server.pantry.filter((n) => n !== body.name) : [...server.pantry, body.name];
+      return route.fulfill({ json: method === "PUT" ? { have: true } : { names: server.pantry } });
+    }
+    if (path === "/api/shopping-list") {
+      const week = url.searchParams.get("week")!;
+      const planned = week === WEEK ? server.week.flatMap((e) => server.recipes.filter((r) => r.id === e.recipe_id)) : [];
+      return route.fulfill({ json: { weekStartDate: week, items: planned.flatMap((r) => r.ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit, category: /lök|potatis|citron/.test(name) ? "Produce" : "Other" }))) } });
+    }
+    return route.fulfill({ status: 500, json: { error: `Unexpected: ${method} ${path}` } });
+  });
+  return server;
+}
+
+/** Every test runs under nginx's Content-Security-Policy, and fails on a breach of it or a script error. */
+export const test = base.extend<{ server: Server }>({
+  server: [
+    async ({ page }, use) => {
+      const wrong: string[] = [];
+      page.on("pageerror", (error) => wrong.push(error.message));
+      page.on("console", (message) => /Content Security Policy|Warning:/.test(message.text()) && wrong.push(message.text()));
+      page.on("request", (request) => /^(?:data:|http:\/\/localhost)/.test(request.url()) || wrong.push(`Third party: ${request.url()}`));
+      await page.clock.install({ time: NOW });
+      await use(await serve(page));
+      expect(wrong).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+export const SIZES = [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+];
+
+/** What a thumb needs: 44 px both ways, for everything on the page that isn't a link inside a sentence. */
+export async function expectThumbSized(page: Page) {
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("button, a, input, textarea, summary")]
+      // A day's button covers the whole day, with ::after.
+      .filter((el) => !el.closest("p") && !el.matches(".skip, .day-open"))
+      .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 2 && (box.height < 43.5 || box.width < 43.5))
+      .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+  );
+  expect(small).toEqual([]);
+}
+
+export const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

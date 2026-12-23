@@ -51,7 +51,7 @@ export async function saveRecipe(input: RecipeInput, id: number | null): Promise
   return saved;
 }
 
-export async function importLink(url: string): Promise<RecipeWithIngredients> {
+export async function importLink(url: string) {
   const saved = await api.importRecipe(url);
   keep([saved]);
   await loadRecipes();

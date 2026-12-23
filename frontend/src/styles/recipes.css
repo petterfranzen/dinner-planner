@@ -24,21 +24,22 @@
 /* One recipe */
 .hero-bar { position: relative; z-index: 3; display: flex; justify-content: space-between; margin: 0 -0.75rem; }
 .hero-bar .round { background: var(--card); }
-.recipe-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0.75rem var(--edge) 0; }
+.recipe-hero { position: relative; overflow-x: clip; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0.75rem var(--edge) 0; }
 .recipe-hero .hero-bar { align-self: stretch; }
-.recipe-hero h1 { position: relative; z-index: 1; margin-top: 0.8rem; font-size: var(--t-hero); line-height: 0.98; }
+.recipe-hero .loose { z-index: 1; }
+.recipe-hero h1 { position: relative; z-index: 2; margin-top: 0.8rem; font-size: var(--t-hero); line-height: 0.98; }
 .recipe-hero h1[data-size="m"] { font-size: 2.75rem; }
 .recipe-hero h1[data-size="s"] { font-size: 2.35rem; }
-.recipe-hero .facts { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 1.1rem; margin-top: 0.9rem; font-size: var(--t-body); }
+.recipe-hero .facts { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 1.1rem; margin-top: 0.9rem; font-size: var(--t-body); }
 .recipe-hero .facts > * { display: inline-flex; align-items: center; gap: 0.35rem; }
 .recipe-hero .facts a { min-height: 2.75rem; margin: -0.6rem 0; }
 .hero-actions { position: relative; z-index: 2; margin-top: 1.2rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
-.recipe-hero > .art { width: min(20rem, 82vw); margin: 1.7rem 0 0.5rem; z-index: 1; }
+.recipe-hero > .art { width: min(20rem, 82vw); margin: 1.7rem 0 0.5rem; }
 .recipe-hero > .art .wash { inset: -9% -24% -8%; mask-image: url("../art/wash-wide.webp"); -webkit-mask-image: url("../art/wash-wide.webp"); }
-.recipe-hero .loose [data-place="1"] { --w: 5rem; left: -1.6rem; top: 4.4rem; --soft: 1.5px; --k: -0.05; }
-.recipe-hero .loose [data-place="2"] { --w: 4.4rem; right: -1.1rem; top: 3.6rem; --k: 0.05; --turn: 20deg; }
-.recipe-hero .loose [data-place="3"] { --w: 5.4rem; right: -0.8rem; bottom: 13rem; --k: -0.12; --turn: -16deg; }
-.recipe-hero .loose [data-place="4"] { --w: 4.4rem; left: -0.3rem; bottom: 15rem; --k: -0.08; --turn: 30deg; }
+.recipe-hero .loose [data-place="1"] { --w: 4rem; left: 5rem; top: 0; --soft: 1.5px; --k: -0.05; }
+.recipe-hero .loose [data-place="2"] { --w: 4rem; right: 5.4rem; top: 0.2rem; --k: 0.05; --turn: 20deg; }
+.recipe-hero .loose [data-place="3"] { --w: 4.8rem; right: 0.2rem; bottom: 12rem; --k: -0.12; --turn: -16deg; }
+.recipe-hero .loose [data-place="4"] { --w: 4.4rem; left: 0.4rem; bottom: 13.5rem; --k: -0.08; --turn: 30deg; }
 .recipe-hero .loose [data-place="5"] { --w: 9rem; left: -4.6rem; bottom: -0.5rem; --soft: 5px; --k: -0.24; --time: 15s; }
 .recipe-hero .loose [data-place="6"] { --w: 5rem; right: 0.2rem; bottom: 0; --k: -0.16; --turn: 50deg; }
 .recipe-hero .loose [data-place="7"], .recipe-hero .loose [data-place="8"] { display: none; }
@@ -59,12 +60,12 @@
 @media (min-width: 900px) {
   .recipe { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 12fr); align-items: start; }
   .recipe-hero { position: sticky; top: 0; height: 100dvh; max-height: 56rem; margin-top: -1rem; padding: 1rem 1rem 1rem var(--edge); }
-  .recipe-hero h1 { font-size: 3.9rem; max-width: 12ch; margin-top: 0; }
+  .recipe-hero h1 { font-size: 3.9rem; max-width: 12ch; margin-top: 1.2rem; }
   .recipe-hero h1[data-size="m"] { font-size: 3.3rem; max-width: 15ch; }
   .recipe-hero h1[data-size="s"] { font-size: 2.8rem; max-width: 17ch; }
   .recipe-hero > .art { width: min(26rem, 82%, 48dvh); margin-top: 2.2rem; }
-  .recipe-hero .loose [data-place="1"] { left: 2rem; top: 8rem; }
-  .recipe-hero .loose [data-place="2"] { right: 1.5rem; top: 5rem; --w: 5.5rem; }
+  .recipe-hero .loose [data-place="1"] { left: 9rem; top: 0.5rem; --w: 5rem; }
+  .recipe-hero .loose [data-place="2"] { right: 6.5rem; top: 0.5rem; --w: 5rem; }
   .recipe-hero .loose [data-place="3"] { right: 1rem; bottom: 20rem; }
   .recipe-hero .loose [data-place="4"] { left: 3.5rem; bottom: 22rem; }
   .recipe-hero .loose [data-place="5"] { --w: 13rem; left: -5rem; bottom: 1rem; }
@@ -126,7 +127,7 @@
 .add-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .add-box .notice { margin: 0; }
 .add section > h2 { padding: 0 var(--edge) 1.4rem; }
-.edit-hero { position: relative; display: grid; gap: 0.5rem; align-content: start; justify-items: start; padding: 0.75rem var(--edge) 1.5rem; }
+.edit-hero { position: relative; overflow-x: clip; display: grid; gap: 0.5rem; align-content: start; justify-items: start; padding: 0.75rem var(--edge) 1.5rem; }
 .edit-hero .hero-bar { width: calc(100% + 1.5rem); }
 .edit-hero label { position: relative; z-index: 1; display: block; width: calc(100% - 7.5rem); margin-top: 0.5rem; }
 .edit-hero label span { font-weight: 600; }
@@ -161,7 +162,7 @@
 .welcome-foot { position: sticky; bottom: calc(var(--bar) + env(safe-area-inset-bottom)); z-index: 4; padding: 0.9rem var(--edge); background: linear-gradient(transparent, var(--paper) 30%); }
 .welcome-foot .btn { width: 100%; min-height: 3.4rem; opacity: 1; }
 .welcome-foot .btn:disabled { background: var(--paper-2); color: var(--ink-2); }
-.sign-in { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 100dvh; overflow: clip; }
+.sign-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 100dvh; overflow: clip; }
 .sign-in section { position: relative; z-index: 2; padding: 2.6rem var(--edge) 2rem; display: grid; align-content: center; gap: 1rem; justify-items: center; text-align: center; }
 .sign-in h1 { font-size: 3.3rem; line-height: 0.95; margin-top: 1.4rem; max-width: 9ch; }
 .sign-in h1 .hand { display: block; font-size: 3.6rem; line-height: 0.95; margin-top: 0.3rem; transform-origin: 50% 50%; }
@@ -169,18 +170,18 @@
 .sign-in-buttons { display: grid; gap: 0.55rem; width: 100%; max-width: 20rem; margin-top: 0.4rem; }
 .sign-in .btn { min-height: 3.4rem; }
 .sign-in .small { max-width: 21rem; }
-.sign-in-plates { position: relative; z-index: 1; display: flex; justify-content: center; height: 8.5rem; }
+.sign-in-plates { position: relative; z-index: 1; display: flex; justify-content: center; align-items: flex-start; height: 8.5rem; }
 .sign-in-plates .art { flex: none; width: 13rem; margin: 0.6rem 0.2rem 0; }
 .sign-in-plates .art:nth-child(2) { width: 15rem; margin-top: -1.2rem; }
-.sign-in .loose [data-place="1"] { --w: 5.6rem; left: -1.2rem; top: 5.5rem; }
-.sign-in .loose [data-place="2"] { --w: 5rem; right: 1.2rem; top: 5rem; --turn: 28deg; }
-.sign-in .loose [data-place="3"] { --w: 4.6rem; right: -1.2rem; top: 15rem; --soft: 1px; }
-.sign-in .loose [data-place="4"] { --w: 2.6rem; left: 1.4rem; top: 14.5rem; }
+.sign-in .loose [data-place="1"] { --w: 5rem; left: -1.2rem; top: 5rem; }
+.sign-in .loose [data-place="2"] { --w: 4.6rem; right: 0.4rem; top: 3.2rem; --turn: 28deg; }
+.sign-in .loose [data-place="3"] { --w: 4.4rem; right: -1.4rem; top: 12.5rem; --soft: 1px; }
+.sign-in .loose [data-place="4"] { --w: 2.2rem; left: 1rem; top: 13.5rem; }
 .sign-in .loose [data-place="5"] { --w: 8rem; left: -4.6rem; top: 20rem; --soft: 5px; }
-.sign-in .loose [data-place="6"] { --w: 4rem; right: 0.6rem; bottom: 11.5rem; --turn: -40deg; }
+.sign-in .loose [data-place="6"] { --w: 3.6rem; right: 0.4rem; bottom: 9rem; --turn: -40deg; }
 .sign-in .loose [data-place="7"] { --w: 8rem; right: -5rem; bottom: 15rem; --soft: 5px; }
-.sign-in .loose [data-place="8"] { --w: 4rem; left: 0.4rem; bottom: 10.5rem; --turn: 10deg; }
-.sign-in .loose [data-place="9"] { --w: 1.8rem; right: 6.6rem; top: 4.4rem; --soft: 1px; }
+.sign-in .loose [data-place="8"] { --w: 3.6rem; left: 0.4rem; bottom: 9rem; --turn: 10deg; }
+.sign-in .loose [data-place="9"] { --w: 1.6rem; left: 7rem; top: 2rem; --soft: 1px; }
 .sign-in .loose [data-place="10"], .sign-in .loose [data-place="11"], .sign-in .loose [data-place="12"] { display: none; }
 @media (min-width: 900px) {
   .sign-in section { padding-bottom: 1.5rem; gap: 1.2rem; }
@@ -195,13 +196,13 @@
   .sign-in .loose [data-place="1"] { --w: 10rem; left: 7%; top: 12%; }
   .sign-in .loose [data-place="2"] { --w: 8rem; right: 24%; top: 5%; }
   .sign-in .loose [data-place="3"] { --w: 9rem; right: 6%; top: 17%; }
-  .sign-in .loose [data-place="4"] { --w: 3.4rem; left: 25%; top: 24%; --soft: 1px; }
+  .sign-in .loose [data-place="4"] { --w: 3rem; left: 19%; top: 8%; --soft: 1px; }
   .sign-in .loose [data-place="5"] { --w: 16rem; left: -6rem; top: 46%; --soft: 7px; }
   .sign-in .loose [data-place="6"] { --w: 6rem; right: 17%; bottom: 36%; }
   .sign-in .loose [data-place="7"] { --w: 17rem; right: -7rem; bottom: 8%; --soft: 7px; }
   .sign-in .loose [data-place="8"] { --w: 7rem; left: 13%; bottom: 33%; }
-  .sign-in .loose [data-place="9"] { --w: 2.6rem; right: 34%; top: 10%; --soft: 1.5px; }
-  .sign-in .loose [data-place="10"] { display: block; --w: 5rem; left: 22%; top: 5%; --soft: 2px; }
+  .sign-in .loose [data-place="9"] { --w: 2.6rem; left: auto; right: 36%; top: 6%; --soft: 1.5px; }
+  .sign-in .loose [data-place="10"] { display: block; --w: 5rem; left: 34%; top: 3%; --soft: 2px; }
   .sign-in .loose [data-place="11"] { display: block; --w: 7rem; right: 1.5%; top: 48%; --soft: 1.5px; --turn: 30deg; }
   .sign-in .loose [data-place="12"] { display: block; --w: 5rem; left: 1.5%; top: 34%; }
   .welcome-foot { display: flex; justify-content: center; }

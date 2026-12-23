@@ -64,16 +64,7 @@ export function PlanSheet({ week, days, from, onClose }: Props) {
         <ul className="ideas">
           {free.map((d) => {
             const idea = chosen[d.day];
-            if (!idea) {
-              return (
-                <li key={d.day} data-skipped>
-                  <div>
-                    <p className="quiet">{dayName(d.iso)}</p>
-                    <p>No more recipes to suggest.</p>
-                  </div>
-                </li>
-              );
-            }
+            if (!idea) return null;
             const dish = kitchen.dish(idea.recipe);
             const off = skipped.includes(d.day);
             return (
@@ -98,6 +89,11 @@ export function PlanSheet({ week, days, from, onClose }: Props) {
             );
           })}
         </ul>
+      )}
+      {recipes.length > 0 && Object.keys(chosen).length < free.length && (
+        <p className="none quiet">
+          That is every recipe you have, so {count(free.length - Object.keys(chosen).length, "day")} {free.length - Object.keys(chosen).length === 1 ? "stays" : "stay"} free. <Link to="/add">Add more</Link>
+        </p>
       )}
       {recipes.length > 0 && (
         <div className="sheet-foot">

@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import { AISLES, atHome, toRows, type Row } from "../lib/aisles";
+import { AISLES, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { parseLine, formatAmount, stem } from "../lib/ingredients";
 import { read, useStored, write } from "../lib/store";
 import { toast } from "../ui/toast";
@@ -24,7 +24,7 @@ export function useShopping(week: string) {
   const [pantry] = useStored<string[]>("pantry", NO_NAMES);
   const extra: Row[] = added.map((line) => {
     const { quantity, unit, name } = parseLine(line);
-    const [row] = toRows([{ name, quantity, unit, category: "Other" }]);
+    const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
     return { ...(row ?? { name, aisle: "Other" as const }), key: `added ${line}`, amount: formatAmount(quantity, unit) };
   });
   const rows = items && [...toRows(items), ...extra].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name, "sv"));

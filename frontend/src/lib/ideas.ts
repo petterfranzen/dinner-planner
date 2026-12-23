@@ -58,7 +58,9 @@ export function ideasFor(day: number, known: Known, taken: number[], nearby: num
             ? `About ${minutes} minutes`
             : last
               ? `Last had on ${dayAndMonth(last)}`
-              : "Not had in the last month";
+              : minutes !== null
+                ? `About ${minutes} minutes`
+                : "Not had in the last month";
       return { idea: { recipe, reason }, score };
     })
     .sort((a, b) => b.score - a.score)

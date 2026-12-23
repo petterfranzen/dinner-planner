@@ -84,6 +84,8 @@ const NICE = [
 ] as const;
 const WEIGHED = new Set(["g", "ml", "kg", "l", "cl"]);
 
+const PLURAL: Record<string, string> = { klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
+
 /** An amount as a cook would write it: 1½ dl, 450 g, 1,2 kg. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
   if (quantity === null) return "";
@@ -103,7 +105,7 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
     const tail = nice && Math.abs(nice[0] - part) <= 0.13 ? nice[1] : "";
     shown = whole === 0 && !tail ? "a little" : `${whole || ""}${tail}`;
   }
-  return u ? `${shown}\u00a0${u}` : shown;
+  return u ? `${shown}\u00a0${q > 1 ? (PLURAL[u] ?? u) : u}` : shown;
 }
 
 /** One line for the editor, from what is stored. */

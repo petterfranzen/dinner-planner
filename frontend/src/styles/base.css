@@ -75,7 +75,7 @@ legend { padding: 0; }
 /* Frame */
 .app { min-height: 100dvh; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom)); }
 .top { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 4rem; padding: 0 0.7rem 0 var(--edge); }
-.top > a { text-decoration: none; }
+.top > a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; }
 .wordmark { display: inline-flex; align-items: center; gap: 0.6rem; font: 400 1.25rem/1 var(--serif); letter-spacing: -0.01em; }
 .mark { width: 1.9rem; height: 1.9rem; }
 .top nav { position: fixed; z-index: 20; inset: auto 0 0; display: flex; background: var(--card); padding: 0 0.5rem env(safe-area-inset-bottom); }
@@ -94,12 +94,12 @@ legend { padding: 0; }
 .sheet-body { position: relative; padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
 .sheet-close { position: absolute; z-index: 3; top: 0.75rem; right: 0.75rem; width: 3rem; height: 3rem; display: grid; place-items: center; border-radius: 50%; background: var(--card); }
 .sheet-head { padding: 1.6rem 4.5rem 1rem var(--edge); display: grid; gap: 0.5rem; }
-.sheet-hero { position: relative; display: flex; align-items: center; min-height: 12.5rem; padding: 1.5rem 10.5rem 1.5rem var(--edge); }
+.sheet-hero { position: relative; overflow-x: clip; display: flex; align-items: center; min-height: 12.5rem; padding: 1.5rem 10.5rem 1.5rem var(--edge); }
 .sheet-hero > div { display: grid; gap: 0.4rem; }
 .sheet-hero .art { position: absolute; width: 11rem; right: -1.2rem; bottom: 0; }
 .sheet-row { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem var(--edge) 0.5rem; }
 .notice .sheet-row { padding: 0.5rem 0 0; }
-.sheet-foot { position: sticky; z-index: 3; bottom: calc(-1.25rem - env(safe-area-inset-bottom)); padding: 1rem var(--edge); background: var(--paper); margin-bottom: -1.25rem; }
+.sheet-foot { position: sticky; z-index: 3; bottom: 0; padding: 0.9rem var(--edge) calc(0.9rem + env(safe-area-inset-bottom)); background: var(--paper); margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom)); }
 .wide-btn { width: 100%; min-height: 3.4rem; }
 .actions { padding: 0.5rem 0.75rem; }
 .actions button, .actions a { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 3.4rem; padding: 0.5rem 0.75rem; border-radius: 1rem; text-align: left; text-decoration: none; }
@@ -123,7 +123,7 @@ legend { padding: 0; }
 .picks button { display: flex; align-items: center; gap: 1.1rem; width: 100%; padding: 0.4rem 0.75rem; border-radius: 1rem; text-align: left; }
 .picks .art { flex: none; width: 4.6rem; }
 .picks strong { display: block; font: 400 1.2rem/1.15 var(--serif); letter-spacing: -0.01em; }
-.ideas li { position: relative; display: flex; align-items: center; gap: 0.1rem; min-height: 7.4rem; padding: 0.6rem 0.6rem 0.6rem 8.2rem; }
+.ideas li { position: relative; display: flex; align-items: center; gap: 0.1rem; min-height: 7.4rem; padding: 0.6rem 0.6rem 0.6rem 8.9rem; }
 .ideas li > div { flex: 1; min-width: 0; display: grid; gap: 0.2rem; }
 .ideas h3 { font-size: 1.25rem; line-height: 1.12; }
 .ideas .art { position: absolute; width: 6.6rem; left: 0.9rem; top: 50%; transform: translateY(-50%); }

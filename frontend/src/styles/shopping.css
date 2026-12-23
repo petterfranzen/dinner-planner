@@ -29,7 +29,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .shopping { padding-bottom: 5.5rem; }
 .add-item { position: fixed; z-index: 10; inset: auto 0 calc(var(--bar) + env(safe-area-inset-bottom)); display: flex; gap: 0.6rem; padding: 0.6rem 1rem; background: var(--paper); }
 .add-item input { flex: 1; min-width: 0; height: 3rem; padding: 0 1.2rem; border: 0; border-radius: 3rem; background: var(--card); }
-.empty { position: relative; padding: 5rem var(--edge); display: grid; gap: 1rem; justify-items: center; text-align: center; }
+.empty { position: relative; overflow-x: clip; padding: 5rem var(--edge); display: grid; gap: 1rem; justify-items: center; text-align: center; }
 .empty h2 { font-size: 2.2rem; }
 .empty p { max-width: 24rem; }
 .empty .loose [data-place="1"] { --w: 5rem; left: 4%; top: 0; }

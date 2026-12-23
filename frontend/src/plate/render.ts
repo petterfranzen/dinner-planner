@@ -73,12 +73,12 @@ export function plateFor({ title, foods }: Dish): PlatePicture {
 }
 
 /** What an ingredient looks like before it is cooked, for the ones that drift around a title. */
-const RAW: [RegExp, WholeName | PieceName][] = [
+const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/vitlök|garlic/i, "garlic"],
   [/rödlök|red onion/i, "redonion"],
   [/lök|onion/i, "onion"],
   [/tomat(?!pur)|tomato(?! paste)/i, "tomato"],
-  [/citron|lemon/i, "lemonhalf"],
+  [/citron|lemon/i, "lemonhalf", "lemon"],
   [/\blime/i, "limehalf"],
   [/potati|potato/i, "potato"],
   [/morot|morötter|carrot/i, "carrot"],
@@ -99,12 +99,11 @@ const RAW: [RegExp, WholeName | PieceName][] = [
   [/timjan|thyme|dragon|rosmarin/i, "thyme"],
   [/ärtor|\bpeas?\b/i, "pea"],
   [/oliver|olives/i, "olive"],
-  [/lax(?!erande)|salmon/i, "salmon"],
   [/purjo|leek|salladslök|spring onion/i, "leek"],
 ];
 
 export const looseFrom = (foods: string[]): (WholeName | PieceName)[] => [
-  ...new Set(foods.flatMap((food) => RAW.find(([words]) => words.test(food))?.[1] ?? [])),
+  ...new Set(foods.flatMap((food) => (RAW.find(([words]) => words.test(food))?.slice(1) ?? []) as (WholeName | PieceName)[])),
 ];
 
 const loose = new Map<string, string>();
@@ -116,7 +115,7 @@ export function loosePicture(name: WholeName | PieceName): string {
     if (name in WHOLE) src = picture(110, `<g filter="url(#big)">${WHOLE[name as WholeName]()}</g>`);
     else {
       const piece: Piece = PIECES[name as PieceName];
-      const across = name === "salmon" ? 150 : piece.bundle ? 100 : piece.size;
+      const across = piece.bundle ? 100 : piece.size;
       src = picture(110, `<g filter="url(#big)">${at(0, 0, 0, piece.draw(r), 150 / across)}</g>`);
     }
     loose.set(name, src);

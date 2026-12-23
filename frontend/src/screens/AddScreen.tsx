@@ -27,7 +27,7 @@ export function AddScreen() {
     try {
       if (link) {
         const saved = await importLink(text.trim());
-        go(`/recipes/${saved.id}/edit?imported=1`);
+        go(`/recipes/${saved.id}/edit?imported=1&shortened=${saved.shortenedIngredients ?? 0}`);
       } else {
         const page = await api.draftRecipe(recipeSource(text));
         keepDraft(null, fromPage(page, heading));

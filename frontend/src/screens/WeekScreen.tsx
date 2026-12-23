@@ -94,8 +94,11 @@ export function WeekScreen() {
       </div>
       <div className="week-tools">
         {free > 0 && (
-          <button className="btn soft" onClick={() => setOpen({ sheet: "plan", day: 0 })}>
-            <Icon name="idea" size={20} /> Give me ideas
+          <button className="btn soft" aria-label="Give me ideas" onClick={() => setOpen({ sheet: "plan", day: 0 })}>
+            <Icon name="idea" size={20} />
+            <span>
+              <span className="wide-only">Give me </span>ideas
+            </span>
           </button>
         )}
         {!isThisWeek && (
@@ -207,6 +210,7 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
         <p className="facts">
           {dayName(iso)} {dayAndMonth(iso)}
           {time !== null && `, about ${time} min`}
+          {dinner.kind === "recipe" && <span className="phone-only">, for {dinner.servings}</span>}
           {empty && idea && `. ${idea.reason}`}
         </p>
         <div className="tonight-actions">
@@ -231,8 +235,9 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
                   <Stepper value={dinner.servings} onChange={onServings} />
                 </>
               )}
-              <button className="btn soft" onClick={onOpen}>
-                Change
+              <button className="btn soft change" onClick={onOpen}>
+                <Icon name="more" />
+                <span>Change</span>
               </button>
             </>
           )}

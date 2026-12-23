@@ -15,6 +15,17 @@ export const AISLE_NAME: Record<Aisle, string> = {
   Other: "Everything else",
 };
 
+/** Common words for things written on the list by hand, which the server never sorts. */
+const EVERYDAY: [RegExp, Aisle][] = [
+  [/mjölk|\bfil\b|yoghurt|\bost\b|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
+  [/bröd|fralla|knäcke|limpa|bread|buns?\b/i, "Bakery"],
+  [/kyckling|färs|korv|skinka|bacon|\blax|\bfisk|räkor|kött|chicken|mince|ham\b|fish\b/i, "Meat & Fish"],
+  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|apples?\b|bananas?\b|fruit/i, "Produce"],
+  [/fryst|glass\b|frozen|ice cream/i, "Frozen"],
+  [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
+];
+export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";
+
 /** Words the server files under the wrong aisle, or under none. */
 const CORRECTIONS: [RegExp, Aisle][] = [
   [/avokado|haricots|sparris|koriander|coriander|mynta|\bmint|timjan|thyme|fänkål|fennel|aubergine|rosmarin|gräslök|chives|spring onion/i, "Produce"],
