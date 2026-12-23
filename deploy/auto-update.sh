@@ -8,8 +8,10 @@
 #
 # A check does nothing unless main has a commit newer than the running one with
 # both images published, and CI publishes only what passed its tests. Then:
-# back up, switch IMAGE_TAG, wait until healthy. If it isn't, the previous
-# version comes back and that build is not tried again.
+# back up, start the new version, wait until healthy, and only then write it to
+# IMAGE_TAG. If it isn't healthy, the previous version comes back and that build
+# is not tried again. If a check is interrupted, the next one starts over. A
+# check that finds the site down first starts the version in IMAGE_TAG.
 #
 # Only the images update themselves. compose.yml, backup.sh and this script run
 # with root's rights on the host, so a change to them waits for a person: the
@@ -45,19 +47,29 @@ install_timer() {
 
 compose() { docker compose --progress quiet -f "$REPO/deploy/compose.yml" "$@" </dev/null; }
 
-set_tag() { sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$1/" "$ENV_FILE"; }
-
+# Does the site answer within $1 tries, 2 seconds apart?
 healthy() {
   local i
-  for ((i = 0; i < HEALTH_TRIES; i++)); do
+  for ((i = 1; ; i++)); do
     curl -sf -m 5 "$HEALTH" >/dev/null && return 0
+    ((i < $1)) || return 1
     sleep 2
   done
-  return 1
 }
 
-# Starts whatever IMAGE_TAG names and waits for it to answer.
-start() { compose up -d && healthy; }
+# Starts version $1 and waits for it to answer. The environment wins over .env.
+start() { IMAGE_TAG="$1" compose up -d && healthy "$HEALTH_TRIES"; }
+
+# Pulls one image; says why when it can't.
+pull() {
+  local out
+  out="$(docker pull -q "$1" 2>&1)" && return 0
+  case "$out" in
+    *"manifest unknown"* | *"not found"*) say "$1 is not published yet" ;;
+    *) say "could not pull $1: ${out##*$'\n'}" ;;
+  esac
+  return 1
+}
 
 check() {
   cd "$REPO"
@@ -66,6 +78,11 @@ check() {
   [[ ! -e deploy/auto-update.pause ]] || { say "paused"; return 0; }
   current="$(sed -n 's/^IMAGE_TAG=//p' "$ENV_FILE")"
   [[ "$current" =~ ^sha-[0-9a-f]{7}$ ]] || { say "IMAGE_TAG '$current' is not a sha-<short> tag"; return 1; }
+
+  if ! healthy 3; then
+    say "the site does not answer; starting $current"
+    if start "$current"; then say "$current answers again"; else say "$current does not answer"; fi
+  fi
 
   git fetch -q origin main
   sha="$(git rev-parse FETCH_HEAD)"
@@ -78,22 +95,24 @@ check() {
     say "$new changes files that run on the host; a person must 'git pull' first"
     return 1
   fi
-  docker pull -q "$IMAGES-backend:$new" >/dev/null 2>&1 && docker pull -q "$IMAGES-frontend:$new" >/dev/null 2>&1 \
-    || { say "$new is not published yet"; return 0; }
+  pull "$IMAGES-backend:$new" && pull "$IMAGES-frontend:$new" || return 0
 
   say "updating $current -> $new"
-  "$REPO/deploy/backup.sh" </dev/null
-  set_tag "$new"
-  if start; then
+  # In a directory of their own, so that they never push out the daily backups.
+  rm -f deploy/backups/updates/*.partial.*
+  BACKUP_DIR="$REPO/deploy/backups/updates" KEEP=5 "$REPO/deploy/backup.sh" </dev/null
+  if start "$new"; then
+    sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$new/" "$ENV_FILE"
     say "now running $new"
     # Keep this version and the previous one; older images only fill the disk.
     docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^$IMAGES-(backend|frontend):sha-" \
       | grep -vE ":($new|$current)$" | xargs -r docker rmi >/dev/null 2>&1 || true
     return 0
   fi
-  echo "$new" > "$failed_file"
-  set_tag "$current"
-  if start; then say "$new was not healthy; back on $current"; else say "$new was not healthy, and $current does not answer either"; fi
+  say "$new is not healthy; its last log lines:"
+  IMAGE_TAG="$new" compose logs --no-color --tail 25 2>&1 || true
+  if start "$current"; then say "back on $current"; else say "$current does not answer either"; fi
+  echo "$new" > "$failed_file" || say "could not note that $new failed; it will be tried again"
   return 1
 }
 

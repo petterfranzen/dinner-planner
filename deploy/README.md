@@ -128,12 +128,13 @@ cd /srv/dinner-planner && sudo git pull && sudo deploy/auto-update.sh install
 ```
 
 From then on every merge to `main` is live within about 5 minutes of its images
-being published: the script backs up, switches `IMAGE_TAG`, waits until the app
-is healthy, and otherwise goes back to the version before and leaves that build
-alone. `/api/health` shows the running commit as `version`.
+being published: the script backs up (to `backups/updates/`, the newest 5), starts
+the new version, waits until the app is healthy and then writes it to
+`IMAGE_TAG`. Otherwise it goes back to the version before and leaves that build
+alone. It also starts the app again if it finds it down. `/api/health` shows the running commit as `version`.
 
 - Log: `journalctl -u dinner-update`. Pause: `sudo touch deploy/auto-update.pause`
-  (do this before a manual roll back, or the timer moves forward again).
+  (do this before a manual roll back or stop, or the timer undoes it).
 - `compose.yml`, `backup.sh` and `auto-update.sh` run with root's rights on the
   host, so they never update themselves. A build that changes them waits until
   someone has read the change and run the command above.
