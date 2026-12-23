@@ -223,7 +223,8 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
     const unitMatch = rest.match(/^([a-zA-ZåäöÅÄÖ]+)\.?(\s+|$)/);
     if (unitMatch) {
       const token = unitMatch[1].toLowerCase();
-      if (UNIT_ALIASES[token]) {
+      // hasOwn: "constructor" is a property of every object, and not a unit.
+      if (Object.hasOwn(UNIT_ALIASES, token)) {
         unit = UNIT_ALIASES[token];
         rest = rest.slice(unitMatch[0].length);
       }

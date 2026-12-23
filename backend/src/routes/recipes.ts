@@ -4,7 +4,8 @@ import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
-import { importRecipeFromUrl, RecipeImportError } from "../services/recipeImport.js";
+import { importRecipeFromUrl } from "../services/importProcess.js";
+import { RecipeImportError } from "../services/recipePage.js";
 import { overStorageLimit, RECIPE_LIMITS, recipeSizeError, STORAGE_LIMIT_MESSAGE } from "../services/recipeLimits.js";
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow } from "../types.js";
@@ -219,14 +220,16 @@ recipesRouter.post("/import", async (req, res, next) => {
   const owner = ownerId(req);
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
   try {
-    const imported = await importRecipeFromUrl(url.trim());
+    const imported = await importRecipeFromUrl(url.trim(), owner);
     // Imported recipes obey the same size rules as typed-in ones, so a crafted
     // page cannot slip an over-large recipe past the caps.
     const sizeError = recipeSizeError(imported);
     if (sizeError) return res.status(400).json({ error: sizeError });
     if (overStorageLimit(owner, imported)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
     const id = insertRecipe(imported, owner);
-    res.status(201).json(getRecipeWithIngredients(id, owner));
+    res
+      .status(201)
+      .json({ ...getRecipeWithIngredients(id, owner), shortenedIngredients: imported.shortenedIngredients });
   } catch (err) {
     if (err instanceof RecipeImportError) {
       return res.status(err.status).json({ error: err.message });
