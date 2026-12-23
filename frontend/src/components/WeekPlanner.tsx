@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { addDays, formatDayLabel } from "../dateUtils";
 import { DAY_NAMES, MEAL_TYPES, type MealPlanEntry, type MealType, type Recipe } from "../types";
-import { MealSlot, type SlotHandlers } from "./MealSlot";
+import { MealSlot, type Slot, type SlotHandlers } from "./MealSlot";
 
 interface Props {
   weekStart: string;
@@ -55,8 +55,10 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
         const rest = prev.filter((e) => !(e.day_of_week === dayIndex && e.meal_type === mealType));
         return [...rest, updated];
       });
+      return true;
     } catch (e) {
       setSaveError({ day: dayIndex, mealType, message: (e as Error).message });
+      return false;
     }
   }
 
@@ -89,12 +91,32 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
     });
   }
 
+  // Move a filled slot to another day/meal in one step, swapping places when
+  // the target is already taken. Two slot writes, the same call the slot's own
+  // select makes.
+  async function moveMeal(from: Slot, to: Slot) {
+    if (from.day === to.day && from.mealType === to.mealType) return;
+    const source = entryFor(from.day, from.mealType);
+    if (!source?.recipe_id) return;
+    const target = entryFor(to.day, to.mealType);
+    const putTo = (slot: Slot, entry?: MealPlanEntry) =>
+      save(slot.day, slot.mealType, {
+        recipeId: entry?.recipe_id ?? null,
+        servingsOverride: entry?.servings_override ?? null,
+        note: entry?.note ?? null,
+      });
+    // Only clear the source once the target actually took the meal, so a
+    // failed write never loses it.
+    if (!(await putTo(to, source))) return;
+    await putTo(from, target?.recipe_id ? target : undefined);
+  }
+
   if (loading) return <p>Loading plan…</p>;
   if (error) return <p className="error">{error}</p>;
 
   const saveErrorFor = (dayIndex: number, mealType: MealType) =>
     saveError?.day === dayIndex && saveError.mealType === mealType ? saveError.message : null;
-  const handlers: SlotHandlers = { onSetRecipe: setRecipe, onSetServings: setServings, onSetNote: setNote };
+  const handlers: SlotHandlers = { onSetRecipe: setRecipe, onSetServings: setServings, onSetNote: setNote, onMoveMeal: moveMeal };
   const shared = { weekStart, entryFor, saveErrorFor, recipes, handlers };
 
   return narrow ? (

@@ -1,4 +1,4 @@
-import type { MealPlanEntry, MealType, Recipe } from "../types";
+import { DAY_NAMES, MEAL_TYPES, type MealPlanEntry, type MealType, type Recipe } from "../types";
 
 export interface Slot {
   day: number;
@@ -10,7 +10,13 @@ export interface SlotHandlers {
   onSetRecipe: (day: number, mealType: MealType, recipeId: number | null, servingsOverride?: number | null) => void;
   onSetServings: (day: number, mealType: MealType, servingsOverride: number) => void;
   onSetNote: (day: number, mealType: MealType, note: string) => void;
+  onMoveMeal: (from: Slot, to: Slot) => void;
 }
+
+// Every day/meal a planned meal can be moved to, in one select.
+const MOVE_TARGETS = DAY_NAMES.flatMap((dayName, day) =>
+  MEAL_TYPES.map((mealType) => ({ value: `${day}:${mealType}`, label: `${dayName} ${mealType}`, day, dayName, mealType })),
+);
 
 interface Props {
   slot: Slot;
@@ -48,6 +54,24 @@ export function MealSlot({ slot, entry, recipes, saveError, handlers }: Props) {
           value={entry.servings_override ?? entry.recipe_servings ?? 1}
           onChange={(v) => handlers.onSetServings(day, mealType, v)}
         />
+      )}
+      {entry?.recipe_id != null && (
+        <select
+          className="move-select"
+          aria-label={`${label} move to`}
+          value=""
+          onChange={(e) => {
+            const target = MOVE_TARGETS.find((t) => t.value === e.target.value);
+            if (target) handlers.onMoveMeal({ day, dayName, mealType }, target);
+          }}
+        >
+          <option value="">Move to…</option>
+          {MOVE_TARGETS.filter((t) => !(t.day === day && t.mealType === mealType)).map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
       )}
       <input
         className="week-cell-note"

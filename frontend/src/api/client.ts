@@ -56,6 +56,13 @@ export const api = {
       ingredients: { quantity: number | null; unit: string | null; name: string }[];
     },
   ) => request<RecipeWithIngredients>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  /** Splits one free-text ingredient line ("2 dl mjölk") with the backend
+   *  parser, so a pasted block gets the same reading as an imported page. */
+  parseIngredientLine: (text: string) =>
+    request<{ rawText: string; quantity: number | null; unit: string | null; name: string; category: string }>(
+      "/recipes/ingredients/parse-preview",
+      { method: "POST", body: JSON.stringify({ text }) },
+    ),
   importRecipe: (url: string) =>
     request<RecipeWithIngredients & { shortenedIngredients: number }>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),

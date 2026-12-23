@@ -12,6 +12,36 @@ function formatQty(item: ShoppingListItem): string {
   return item.unit ? `${q} ${item.unit}` : q;
 }
 
+/** Copies text, falling back to the old textarea + execCommand path when the
+ *  Clipboard API is missing. Browsers only expose it on a secure origin, and
+ *  the household reads this over plain http on the LAN, where it is undefined
+ *  and would fail every time. */
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // fall through to the textarea fallback
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(area);
+  return ok;
+}
+
 export function ShoppingList({ weekStart }: Props) {
   const [items, setItems] = useState<ShoppingListItem[]>([]);
   const [pantryNames, setPantryNames] = useState<Set<string>>(new Set());
@@ -111,12 +141,8 @@ export function ShoppingList({ weekStart }: Props) {
             .join("\n")}`,
       )
       .join("\n\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus("Copied!");
-    } catch {
-      setCopyStatus("Could not copy — select and copy manually.");
-    }
+    const ok = await copyText(text);
+    setCopyStatus(ok ? "Copied!" : "Could not copy — select and copy manually.");
     setTimeout(() => setCopyStatus(null), 2000);
   }
 
@@ -164,10 +190,8 @@ export function ShoppingList({ weekStart }: Props) {
                       </span>
                       <span className="pantry-toggle-label">Have it</span>
                     </button>
-                    <span className="shopping-name">
-                      {item.name}
-                      {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
-                    </span>
+                    <span className="shopping-name">{item.name}</span>
+                    {formatQty(item) && <span className="qty">{formatQty(item)}</span>}
                   </div>
                   {toggleFailed(item.name)}
                 </li>
@@ -209,10 +233,8 @@ export function ShoppingList({ weekStart }: Props) {
                             </span>
                             <span className="pantry-toggle-label">Have it</span>
                           </button>
-                          <span className="shopping-name">
-                            {item.name}
-                            {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
-                          </span>
+                          <span className="shopping-name">{item.name}</span>
+                          {formatQty(item) && <span className="qty">{formatQty(item)}</span>}
                         </div>
                         {toggleFailed(item.name)}
                       </li>

@@ -83,6 +83,17 @@ describe("categorize", () => {
     expect(categorize("chicken breast")).toBe("Meat & Fish");
   });
 
+  it("puts common dinner staples in a useful aisle", () => {
+    expect(categorize("spaghetti")).toBe("Pantry");
+    expect(categorize("tagliatelle")).toBe("Pantry");
+    expect(categorize("passata")).toBe("Pantry");
+    expect(categorize("white wine")).toBe("Pantry");
+    expect(categorize("parmesan")).toBe("Dairy");
+    expect(categorize("mozzarella")).toBe("Dairy");
+    // Shelf-stable, so not beside the fresh bread.
+    expect(categorize("tortillas")).toBe("Pantry");
+  });
+
   it("falls back to Other", () => {
     expect(categorize("unobtainium")).toBe("Other");
   });

@@ -133,6 +133,8 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
       "milk", "mjölk", "cream", "grädde", "butter", "smör", "cheese", "ost",
       "yoghurt", "yogurt", "egg", "ägg", "creme fraiche", "crème fraiche",
       "quark", "kvarg", " fil", "buttermilk",
+      // Named cheeses, so "parmesan"/"mozzarella" do not fall through to Other.
+      "parmesan", "mozzarella", "cheddar", "feta", "ricotta", "halloumi",
     ],
   ],
   [
@@ -146,7 +148,9 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
   ],
   [
     "Bakery",
-    ["bread", "bröd", "flour", "mjöl", "yeast", "jäst", "tortilla", "bun", "bulle", "baguette"],
+    // Tortillas are shelf-stable, so they belong with the pantry goods, not
+    // beside fresh bread.
+    ["bread", "bröd", "flour", "mjöl", "yeast", "jäst", "bun", "bulle", "baguette"],
   ],
   [
     "Frozen",
@@ -156,7 +160,9 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     "Pantry",
     [
       "sugar", "socker", "salt", "oil", "olja", "vinegar", "vinäger", "rice",
-      "ris", "pasta", "stock", "buljong", "broth", "spice", "krydda", "honung",
+      "ris", "pasta", "spaghetti", "tagliatelle", "penne", "macaroni",
+      "fusilli", "passata", "tortilla", "wrap", "stock", "buljong", "broth",
+      "spice", "krydda", "honung", "wine", " vin ",
       "honey", "tomato paste", "tomatpuré", "beans", "bönor", "lentil", "lins",
       "nut", "nöt", "almond", "mandel", "chocolate", "choklad", "vanilla",
       "vanilj", "baking powder", "bakpulver", "bicarbonate", "natron", "curry",

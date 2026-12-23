@@ -5,13 +5,14 @@ import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
 import { ShoppingList } from "./components/ShoppingList";
 import { WeekPlanner } from "./components/WeekPlanner";
+import { WeekNav } from "./components/WeekNav";
 import { GettingStarted, ExamplesBar } from "./components/GettingStarted";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { PlannedWeekPreview } from "./components/PlannedWeekPreview";
-import { addDays, currentWeekStart, formatWeekRange } from "./dateUtils";
+import { currentWeekStart } from "./dateUtils";
 import type { Recipe, RecipeWithIngredients } from "./types";
 
-type Tab = "plan" | "recipes";
+type Tab = "plan" | "recipes" | "shopping";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("plan");
@@ -143,8 +144,6 @@ export default function App() {
     );
   }
 
-  const weekEnd = addDays(weekStart, 6);
-
   return (
     <div className="app">
       <header>
@@ -163,6 +162,13 @@ export default function App() {
             onClick={() => setTab("recipes")}
           >
             Recipes
+          </button>
+          <button
+            className={tab === "shopping" ? "active" : ""}
+            aria-pressed={tab === "shopping"}
+            onClick={() => setTab("shopping")}
+          >
+            Shopping list
           </button>
         </nav>
         {user && (
@@ -195,33 +201,19 @@ export default function App() {
             <GettingStarted onAddRecipe={() => setTab("recipes")} onChanged={loadRecipes} />
           )}
 
-          <section className="week-nav" aria-label="Week">
-            <button
-              className="week-arrow"
-              aria-label="Previous week"
-              onClick={() => setWeekStart(addDays(weekStart, -7))}
-            >
-              ←
-            </button>
-            <strong className="week-range">{formatWeekRange(weekStart, weekEnd)}</strong>
-            <button
-              className="week-arrow"
-              aria-label="Next week"
-              onClick={() => setWeekStart(addDays(weekStart, 7))}
-            >
-              →
-            </button>
-            <button className="week-today" onClick={() => setWeekStart(currentWeekStart())}>
-              Today
-            </button>
-          </section>
+          <WeekNav weekStart={weekStart} onChange={setWeekStart} />
 
           <section>
             <h2>Meal plan</h2>
             {recipesError && <p className="error">{recipesError}</p>}
             <WeekPlanner weekStart={weekStart} recipes={recipes} />
           </section>
+        </main>
+      )}
 
+      {tab === "shopping" && (
+        <main>
+          <WeekNav weekStart={weekStart} onChange={setWeekStart} />
           <section>
             <h2>Shopping list</h2>
             <ShoppingList weekStart={weekStart} />

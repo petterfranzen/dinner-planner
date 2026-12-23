@@ -13,6 +13,9 @@ const emptyRow = (): IngredientRow => ({ quantity: "", unit: "", name: "" });
 
 const blankRows = (): IngredientRow[] => [emptyRow(), emptyRow(), emptyRow()];
 
+/** The backend keeps at most this many ingredient lines on one recipe. */
+const MAX_INGREDIENTS = 100;
+
 /** The form's rows for a recipe being edited, padded so there are always a few
  *  blank lines to type into. */
 function rowsFrom(recipe: RecipeWithIngredients): IngredientRow[] {
@@ -38,6 +41,9 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
   const [rows, setRows] = useState<IngredientRow[]>(blankRows());
   const [error, setError] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
+  const [paste, setPaste] = useState("");
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  const [parsing, setParsing] = useState(false);
 
   const blank = () => {
     setTitle("");
@@ -69,6 +75,43 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
 
   function removeRow(index: number) {
     setRows((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  // Read a pasted block of ingredient lines with the backend parser, so a
+  // phone can take a whole recipe's worth in one paste instead of typing each
+  // row. Typed rows are kept; the pasted ones are appended.
+  async function addPastedLines() {
+    const lines = paste
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      setPasteError("Paste one ingredient per line first.");
+      return;
+    }
+    if (lines.length > MAX_INGREDIENTS) {
+      setPasteError(`That is more than ${MAX_INGREDIENTS} ingredients.`);
+      return;
+    }
+    setPasteError(null);
+    setParsing(true);
+    try {
+      const parsed = await Promise.all(lines.map((line) => api.parseIngredientLine(line)));
+      setRows((prev) => {
+        const typed = prev.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim());
+        const added = parsed.map((p) => ({
+          quantity: p.quantity === null ? "" : String(p.quantity),
+          unit: p.unit ?? "",
+          name: p.name,
+        }));
+        return [...typed, ...added, emptyRow()];
+      });
+      setPaste("");
+    } catch (e) {
+      setPasteError(e instanceof Error ? e.message : "Could not read those lines.");
+    } finally {
+      setParsing(false);
+    }
   }
 
   async function submit(e: React.FormEvent) {
@@ -159,6 +202,26 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
       <button type="button" onClick={addRow}>
         + add ingredient
       </button>
+
+      <div className="paste-ingredients">
+        <label>
+          Paste ingredients (one per line)
+          <textarea
+            rows={3}
+            value={paste}
+            onChange={(e) => setPaste(e.target.value)}
+            placeholder={"2 dl mjölk\n100 g smör\n1 tsk salt"}
+          />
+        </label>
+        <button type="button" onClick={addPastedLines} disabled={parsing}>
+          {parsing ? "Reading…" : "Add lines"}
+        </button>
+        {pasteError && (
+          <p className="error" role="alert">
+            {pasteError}
+          </p>
+        )}
+      </div>
 
       <label>
         Instructions

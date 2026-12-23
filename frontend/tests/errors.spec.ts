@@ -97,6 +97,7 @@ for (const viewport of [
       await expect(cell.getByRole("alert")).toHaveText("Refused.");
       await expect(note).toHaveValue("something else");
 
+      await page.getByRole("button", { name: "Shopping list" }).click();
       await page.locator(".pantry-toggle").click();
       await expect(page.locator(".shopping-category li").getByRole("alert")).toHaveText("Refused.");
     });
