@@ -134,7 +134,8 @@ the new version, waits until the app is healthy and then writes it to
 alone. It also starts the app again if it finds it down. `/api/health` shows the running commit as `version`.
 
 - Log: `journalctl -u dinner-update`. Pause: `sudo touch deploy/auto-update.pause`
-  (do this before a manual roll back or stop, or the timer undoes it).
+  (do this before a manual roll back or stop, or the timer undoes it;
+  a check that is already running still finishes).
 - `compose.yml`, `backup.sh` and `auto-update.sh` run with root's rights on the
   host, so they never update themselves. A build that changes them waits until
   someone has read the change and run the command above.
@@ -210,6 +211,9 @@ chosen backup back, and starts the backend again:
 cd deploy
 ./backup.sh restore backups/dinner-planner.sqlite3.<timestamp>.bak
 ```
+
+A restore waits for an automatic update that is running, and holds off the next
+one until it is done.
 
 The file must pass `integrity_check` and have this app's tables and columns, so
 backups made by this script work and databases from before per-user data (PR 19)
