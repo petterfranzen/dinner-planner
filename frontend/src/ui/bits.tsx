@@ -1,10 +1,11 @@
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { go } from "../lib/router";
 import { plateFor, type Dish } from "../plate/Plate";
+import { ICONS, type IconName } from "./iconPaths";
+import { sheetOpened, Toaster } from "./toast";
 
 export { DishArt } from "../plate/Plate";
-import { ICONS, type IconName } from "./iconPaths";
 
 export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
   <svg className="icon" width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">
@@ -43,16 +44,39 @@ export function Stepper({ value, onChange, label = "Servings" }: { value: number
   );
 }
 
+/** While something is fetched. Said, and shown after a moment, so that a fast answer doesn't flicker. */
+export const Loading = ({ what = "Loading" }: { what?: string }) => (
+  <main className="page loading" aria-busy="true">
+    <p role="status">{what}…</p>
+  </main>
+);
+
+/** A page that couldn't be fetched, with the way to try again. */
+export const Unreachable = ({ title, retry }: { title: string; retry: () => void }) => (
+  <main className="page">
+    <h1>{title}</h1>
+    <p className="lead" role="alert">
+      There&rsquo;s no answer from the server. Check the connection.
+    </p>
+    <button className="btn" onClick={retry}>
+      Try again
+    </button>
+  </main>
+);
+
 export const groundOf = (dish: Dish) => plateFor(dish).ground;
 
 /** A sheet from the bottom on a phone, a panel in the middle on a computer. The browser keeps focus inside it. */
 export function Sheet({ label, onClose, children, wide }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Closed before it leaves the page: that is when the browser gives focus back to what opened it.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
     document.documentElement.classList.add("sheet-open");
+    const closed = sheetOpened();
     return () => {
+      closed();
       document.documentElement.classList.remove("sheet-open");
       dialog.close();
     };
@@ -74,6 +98,7 @@ export function Sheet({ label, onClose, children, wide }: { label: string; onClo
         </button>
         {children}
       </div>
+      <Toaster inSheet />
     </dialog>
   );
 }

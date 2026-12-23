@@ -9,9 +9,6 @@ import { Loose } from "../plate/Loose";
 import { Icon, Link, Sheet } from "../ui/bits";
 import { toast } from "../ui/toast";
 
-/** The design for a shared kitchen is shown in the preview build only: the server can't do it yet. */
-const PREVIEW = import.meta.env.VITE_PREVIEW === "1";
-
 export function ShoppingScreen() {
   const thisWeek = currentWeekStart();
   const [week, setWeek] = useState(() => {
@@ -99,7 +96,13 @@ export function ShoppingScreen() {
         )}
       </header>
 
-      {offline && (
+      {!rows && offline && <p className="none">There&rsquo;s no copy of this week&rsquo;s list on this device yet. It is fetched when the connection is back.</p>}
+      {!rows && !offline && (
+        <p className="none loading" role="status">
+          Loading the list…
+        </p>
+      )}
+      {rows && offline && (
         <p className="notice" role="status">
           <Icon name="offline" size={20} /> No connection. The list still works, and ticks are kept on this phone.
         </p>
@@ -187,15 +190,6 @@ function ShareSheet({ week, rows, onClose }: { week: string; rows: Row[]; onClos
       <header className="sheet-head">
         <h2>Share the list</h2>
       </header>
-      {PREVIEW && (
-        <section className="household" data-ground="mint">
-          <h3>Shop together</h3>
-          <p>Invite someone to your kitchen. You see the same week and the same list, and what one of you ticks disappears for both.</p>
-          <button className="btn" onClick={() => toast("Preview only: the invitation comes with the server work.")}>
-            <Icon name="people" size={20} /> Invite someone
-          </button>
-        </section>
-      )}
       <ul className="actions">
         {"share" in navigator && (
           <li>

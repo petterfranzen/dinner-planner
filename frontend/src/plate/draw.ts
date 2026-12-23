@@ -200,7 +200,7 @@ export function drawPlate(title: string, serving: Serving): string {
 /** Nothing in the recipe's words could be drawn: the plate gets the dish's initial instead. */
 export const isBare = (serving: Serving) => serving.food.length === 0 && (serving.base === "none" || serving.base === "pie");
 
-/** An empty plate with the dish's own border: while the recipe loads, and under a photo. */
+/** An empty plate with the dish's own border: while the recipe loads, and under an initial. */
 export const drawBarePlate = (title: string) => '<circle cx="5" cy="16" r="178" class="below"/>' + vessel("plate", randomFrom(title));
 
 /** Eating out: a finished plate. */

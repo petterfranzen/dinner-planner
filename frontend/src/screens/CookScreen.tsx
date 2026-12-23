@@ -7,7 +7,7 @@ import { foodsIn } from "../lib/stepFoods";
 import { langOf, stepsOf } from "../lib/text";
 import { clock, findTimes, inWords } from "../lib/timers";
 import type { Ingredient } from "../types";
-import { DishArt, groundOf, Icon, Sheet } from "../ui/bits";
+import { DishArt, groundOf, Icon, Loading, Sheet } from "../ui/bits";
 import { Timed } from "./RecipeScreen";
 
 interface Timer {
@@ -23,14 +23,15 @@ export function CookScreen({ id }: { id: number }) {
   const recipe = details[id];
   const [step, setStep] = useState(0);
   const [list, setList] = useState(false);
+  const [failed, setFailed] = useState(false);
   const awake = useWakeLock();
   const { timers, now, start, stop } = useTimers();
   const leave = () => back(`/recipes/${id}`);
   const steps = useMemo(() => stepsOf(recipe?.instructions ?? ""), [recipe]);
 
   useEffect(() => {
-    if (!recipe) loadRecipe(id).catch(() => go("/recipes", true));
-  }, [id, recipe]);
+    loadRecipe(id).catch(() => setFailed(true));
+  }, [id]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -45,7 +46,12 @@ export function CookScreen({ id }: { id: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [step]);
 
-  if (!recipe) return <main className="cook" data-ground="linen" aria-busy="true" />;
+  // The recipe's own page says what is wrong, and can try again.
+  useEffect(() => {
+    if (failed && !recipe) go(`/recipes/${id}`, true);
+  }, [failed, recipe, id]);
+
+  if (!recipe) return <Loading />;
   const asked = Number(new URLSearchParams(location.search).get("for"));
   const servings = asked > 0 ? asked : recipe.servings;
   const amount = (i: Ingredient) => formatAmount(i.quantity === null ? null : (i.quantity * servings) / recipe.servings, i.unit);
@@ -73,7 +79,7 @@ export function CookScreen({ id }: { id: number }) {
 
       {finished ? (
         <section className="cook-done">
-          <DishArt dish={plate} photoOf={id} />
+          <DishArt dish={plate} />
           <h1 ref={heading} tabIndex={-1}>
             Dinner is ready
           </h1>

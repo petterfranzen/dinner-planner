@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
 import { currentWeekStart } from "./dateUtils";
 import { loadRecipes, useRecipes } from "./kitchen/recipes";
+import { loadWeek, useWeek } from "./kitchen/plan";
 import { loadShopping } from "./kitchen/shopping";
 import { usePath } from "./lib/router";
-import { setScope } from "./lib/store";
+import { useOnline } from "./lib/online";
+import { setScope, useStored } from "./lib/store";
 import { AccountSheet } from "./screens/AccountSheet";
 import { AddScreen } from "./screens/AddScreen";
 import { CookScreen } from "./screens/CookScreen";
@@ -16,8 +18,9 @@ import { ShoppingScreen } from "./screens/ShoppingScreen";
 import { SignIn } from "./screens/SignIn";
 import { WeekScreen } from "./screens/WeekScreen";
 import { Welcome } from "./screens/Welcome";
-import { Icon, Link } from "./ui/bits";
+import { Icon, Link, Loading, Unreachable } from "./ui/bits";
 import type { IconName } from "./ui/iconPaths";
+import type { Recipe } from "./types";
 import { Toaster } from "./ui/toast";
 import { Wordmark } from "./ui/Wordmark";
 
@@ -62,7 +65,7 @@ function SignedIn({ path }: { path: string }) {
       enter({ providers, user: providers.length > 0 ? await api.me() : null });
     } catch (error) {
       // Without a connection the copy on this phone is shown. An answer that says no is not that.
-      const last = error instanceof ApiError ? null : remembered();
+      const last = error instanceof ApiError && error.status < 500 ? null : remembered();
       if (last) enter(last);
       else setUnreachable(true);
     }
@@ -83,19 +86,9 @@ function SignedIn({ path }: { path: string }) {
   }, [load]);
 
   if (unreachable) {
-    return (
-      <main className="page">
-        <h1>The kitchen is closed</h1>
-        <p className="lead" role="alert">
-          Can&rsquo;t reach the server.
-        </p>
-        <button className="btn" onClick={() => void load()}>
-          Try again
-        </button>
-      </main>
-    );
+    return <Unreachable title="The kitchen is closed" retry={() => void load()} />;
   }
-  if (!who) return <main className="page" aria-busy="true" />;
+  if (!who) return <Loading />;
   if (who.providers.length > 0 && !who.user) return <SignIn providers={who.providers} failed={signInFailed} />;
   return <Kitchen path={path} user={who.user} onSignedOut={signedOut} />;
 }
@@ -106,10 +99,20 @@ const TABS: [string, string, IconName][] = [
   ["/shopping", "Shopping", "basket"],
 ];
 
+function titleOf(path: string, recipes: Recipe[] | null): string {
+  const id = Number(path.match(/^\/recipes\/(\d+)/)?.[1]);
+  const page = id ? recipes?.find((r) => r.id === id)?.title : { "/recipes": "Recipes", "/shopping": "Shopping", "/add": "Add a recipe", "/add/check": "New recipe" }[path];
+  return page ? `${page} · Dinner planner` : "Dinner planner";
+}
+
 function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | null; onSignedOut: () => void }) {
   const recipes = useRecipes();
   const [settings, setSettings] = useState(false);
   const [failed, setFailed] = useState(false);
+  const online = useOnline();
+  // The first visit's page can be left without choosing anything, and never hides a week that has something in it.
+  const [welcomed, setWelcomed] = useStored("welcomed", false);
+  const planned = useWeek(currentWeekStart())?.length;
   // Stays on the welcome page while the first few recipes are being picked.
   const [welcoming, setWelcoming] = useState(false);
 
@@ -121,17 +124,29 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
       },
       () => setFailed(true),
     );
+    loadWeek(currentWeekStart()).catch(() => {});
     // Fetched at once, so that it is on the phone before the store's basement.
     loadShopping(currentWeekStart()).catch(() => {});
   }, []);
   useEffect(load, [load]);
+
+  // A new page is announced, and the keyboard starts at its top.
+  const main = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else main.current?.focus({ preventScroll: true });
+  }, [path]);
+  useEffect(() => {
+    document.title = titleOf(path, recipes);
+  }, [path, recipes]);
 
   const cook = path.match(/^\/recipes\/(\d+)\/cook$/);
   const edit = path.match(/^\/recipes\/(\d+)\/edit$/);
   const one = path.match(/^\/recipes\/(\d+)$/);
   if (cook) return <CookScreen id={Number(cook[1])} />;
 
-  const welcome = path === "/" && (recipes?.length === 0 || welcoming);
+  const welcome = path === "/" && !welcomed && !planned && (recipes?.length === 0 || welcoming);
   const screen = edit ? (
     <EditScreen key={edit[1]} id={Number(edit[1])} />
   ) : path === "/add/check" ? (
@@ -145,7 +160,7 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
   ) : path === "/shopping" ? (
     <ShoppingScreen />
   ) : welcome ? (
-    <Welcome name={user?.displayName ?? null} onDone={() => setWelcoming(false)} />
+    <Welcome name={user?.displayName ?? null} onDone={() => setWelcomed(true)} />
   ) : (
     <WeekScreen />
   );
@@ -183,7 +198,12 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
           Your recipes couldn&rsquo;t be loaded. <button onClick={load}>Try again</button>
         </p>
       )}
-      <div id="main" tabIndex={-1}>
+      {!online && path !== "/shopping" && (
+        <p className="notice" role="status">
+          <Icon name="offline" size={20} /> No connection. This is the copy on this device; changes have to wait.
+        </p>
+      )}
+      <div id="main" tabIndex={-1} ref={main}>
         {screen}
       </div>
       {settings && <AccountSheet user={user} onClose={() => setSettings(false)} onSignedOut={onSignedOut} />}

@@ -100,7 +100,7 @@ export function PickSheet({ week, view, days, onClose }: Props) {
           return (
             <li key={recipe.id}>
               <button onClick={() => choose({ recipeId: recipe.id, servingsOverride: null, note: null }, `${recipe.title} is on for ${day}.`)}>
-                <DishArt dish={dish} photoOf={recipe.id} />
+                <DishArt dish={dish} />
                 <span>
                   <strong lang={langOf(recipe.title)}>{recipe.title}</strong>
                   <small>{reason}</small>

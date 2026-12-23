@@ -17,22 +17,32 @@ const clear = () => {
   listeners.forEach((listener) => listener());
 };
 
-export function Toaster() {
-  const shown = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => current,
-  );
+/** Open sheets. The page behind one can't be read or pressed, so the sheet shows the message instead. */
+let sheets = 0;
+export function sheetOpened(): () => void {
+  sheets++;
+  listeners.forEach((listener) => listener());
+  return () => {
+    sheets--;
+    listeners.forEach((listener) => listener());
+  };
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function Toaster({ inSheet = false }: { inSheet?: boolean }) {
+  const covered = useSyncExternalStore(subscribe, () => sheets > 0);
+  const shown = useSyncExternalStore(subscribe, () => current);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || inSheet) return;
     const timer = setTimeout(clear, shown.action ? 9000 : 5000);
     return () => clearTimeout(timer);
-  }, [shown]);
+  }, [shown, inSheet]);
   return (
     <div className="toaster" role="status">
-      {shown && (
+      {shown && covered === inSheet && (
         <div className="toast">
           <span>{shown.text}</span>
           {shown.action && (

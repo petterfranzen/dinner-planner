@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
 
 /** Wednesday, so there are days both behind and ahead in the week of 2 November 2026. */
@@ -12,6 +13,7 @@ const recipe = (id: number, title: string, servings: number, ingredients: Return
   instructions,
   source_url: null,
   source_site: null,
+  photo: undefined as { url: string; credit: string | null } | null | undefined,
   ingredients: ingredients.map((i, n) => ({ id: id * 100 + n, raw_text: i.name, ...i })),
 });
 
@@ -34,6 +36,8 @@ export interface Server {
   signedIn: boolean;
 }
 
+const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
+
 const dinner = (day: number, recipe_id: number | null, note: string | null = null): Entry => ({ day_of_week: day, meal_type: "dinner", recipe_id, servings_override: null, note });
 
 /** Answers /api from memory, the way the real one does for these calls. */
@@ -47,7 +51,7 @@ async function serve(page: Page): Promise<Server> {
     const request = route.request();
     const url = new URL(request.url());
     const [method, path] = [request.method(), url.pathname];
-    const body = request.postDataJSON();
+    const body = /json/.test(request.headers()["content-type"] ?? "") ? request.postDataJSON() : null;
     if (method !== "GET") server.writes.push({ method, path, body });
     const instead = server.answers[`${method} ${path}`];
     if (instead) return route.fulfill(instead);
@@ -65,6 +69,13 @@ async function serve(page: Page): Promise<Server> {
       if (method === "DELETE") server.recipes = server.recipes.filter((r) => r !== found);
       if (method === "PUT" && found) Object.assign(found, body);
       return method === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill(found ? { json: found } : { status: 404, json: { error: "Not found" } });
+    }
+    const photo = path.match(/^\/api\/recipes\/(\d+)\/photo$/);
+    if (photo) {
+      const found = server.recipes.find((r) => r.id === Number(photo[1]))!;
+      if (method === "GET") return route.fulfill({ body: SOUP, contentType: "image/webp" });
+      found.photo = method === "PUT" ? { url: path, credit: null } : null;
+      return method === "PUT" ? route.fulfill({ json: found }) : route.fulfill({ status: 204 });
     }
     const slot = path.match(/^\/api\/meal-plan\/([\d-]+)\/(\d)\/(\w+)$/);
     if (slot) {
@@ -127,6 +138,8 @@ export async function expectThumbSized(page: Page) {
       .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
   );
   expect(small).toEqual([]);
+  // And a name for everyone who can't see the icon.
+  for (const role of ["button", "link", "textbox", "checkbox"] as const) await expect(page.getByRole(role, { name: /^$/ })).toHaveCount(0);
 }
 
 export const expectNoSidewaysScroll = async (page: Page) =>

@@ -20,6 +20,8 @@ export interface Recipe {
   source_site: string | null;
   created_at: string;
   ingredient_count?: number;
+  /** A photograph of the dish. null = none yet; absent = the server can't keep photos. */
+  photo?: { url: string; credit: string | null } | null;
 }
 
 export interface RecipeWithIngredients extends Recipe {

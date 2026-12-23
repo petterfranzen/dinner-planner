@@ -42,25 +42,40 @@ export async function loadRecipe(id: number): Promise<void> {
   keep([await api.getRecipe(id)]);
 }
 
+/** It is saved, whatever happens to the next request: an error now would make someone save it twice. */
+function keepSaved(saved: RecipeWithIngredients): void {
+  keep([saved]);
+  write("recipes", [saved, ...read<Recipe[]>("recipes", []).filter((r) => r.id !== saved.id)]);
+  loadRecipes().catch(() => {});
+}
+
+/** Puts a photo on a recipe, or takes it off. */
+export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
+  if (photo) keep([await api.setPhoto(id, photo)]);
+  else {
+    await api.removePhoto(id);
+    await loadRecipe(id);
+  }
+}
+
 export type RecipeInput = Parameters<typeof api.createRecipe>[0];
 
 export async function saveRecipe(input: RecipeInput, id: number | null): Promise<RecipeWithIngredients> {
   const saved = id === null ? await api.createRecipe(input) : await api.updateRecipe(id, input);
-  keep([saved]);
-  await loadRecipes();
+  keepSaved(saved);
   return saved;
 }
 
 export async function importLink(url: string) {
   const saved = await api.importRecipe(url);
-  keep([saved]);
-  await loadRecipes();
+  keepSaved(saved);
   return saved;
 }
 
 export async function deleteRecipe(id: number): Promise<void> {
   await api.deleteRecipe(id);
-  await loadRecipes();
+  write("recipes", read<Recipe[]>("recipes", []).filter((r) => r.id !== id));
+  loadRecipes().catch(() => {});
 }
 
 /** What a recipe's plate is drawn from. */

@@ -18,6 +18,8 @@ export interface Draft {
   checks: string[];
   /** Page text taken off the end of the method, in case it belonged there. */
   leftOut: string;
+  /** The saved recipe as it was when this change of it began. */
+  from?: string;
 }
 
 export const BLANK: Draft = { title: "", servings: 4, ingredients: "", method: "", read: false, checks: [], leftOut: "" };

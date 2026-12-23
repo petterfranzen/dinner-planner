@@ -9,8 +9,13 @@ const keyOf = (week: string) => `week:${week}`;
 
 export const useWeek = (week: string) => useStored<MealPlanEntry[] | null>(keyOf(week), null)[0];
 
+/** Counts changes, so that an answer asked for before a change doesn't undo it on screen. */
+let changes = 0;
+
 export async function loadWeek(week: string): Promise<MealPlanEntry[]> {
+  const before = changes;
   const { entries } = await api.getMealPlan(week);
+  if (before !== changes) return loadWeek(week);
   write(keyOf(week), entries);
   return entries;
 }
@@ -53,9 +58,10 @@ export const entryOn = (entries: MealPlanEntry[] | null, day: number, meal: Meal
   entries?.find((e) => e.day_of_week === day && e.meal_type === meal);
 
 const slotOf = (entry: MealPlanEntry | undefined): Slot | null =>
-  entry && { recipeId: entry.recipe_id, servingsOverride: entry.servings_override, note: entry.note } || null;
+  entry ? { recipeId: entry.recipe_id, servingsOverride: entry.servings_override, note: entry.note } : null;
 
 async function put(week: string, day: number, slot: Slot | null, meal: MealType = "dinner"): Promise<void> {
+  changes++;
   const others = () => read(keyOf(week), NOTHING).filter((e) => !(e.day_of_week === day && e.meal_type === meal));
   if (slot === null) {
     await api.clearMealPlanSlot(week, day, meal);
@@ -64,6 +70,7 @@ async function put(week: string, day: number, slot: Slot | null, meal: MealType 
     const saved = await api.setMealPlanSlot(week, day, meal, slot);
     write(keyOf(week), [...others(), saved]);
   }
+  changes++;
 }
 
 const failed = (week: string) => {
@@ -84,17 +91,47 @@ export async function setDinner(week: string, day: number, slot: Slot | null, sa
   return true;
 }
 
+/**
+ * The server swaps two days in two steps. What the second step still has to do
+ * is written down first, so a connection lost in between, or a phone put away,
+ * doesn't cost anyone a dinner.
+ */
+interface Half {
+  week: string;
+  a: number;
+  b: number;
+  first: Slot | null;
+  second: Slot | null;
+}
+const HALF = "half-swap";
+const same = (x: Slot | null, y: Slot | null) => (x?.recipeId ?? null) === (y?.recipeId ?? null) && (x?.note ?? null) === (y?.note ?? null);
+
+/** Completes a swap that was cut in two: only if both days still hold the same dinner, so nothing newer is touched. */
+export async function finishSwap(): Promise<void> {
+  const half = read<Half | null>(HALF, null);
+  if (!half) return;
+  const now = await loadWeek(half.week);
+  const holds = (day: number) => same(slotOf(entryOn(now, day)), half.first);
+  if (holds(half.a) && holds(half.b)) await put(half.week, half.a, half.second);
+  write(HALF, null);
+}
+
 /** Swaps what two days hold; moving to an empty day is a swap with nothing. */
 export async function swapDinners(week: string, a: number, b: number, said: string, undoable = true): Promise<void> {
   const entries = read(keyOf(week), NOTHING);
   const [first, second] = [entryOn(entries, a), entryOn(entries, b)];
   const moved = (entry: MealPlanEntry | undefined, day: number) => (entry ? [{ ...entry, day_of_week: day }] : []);
+  changes++;
   // Shown at once: a drop that jumps back while the server answers feels broken.
   write(keyOf(week), [...entries.filter((e) => e !== first && e !== second), ...moved(first, b), ...moved(second, a)]);
+  write(HALF, { week, a, b, first: slotOf(first), second: slotOf(second) } satisfies Half);
   try {
     await put(week, b, slotOf(first));
     await put(week, a, slotOf(second));
+    write(HALF, null);
   } catch {
+    // Straight away if it was a hiccup, else the next time the week is opened.
+    finishSwap().catch(() => {});
     return failed(week);
   }
   if (undoable) toast(said, { label: "Undo", run: () => void swapDinners(week, a, b, "", false) });

@@ -1,32 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, currentWeekStart, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
-import { deleteRecipe, loadRecipe } from "../kitchen/recipes";
+import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
 import { loadWeek, setDinner, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf } from "../kitchen/useKitchen";
 import { ApiError } from "../api/client";
 import { atHome } from "../lib/aisles";
 import { formatAmount } from "../lib/ingredients";
-import { removePhoto, savePhoto, usePhoto } from "../lib/photos";
+import { readyToSend } from "../lib/photo";
 import { back, go } from "../lib/router";
 import { cap, count, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Loose } from "../plate/Loose";
-import { DishArt, groundOf, Icon, Link, Sheet, Stepper } from "../ui/bits";
+import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
 
 export function RecipeScreen({ id }: { id: number }) {
   const { recipes, details, pantry, dish, minutes } = useKitchen();
   const recipe = details[id];
-  const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState<"missing" | "unreachable" | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
   const [servings, setServings] = useState<number | null>(null);
   const [sheet, setSheet] = useState<"plan" | "more" | "delete" | null>(null);
 
-  useEffect(() => {
-    loadRecipe(id).catch((error) => setMissing(error instanceof ApiError && error.status === 404));
+  const load = useCallback(() => {
+    setFailed(null);
+    loadRecipe(id).catch((error) => setFailed(error instanceof ApiError && error.status === 404 ? "missing" : "unreachable"));
   }, [id]);
+  useEffect(load, [load]);
 
-  if (missing || (recipes && !recipe && !recipes.some((r) => r.id === id))) {
+  if (failed === "missing" || (recipes && !recipe && !recipes.some((r) => r.id === id) && failed)) {
     return (
       <main className="page">
         <h1>That recipe is gone</h1>
@@ -37,18 +40,27 @@ export function RecipeScreen({ id }: { id: number }) {
       </main>
     );
   }
-  if (!recipe) return <main className="page" aria-busy="true" />;
+  if (!recipe) return failed ? <Unreachable title="The recipe can’t be opened" retry={load} /> : <Loading />;
 
   const plate = dish(recipe);
   const eating = servings ?? recipe.servings;
   const steps = stepsOf(recipe.instructions);
   const time = minutes(id);
   const lang = langOf(`${recipe.title} ${recipe.instructions}`);
+  // The photograph is the page's picture. Without one, or if it won't load, the drawn plate is.
+  const photo = recipe.photo && recipe.photo.url !== broken ? recipe.photo : null;
 
   return (
-    <main className="recipe">
+    <main className="recipe" data-photo={photo ? true : undefined}>
       <header className="recipe-hero" data-ground={groundOf(plate)}>
-        <Loose foods={plate.foods ?? []} />
+        {photo ? (
+          <figure className="recipe-photo">
+            <img src={photo.url} alt={`Photo of ${recipe.title}`} onError={() => setBroken(photo.url)} />
+            {photo.credit && <figcaption>Photo: {photo.credit}</figcaption>}
+          </figure>
+        ) : (
+          <Loose foods={plate.foods ?? []} />
+        )}
         <div className="hero-bar">
           <button className="round" aria-label="Back" onClick={() => back("/recipes")}>
             <Icon name="left" />
@@ -57,31 +69,34 @@ export function RecipeScreen({ id }: { id: number }) {
             <Icon name="more" />
           </button>
         </div>
-        <h1 lang={lang} data-size={sizeOf(recipe.title)}>
-          {recipe.title}
-        </h1>
-        <p className="facts">
-          {time !== null && (
-            <span>
-              <Icon name="clock" size={18} /> About {time} min
-            </span>
-          )}
-          <span>{count(recipe.ingredients.length, "ingredient")}</span>
-          {recipe.source_url && (
-            <a href={recipe.source_url} target="_blank" rel="noreferrer">
-              {recipe.source_site ?? "Original"}
-            </a>
-          )}
-        </p>
-        <div className="hero-actions">
-          <Link className="btn" to={`/recipes/${id}/cook?for=${eating}`}>
-            <Icon name="pot" size={20} /> Start cooking
-          </Link>
-          <button className="btn soft" onClick={() => setSheet("plan")}>
-            <Icon name="calendar" size={20} /> Plan it
-          </button>
+        <div className="hero-text">
+          <h1 lang={lang} data-size={sizeOf(recipe.title)}>
+            {recipe.title}
+          </h1>
+          <p className="facts">
+            {time !== null && (
+              <span>
+                <Icon name="clock" size={18} /> About {time} min
+              </span>
+            )}
+            <span>{count(recipe.ingredients.length, "ingredient")}</span>
+            {recipe.source_url && (
+              <a href={recipe.source_url} target="_blank" rel="noreferrer">
+                {recipe.source_site ?? "Original"}
+              </a>
+            )}
+          </p>
+          <div className="hero-actions">
+            <Link className="btn" to={`/recipes/${id}/cook?for=${eating}`}>
+              <Icon name="pot" size={20} /> Start cooking
+            </Link>
+            <button className="btn soft" onClick={() => setSheet("plan")}>
+              <Icon name="calendar" size={20} /> Plan it
+            </button>
+          </div>
         </div>
-        <DishArt dish={plate} photoOf={id} />
+        {!photo && <DishArt dish={plate} />}
+        {recipe.photo === null && <PhotoButton id={id} className="add-photo" label="Add a photo" />}
       </header>
 
       <div className="recipe-body">
@@ -134,7 +149,23 @@ export function RecipeScreen({ id }: { id: number }) {
                 <Icon name="pencil" /> Edit recipe
               </button>
             </li>
-            <PhotoActions id={id} onDone={() => setSheet(null)} />
+            {recipe.photo && (
+              <>
+                <li>
+                  <PhotoButton id={id} label="Change the photo" />
+                </li>
+                <li>
+                  <button
+                    onClick={() => {
+                      setSheet(null);
+                      setPhoto(id, null).catch(() => toast("The photo wasn't removed. Try again."));
+                    }}
+                  >
+                    <Icon name="undo" /> Remove the photo
+                  </button>
+                </li>
+              </>
+            )}
             <li>
               <button className="danger" onClick={() => setSheet("delete")}>
                 <Icon name="trash" /> Delete recipe
@@ -192,48 +223,39 @@ export function Timed({ text }: { text: string }) {
   );
 }
 
-function PhotoActions({ id, onDone }: { id: number; onDone: () => void }) {
-  const photo = usePhoto(String(id));
+/** Chooses a photo and sends it. Only offered when the server can keep one (see Recipe.photo). */
+function PhotoButton({ id, label, className }: { id: number; label: string; className?: string }) {
   const input = useRef<HTMLInputElement>(null);
+  const [sending, setSending] = useState(false);
+
+  async function send(file: File) {
+    setSending(true);
+    const photo = await readyToSend(file).catch(() => null);
+    if (!photo) toast("That picture couldn't be read. Try a JPEG or PNG.");
+    else
+      await setPhoto(id, photo).then(
+        () => toast("Your photo is on the recipe."),
+        (error) => toast(error instanceof ApiError ? error.message : "The photo wasn't sent. Check the connection and try again."),
+      );
+    setSending(false);
+  }
   return (
     <>
-      <li>
-        <button onClick={() => input.current?.click()}>
-          <Icon name="camera" />
-          <span>
-            {photo ? "Change your photo" : "Add your own photo"}
-            <small>Kept in this browser for now. Location data is removed.</small>
-          </span>
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label="Photo of the dish"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            savePhoto(String(id), file).then(
-              () => toast("Served on your own plate."),
-              () => toast("That picture couldn't be read. Try a JPEG or PNG."),
-            );
-            onDone();
-          }}
-        />
-      </li>
-      {photo && (
-        <li>
-          <button
-            onClick={() => {
-              void removePhoto(String(id));
-              onDone();
-            }}
-          >
-            <Icon name="undo" /> Go back to the drawing
-          </button>
-        </li>
-      )}
+      <button className={className} disabled={sending} onClick={() => input.current?.click()}>
+        <Icon name="camera" size={className ? 20 : 24} /> {sending ? "Sending…" : label}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Photo of the dish"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void send(file);
+        }}
+      />
     </>
   );
 }

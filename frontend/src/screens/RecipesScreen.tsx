@@ -89,7 +89,7 @@ export function RecipesScreen() {
           return (
             <li key={recipe.id}>
               <Link to={`/recipes/${recipe.id}`}>
-                <DishArt dish={plate} photoOf={recipe.id} />
+                <DishArt dish={plate} />
                 <strong lang={langOf(recipe.title)} data-size={sizeOf(recipe.title)}>
                   {recipe.title}
                 </strong>

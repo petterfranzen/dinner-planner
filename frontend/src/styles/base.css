@@ -21,6 +21,8 @@ legend { padding: 0; }
 .lead { font-size: 1.1875rem; line-height: 1.4; max-width: 34rem; text-wrap: pretty; }
 .error { color: var(--accent); font-weight: 600; }
 .none { padding: 1.5rem var(--edge); }
+.loading { color: var(--ink-2); animation: appear 0.3s 0.5s backwards; }
+@keyframes appear { from { opacity: 0; } }
 .facts { font-size: var(--t-small); color: var(--ink-2); }
 .hand { font: 400 2.3rem/0.9 var(--hand); color: var(--accent); letter-spacing: 0.005em; transform: rotate(-3deg); transform-origin: 0 100%; }
 
@@ -62,7 +64,6 @@ legend { padding: 0; }
 .wash[data-stroke="2"] { mask-image: url("../art/wash-2.webp"); -webkit-mask-image: url("../art/wash-2.webp"); }
 .wash[data-stroke="3"] { mask-image: url("../art/wash-3.webp"); -webkit-mask-image: url("../art/wash-3.webp"); }
 .plate { position: absolute; inset: 8%; width: 84%; height: 84%; display: block; }
-.photo { position: absolute; inset: 24.5%; width: 51%; height: 51%; border-radius: 50%; object-fit: cover; }
 .initial { position: absolute; inset: 0; display: grid; place-items: center; font: 400 5rem/1 var(--serif); color: #6c4e55; container-type: size; }
 [data-theme="dark"] .plate { filter: brightness(0.93); }
 
@@ -139,7 +140,7 @@ legend { padding: 0; }
 .toast span { flex: 1; padding: 0.3rem 0.5rem 0.3rem 0; }
 
 @keyframes rise { from { transform: translateY(1.5rem); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *:not(.loading), *::before, *::after { animation: none !important; transition: none !important; } }
 
 @media (min-width: 900px) {
   :root { --edge: 3rem; --bar: 0rem; }

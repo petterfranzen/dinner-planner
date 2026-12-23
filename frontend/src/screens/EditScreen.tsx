@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../api/client";
 import { BLANK, draftKey, fromRecipe, keepDraft, type Draft } from "../kitchen/draft";
 import { deleteRecipe, loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
@@ -6,7 +6,7 @@ import { formatAmount, parseLine } from "../lib/ingredients";
 import { back, go } from "../lib/router";
 import { useStored } from "../lib/store";
 import { langOf, stepsOf } from "../lib/text";
-import { DishArt, groundOf, Icon, Stepper } from "../ui/bits";
+import { DishArt, groundOf, Icon, Stepper, Loading, Unreachable } from "../ui/bits";
 import { toast } from "../ui/toast";
 
 const linesOf = (text: string) => text.split("\n").filter((line) => line.trim());
@@ -23,13 +23,23 @@ export function EditScreen({ id }: { id: number | null }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (id !== null && !stored) loadRecipe(id).catch(() => go("/recipes", true));
-  }, [id, stored]);
+  // Always starts from what the server has now: a copy kept here may be older than a change made elsewhere.
+  const [fetched, setFetched] = useState<"yes" | "no" | null>(id === null ? "yes" : null);
+  const fetchIt = useCallback(() => {
+    if (id === null) return;
+    setFetched(null);
+    loadRecipe(id).then(
+      () => setFetched("yes"),
+      () => setFetched("no"),
+    );
+  }, [id]);
+  useEffect(fetchIt, [fetchIt]);
 
   const original = useMemo(() => (stored ? fromRecipe(stored) : BLANK), [stored]);
   const draft = kept ?? original;
-  const change = (part: Partial<Draft>) => setKept({ ...draft, ...part });
+  const now = JSON.stringify(original);
+  const change = (part: Partial<Draft>) => setKept({ ...draft, from: draft.from ?? now, ...part });
+  const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
   const rows = linesOf(draft.ingredients).map(parseLine);
   const plate = { title: draft.title || "New recipe", foods: rows.map((r) => r.name) };
@@ -59,7 +69,9 @@ export function EditScreen({ id }: { id: number | null }) {
     if (before) toast("Changes thrown away.", { label: "Undo", run: () => { keepDraft(id, before); go(id === null ? "/add/check" : `/recipes/${id}/edit`); } });
   }
 
-  if (id !== null && !stored) return <main className="edit" aria-busy="true" />;
+  // Without an answer, only a change that was already under way can go on.
+  if (fetched === null && !kept) return <Loading />;
+  if (id !== null && !(stored && (fetched === "yes" || kept))) return <Unreachable title="The recipe can’t be opened" retry={fetchIt} />;
   return (
     <main className="edit">
       <form
@@ -86,7 +98,7 @@ export function EditScreen({ id }: { id: number | null }) {
             />
           </label>
           <Stepper value={draft.servings} onChange={(servings) => change({ servings })} />
-          <DishArt dish={plate} photoOf={id} />
+          <DishArt dish={plate} />
         </header>
 
         <div className="edit-body">
@@ -111,6 +123,13 @@ export function EditScreen({ id }: { id: number | null }) {
               >
                 Don&rsquo;t keep it
               </button>
+            </div>
+          )}
+          {changedElsewhere && (
+            <div className="notice wide-notice" role="status">
+              <p>
+                <strong>This recipe was changed somewhere else</strong> after you began. Saving puts yours in its place; throwing yours away shows the new one.
+              </p>
             </div>
           )}
           {draft.read && (

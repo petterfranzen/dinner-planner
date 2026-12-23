@@ -83,6 +83,10 @@ export const api = {
   /** Reads a copied recipe into a draft for the form; saves nothing. */
   draftRecipe: (text: string) =>
     request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify({ text }) }),
+  /** Sends a photo for a recipe, already scaled down (see lib/photo.ts). */
+  setPhoto: (id: number, photo: Blob) =>
+    request<RecipeWithIngredients>(`/recipes/${id}/photo`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
+  removePhoto: (id: number) => request<void>(`/recipes/${id}/photo`, { method: "DELETE" }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>

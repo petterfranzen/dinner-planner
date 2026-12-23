@@ -1,7 +1,8 @@
 /**
  * Reads one ingredient line ("2 dl mjölk", "1 1/2 tsp salt") the way the
  * server does (backend/src/services/ingredientParser.ts), so the recipe draws
- * itself while it is typed and saves exactly what it showed.
+ * itself while it is typed and saves exactly what it showed. It also knows a
+ * few packages the server takes for part of the name: kruka, påse.
  */
 export interface ParsedLine {
   rawText: string;

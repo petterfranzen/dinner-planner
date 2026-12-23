@@ -38,7 +38,6 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .empty .loose [data-place="4"] { --w: 3.6rem; right: 12%; bottom: 0; }
 .empty .loose [data-place="5"] { --w: 7rem; left: -4rem; bottom: 6rem; --soft: 4px; }
 .empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; --soft: 4px; }
-.household { display: grid; gap: 0.75rem; justify-items: start; margin: 0 1rem 0.5rem; padding: 1.25rem; background: var(--card); border-radius: 1.4rem; }
 @media (min-width: 900px) {
   .shopping { padding-bottom: 6rem; }
   .shopping .page-head { grid-template-columns: auto 1fr auto; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }

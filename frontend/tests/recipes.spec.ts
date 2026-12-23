@@ -1,4 +1,4 @@
-import { expect, test } from "./kitchen";
+import { expect, expectNoSidewaysScroll, expectThumbSized, SIZES, test } from "./kitchen";
 
 const TEXT = "Linsgryta\nIngredienser\nGryta\n3 dl linser\nsalt\nGör så här\nKoka linserna.";
 const DRAFT = {
@@ -126,11 +126,87 @@ test("a refused save says why and keeps what was written", async ({ page, server
   await expect(page.getByLabel("Name of the dish")).toHaveValue("Lax i ugn");
 });
 
-test("a photo of one's own takes the place of the drawing, in this browser only", async ({ page, server }) => {
+test("without a photo the recipe has its plate, and nothing is offered that the server can't do", async ({ page }) => {
+  await page.goto("/recipes/2");
+  await expect(page.locator(".recipe-hero .plate")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a photo" })).toHaveCount(0);
+  await page.goto("/shopping");
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect(page.getByText("Invite")).toHaveCount(0);
+});
+
+for (const viewport of SIZES) {
+  test.describe(`${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("a photograph is the recipe's picture, with its source", async ({ page, server }) => {
+      server.recipes[1].photo = { url: "/api/recipes/2/photo", credit: "example.se" };
+      await page.goto("/recipes/2");
+      const photo = page.getByRole("img", { name: "Photo of Linssoppa" });
+      await expect(photo).toBeVisible();
+      expect((await photo.boundingBox())!.height).toBeGreaterThan(viewport.height * 0.5);
+      await expect(page.getByText("Photo: example.se")).toBeVisible();
+      await expect(page.locator(".recipe-hero .plate")).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("link", { name: "Start cooking" })).toBeInViewport({ ratio: 1 });
+      await expectNoSidewaysScroll(page);
+      await expectThumbSized(page);
+      await page.goto("/recipes"); // lists keep the drawings
+      await expect(page.locator(".menu .plate")).toHaveCount(3);
+    });
+  });
+}
+
+test("a photo that won't load gives way to the plate", async ({ page, server }) => {
+  server.recipes[1].photo = { url: "/api/recipes/2/photo", credit: null };
+  server.answers["GET /api/recipes/2/photo"] = { status: 404, json: {} };
+  await page.goto("/recipes/2");
+  await expect(page.locator(".recipe-hero .plate")).toBeVisible();
+});
+
+test("where the server keeps photos, one is added and removed", async ({ page, server }) => {
+  server.recipes[2].photo = null;
   await page.goto("/recipes/3");
-  await page.getByRole("button", { name: "More", exact: false }).first().click();
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-  await page.getByLabel("Photo of the dish").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: png });
-  await expect(page.locator(".recipe-hero .photo")).toBeVisible();
-  expect(server.writes).toEqual([]);
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await expect(page.getByRole("img", { name: "Photo of Pannkakor" })).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Remove the photo" }).click();
+  await expect(page.locator(".recipe-hero .plate")).toBeVisible();
+  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/3/photo", "DELETE /api/recipes/3/photo"]);
+});
+
+test("a change starts from the newest version, and says when someone else changed it meanwhile", async ({ page, server }) => {
+  await page.goto("/recipes/3"); // now there is a copy on this device
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pannkakor");
+  server.recipes[2].title = "Pannkakor med sylt";
+  await page.goto("/recipes/3/edit");
+  await expect(page.getByLabel("Name of the dish")).toHaveValue("Pannkakor med sylt");
+  await page.getByLabel(/^Method/).fill("Stek.");
+  await expect(page.getByText("changed somewhere else")).toHaveCount(0);
+  server.recipes[2].title = "Pannkakor med bär";
+  await page.reload();
+  await expect(page.getByText("This recipe was changed somewhere else")).toBeVisible();
+  await expect(page.getByLabel(/^Method/)).toHaveValue("Stek.");
+});
+
+test("a recipe that is saved is not saved twice when the list can't be fetched after", async ({ page, server }) => {
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn");
+  server.answers["GET /api/recipes"] = { status: 503, json: { error: "Busy" } };
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gröt");
+  expect(server.writes).toHaveLength(1);
+});
+
+test("a recipe that can't be fetched says so and can be tried again, a deleted one is gone", async ({ page, server }) => {
+  server.answers["GET /api/recipes/1"] = { status: 503, json: { error: "Busy" } };
+  await page.goto("/recipes/1");
+  await expect(page.getByRole("alert")).toContainText("no answer from the server");
+  delete server.answers["GET /api/recipes/1"];
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
+  await page.goto("/recipes/99");
+  await expect(page.getByRole("heading", { name: "That recipe is gone" })).toBeVisible();
 });

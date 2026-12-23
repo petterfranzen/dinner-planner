@@ -69,7 +69,7 @@ export function PlanSheet({ week, days, from, onClose }: Props) {
             const off = skipped.includes(d.day);
             return (
               <li key={d.day} data-skipped={off || undefined}>
-                <DishArt dish={dish} photoOf={idea.recipe.id} />
+                <DishArt dish={dish} />
                 <div>
                   <p className="idea-day">{dayName(d.iso)}</p>
                   <h3 lang={langOf(idea.recipe.title)}>{idea.recipe.title}</h3>

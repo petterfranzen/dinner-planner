@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { api, type AuthUser } from "../api/client";
 import { unsaved } from "../kitchen/draft";
-import { clearPhotos } from "../lib/photos";
 import { clearScope } from "../lib/store";
 import { applyTheme, currentTheme, type Theme } from "../ui/theme";
 import { Icon, Sheet } from "../ui/bits";
@@ -19,9 +18,8 @@ export function AccountSheet({ user, onClose, onSignedOut }: { user: AuthUser | 
 
   const leave = (request: Promise<unknown>, message: string) =>
     request.then(
-      async () => {
+      () => {
         clearScope();
-        await clearPhotos().catch(() => {});
         onSignedOut();
       },
       () => setError(message),

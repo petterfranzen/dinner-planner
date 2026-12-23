@@ -1,5 +1,5 @@
 import { dayAndMonth, dayName, dayShort } from "../dateUtils";
-import { dinnerOf, EATING_OUT, LEFTOVERS, setDinner, swapDinners } from "../kitchen/plan";
+import { EATING_OUT, LEFTOVERS, setDinner, swapDinners } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
 import { cap, langOf } from "../lib/text";
 import { DishArt, Icon, Link, Sheet, Stepper } from "../ui/bits";
@@ -39,7 +39,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
           {dinner.kind === "leftovers" && <p>{LEFTOVERS}</p>}
           {dinner.kind === "out" && dinner.detail && <p>{EATING_OUT}</p>}
         </div>
-        {view.dish ? <DishArt dish={view.dish} photoOf={view.recipeId} /> : dinner.kind === "out" ? <OutArt /> : <DishArt dish={{ title, foods: [] }} />}
+        {view.dish ? <DishArt dish={view.dish} /> : dinner.kind === "out" ? <OutArt /> : <DishArt dish={{ title, foods: [] }} />}
       </header>
 
       {dinner.kind === "recipe" && (
@@ -88,16 +88,6 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
             </button>
           </li>
         )}
-        {view.others.map((entry) => {
-          const other = dinnerOf(entry);
-          return other.kind === "none" ? null : (
-            <li key={entry.id}>
-              <button onClick={() => void setDinner(week, view.day, null, `${other.title} is off.`, entry.meal_type)}>
-                <Icon name="close" /> Remove {entry.meal_type}: {other.title}
-              </button>
-            </li>
-          );
-        })}
         <li>
           <button
             onClick={() => {

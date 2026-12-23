@@ -53,6 +53,20 @@
 .method ol { counter-reset: step; margin-top: 1.1rem; display: grid; gap: 1.6rem; }
 .method li { counter-increment: step; position: relative; padding-left: 2.8rem; font-size: 1.1875rem; line-height: 1.5; max-width: 40rem; text-wrap: pretty; }
 .method li::before { content: counter(step); position: absolute; left: 0; top: -0.1rem; font: 400 2.2rem/1 var(--serif); color: var(--accent); }
+.add-photo { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem; margin-top: 0.75rem; border-radius: 3rem; color: var(--ink-2); font-size: var(--t-small); font-weight: 600; }
+
+/* A photograph is the page's picture: as large as the screen allows, its edge brushed into the paper. */
+.recipe-photo { position: relative; margin: 0; }
+.recipe-photo img { display: block; width: 100%; object-fit: cover; background: var(--paper-2); }
+.recipe-photo figcaption { font-size: 0.8125rem; color: var(--ink-2); }
+@media (max-width: 899px) {
+  [data-photo] .recipe-hero { padding-top: 0; }
+  .recipe-photo { align-self: stretch; margin: 0 calc(var(--edge) * -1); }
+  .recipe-photo img { height: min(118vw, 58dvh); mask: linear-gradient(#000 0 0) top / 100% calc(100% - 2.9rem) no-repeat, url("../art/edge-bottom.webp") bottom / 100% 3rem no-repeat; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 2.9rem) no-repeat, url("../art/edge-bottom.webp") bottom / 100% 3rem no-repeat; }
+  .recipe-photo figcaption { text-align: right; padding: 0 var(--edge); }
+  [data-photo] .hero-bar { position: absolute; inset: 0.75rem 0.75rem auto; margin: 0; }
+  [data-photo] .hero-text h1 { margin-top: 0.6rem; }
+}
 @media (max-width: 899px) {
   [data-screen] .top { height: 0; }
   [data-screen] .top > :not(nav) { display: none; }
@@ -60,7 +74,7 @@
 @media (min-width: 900px) {
   .recipe { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 12fr); align-items: start; }
   .recipe-hero { position: sticky; top: 0; height: 100dvh; max-height: 56rem; margin-top: -1rem; padding: 1rem 1rem 1rem var(--edge); }
-  .recipe-hero h1 { font-size: 3.9rem; max-width: 12ch; margin-top: 1.2rem; }
+  .recipe-hero h1 { font-size: 3.9rem; max-width: 12ch; margin: 1.2rem auto 0; }
   .recipe-hero h1[data-size="m"] { font-size: 3.3rem; max-width: 15ch; }
   .recipe-hero h1[data-size="s"] { font-size: 2.8rem; max-width: 17ch; }
   .recipe-hero > .art { width: min(26rem, 82%, 48dvh); margin-top: 2.2rem; }
@@ -70,6 +84,16 @@
   .recipe-hero .loose [data-place="4"] { left: 3.5rem; bottom: 22rem; }
   .recipe-hero .loose [data-place="5"] { --w: 13rem; left: -5rem; bottom: 1rem; }
   .recipe-hero .loose [data-place="6"] { right: 2rem; bottom: 4rem; --w: 6rem; }
+  .recipe[data-photo] { grid-template-rows: auto 1fr; }
+  [data-photo] .recipe-hero { display: contents; }
+  .recipe-photo { grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; }
+  .recipe-photo img { flex: 1; min-height: 0; mask: linear-gradient(#000 0 0) left / calc(100% - 2.9rem) 100% no-repeat, url("../art/edge-right.webp") right / 3rem 100% no-repeat; -webkit-mask: linear-gradient(#000 0 0) left / calc(100% - 2.9rem) 100% no-repeat, url("../art/edge-right.webp") right / 3rem 100% no-repeat; }
+  .recipe-photo figcaption { padding: 0.6rem 1.5rem 0.8rem; }
+  [data-photo] .hero-bar { grid-area: 1 / 1; align-self: start; position: sticky; top: 1rem; margin: 1rem 3.5rem 0 1rem; }
+  [data-photo] .hero-text { padding: 1.5rem 5rem 0 4rem; }
+  [data-photo] .hero-text h1 { max-width: none; }
+  [data-photo] .facts, [data-photo] .hero-actions { justify-content: flex-start; }
+  [data-photo] .recipe-body { padding-top: 3rem; }
   .recipe-body { padding: 1.5rem 5rem 6rem 4rem; gap: 3.5rem; max-width: 46rem; }
 }
 
@@ -161,7 +185,6 @@
 .welcome .hand { margin-bottom: -0.6rem; }
 .welcome-foot { position: sticky; bottom: calc(var(--bar) + env(safe-area-inset-bottom)); z-index: 4; padding: 0.9rem var(--edge); background: linear-gradient(transparent, var(--paper) 30%); }
 .welcome-foot .btn { width: 100%; min-height: 3.4rem; opacity: 1; }
-.welcome-foot .btn:disabled { background: var(--paper-2); color: var(--ink-2); }
 .sign-in { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 100dvh; overflow: clip; }
 .sign-in section { position: relative; z-index: 2; padding: 2.6rem var(--edge) 2rem; display: grid; align-content: center; gap: 1rem; justify-items: center; text-align: center; }
 .sign-in h1 { font-size: 3.3rem; line-height: 0.95; margin-top: 1.4rem; max-width: 9ch; }

@@ -42,8 +42,6 @@ export interface Dish {
 
 export interface PlatePicture {
   src: string;
-  /** An empty plate with the same border, for a photo or an initial. */
-  bare: string;
   ground: Ground;
   /** Shown on the plate when nothing in the recipe could be drawn. */
   initial: string | null;
@@ -58,12 +56,10 @@ export function plateFor({ title, foods }: Dish): PlatePicture {
   if (!plate) {
     const serving = readServing(title, foods ?? []);
     const rim = RIM[serving.ground];
-    const bare = picture(220, drawBarePlate(title), rim);
     const empty = isBare(serving);
     plate = {
       ground: serving.ground,
-      bare,
-      src: foods && !empty ? picture(220, drawPlate(title, serving), rim) : bare,
+      src: foods && !empty ? picture(220, drawPlate(title, serving), rim) : picture(220, drawBarePlate(title), rim),
       initial: foods && empty ? (title.trim().match(/\p{L}/u)?.[0].toUpperCase() ?? null) : null,
     };
     if (kept.size > 400) kept.clear();

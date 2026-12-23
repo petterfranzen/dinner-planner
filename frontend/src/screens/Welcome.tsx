@@ -18,8 +18,8 @@ export function Welcome({ name, onDone }: { name: string | null; onDone: () => v
       </header>
       <StarterShelf />
       <div className="welcome-foot">
-        <button className="btn" disabled={have === 0} onClick={onDone}>
-          {have === 0 ? "Pick at least one" : `Plan my week with ${count(have, "recipe")}`}
+        <button className={have === 0 ? "btn soft" : "btn"} onClick={onDone}>
+          {have === 0 ? "Skip to the week" : `Plan my week with ${count(have, "recipe")}`}
         </button>
       </div>
     </main>

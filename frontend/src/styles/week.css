@@ -43,6 +43,9 @@
 .day h3 { font-size: 1.4rem; line-height: 1.1; }
 .day h3[data-size="s"] { font-size: 1.2rem; }
 .day .facts + h3, .day h3 + .facts { margin-top: 0.2rem; }
+.others li { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; font-size: var(--t-small); color: var(--ink-2); }
+.others .round { width: 2.75rem; height: 2.75rem; margin: -0.25rem 0 -0.25rem 0.25rem; }
+.tonight .others { display: inline-block; margin-top: 0.6rem; }
 .faint { opacity: 0.4; filter: saturate(0.5); }
 .day[data-past] .art { opacity: 0.6; }
 .day[data-lifted] > :not(.day-label) { opacity: 0.25; }

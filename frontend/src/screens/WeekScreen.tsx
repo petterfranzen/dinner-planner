@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDays, currentWeekStart, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
 import { ideasFor, type Idea } from "../lib/ideas";
-import { cap, count, langOf } from "../lib/text";
-import { dinnerOf, loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
+import { count, langOf } from "../lib/text";
+import { finishSwap, loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf, type DayView } from "../kitchen/useKitchen";
 import { loadShopping, useShopping } from "../kitchen/shopping";
 import { Loose } from "../plate/Loose";
@@ -10,6 +10,7 @@ import { DishArt, groundOf, Icon, Link, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
 import { useCarry } from "../ui/useCarry";
 import { useWide } from "../ui/useWide";
+import { Others } from "./Others";
 import { DaySheet } from "./DaySheet";
 import { PickSheet } from "./PickSheet";
 import { PlanSheet } from "./PlanSheet";
@@ -23,6 +24,7 @@ export function WeekScreen() {
   const [open, setOpen] = useState<Open>(null);
   const [shuffles, setShuffles] = useState<Record<number, number>>({});
   const [failed, setFailed] = useState(false);
+  const [, setLooked] = useState(0);
   const wide = useWide();
   const entries = useWeek(week);
   const kitchen = useKitchen();
@@ -30,9 +32,27 @@ export function WeekScreen() {
   const today = isThisWeek ? todayIndex() : week < thisWeek ? 7 : -1;
 
   useEffect(() => {
-    setFailed(false);
-    loadWeek(week).catch(() => setFailed(true));
+    const load = () =>
+      finishSwap()
+        .then(() => loadWeek(week))
+        .then(
+          () => setFailed(false),
+          () => setFailed(true),
+        );
+    // A phone keeps the page for days: when it is looked at again, tonight is another night.
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      setLooked((n) => n + 1);
+      void load();
+    };
+    void load();
     loadHistory(week).catch(() => {});
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("online", load);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("online", load);
+    };
   }, [week]);
 
   const days = Array.from({ length: 7 }, (_, day) => viewOf(day, addDays(week, day), entries, kitchen));
@@ -71,6 +91,7 @@ export function WeekScreen() {
   const card = (view: DayView) => (
     <Day
       key={view.day}
+      week={week}
       view={view}
       now={view.day === today}
       past={view.day < today}
@@ -85,7 +106,7 @@ export function WeekScreen() {
     />
   );
 
-  const free = days.filter((d) => d.dinner.kind === "none" && d.day >= today).length;
+  const free = !entries ? 0 : days.filter((d) => d.dinner.kind === "none" && d.day >= today).length;
   const head = (
     <header className="week-head">
       <div>
@@ -126,6 +147,7 @@ export function WeekScreen() {
       )}
       {isThisWeek && entries && (
         <Tonight
+          week={week}
           view={days[today]}
           idea={perhaps[today]}
           onOpen={() => open_(days[today])}
@@ -135,10 +157,15 @@ export function WeekScreen() {
         />
       )}
       {head}
+      {!entries && !failed && (
+        <p className="none loading" role="status">
+          Loading the week…
+        </p>
+      )}
       {/* On a phone tonight has just been shown, and the days behind us come last. */}
-      <ol className="days">{(wide ? days : days.filter((d) => d.day > today)).map(card)}</ol>
+      {entries && <ol className="days">{(wide ? days : days.filter((d) => d.day > today)).map(card)}</ol>}
       <ToShop week={week} />
-      {!wide && isThisWeek && today > 0 && (
+      {!wide && entries && isThisWeek && today > 0 && (
         <section className="earlier">
           <h2>Earlier this week</h2>
           <ol className="days">{days.filter((d) => d.day < today).map(card)}</ol>
@@ -147,7 +174,7 @@ export function WeekScreen() {
 
       {carry && carried && (
         <div className="ghost" ref={(el) => el?.style.setProperty("transform", `translate(${carry.x}px, ${carry.y}px)`)} aria-hidden="true">
-          {carried.dish ? <DishArt dish={carried.dish} photoOf={carried.recipeId} /> : <OutArt />}
+          {carried.dish ? <DishArt dish={carried.dish} /> : <OutArt />}
         </div>
       )}
       {open?.sheet === "day" && (
@@ -167,15 +194,15 @@ export function WeekScreen() {
 
 /** The line under a dinner's name. */
 function factsOf({ dinner }: DayView, time: number | null): string {
-  if (dinner.kind === "recipe") return [time !== null && `About ${time} min`, `for ${dinner.servings}`].filter(Boolean).join(", ");
+  if (dinner.kind === "recipe") return [time !== null && `About ${time} min`, `for ${dinner.servings}`, dinner.note].filter(Boolean).join(", ");
   if (dinner.kind === "leftovers" && dinner.detail) return "Leftovers";
   if (dinner.kind === "out" && dinner.detail) return "Eating out";
   return "";
 }
 
-const artOf = (view: DayView, wash = true) =>
+const artOf = (view: DayView) =>
   view.dish ? (
-    <DishArt dish={view.dish} photoOf={view.recipeId} wash={wash} />
+    <DishArt dish={view.dish} />
   ) : view.dinner.kind === "out" ? (
     <OutArt />
   ) : view.dinner.kind === "none" ? null : (
@@ -183,6 +210,7 @@ const artOf = (view: DayView, wash = true) =>
   );
 
 interface TonightProps {
+  week: string;
   view: DayView;
   idea?: Idea;
   onOpen: () => void;
@@ -191,7 +219,7 @@ interface TonightProps {
   onServings: (servings: number) => void;
 }
 
-function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProps) {
+function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: TonightProps) {
   const { minutes, dish: dishFor } = useKitchen();
   const { dinner, iso } = view;
   const empty = dinner.kind === "none";
@@ -210,6 +238,7 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
           {dayName(iso)} {dayAndMonth(iso)}
           {time !== null && `, about ${time} min`}
           {dinner.kind === "recipe" && <span className="phone-only">, for {dinner.servings}</span>}
+          {dinner.kind === "recipe" && dinner.note && `, ${dinner.note}`}
           {empty && idea && `. ${idea.reason}`}
         </p>
         <div className="tonight-actions">
@@ -241,6 +270,7 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
             </>
           )}
         </div>
+        <Others view={view} week={week} />
       </div>
       <div className="tonight-art">
         {dinner.kind === "recipe" ? (
@@ -248,7 +278,7 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
             {artOf(view)}
           </Link>
         ) : empty && dish ? (
-          <DishArt dish={dish} photoOf={idea!.recipe.id} />
+          <DishArt dish={dish} />
         ) : (
           artOf(view)
         )}
@@ -259,6 +289,7 @@ function Tonight({ view, idea, onOpen, onPick, onTake, onServings }: TonightProp
 const NOTHING: string[] = [];
 
 interface DayProps {
+  week: string;
   view: DayView;
   now: boolean;
   past: boolean;
@@ -272,7 +303,7 @@ interface DayProps {
   onShuffle: () => void;
 }
 
-function Day({ view, now, past, idea, lift, lifted, target, onOpen, onPick, onTake, onShuffle }: DayProps) {
+function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick, onTake, onShuffle }: DayProps) {
   const { minutes, dish: dishFor } = useKitchen();
   const { dinner, iso, title } = view;
   const facts = factsOf(view, dinner.kind === "recipe" ? minutes(dinner.id) : null);
@@ -301,6 +332,7 @@ function Day({ view, now, past, idea, lift, lifted, target, onOpen, onPick, onTa
           ) : (
             <p className="facts">{past ? "Nothing was planned" : "Free"}</p>
           )}
+          <Others view={view} week={week} />
           {!past && (
             <div className="day-actions">
               {suggested && (
@@ -319,7 +351,7 @@ function Day({ view, now, past, idea, lift, lifted, target, onOpen, onPick, onTa
             </div>
           )}
         </div>
-        <div className="day-art">{suggested && <DishArt dish={dishFor(suggested.recipe)} photoOf={suggested.recipe.id} className="faint" />}</div>
+        <div className="day-art">{suggested && <DishArt dish={dishFor(suggested.recipe)} className="faint" />}</div>
       </li>
     );
   }
@@ -333,14 +365,7 @@ function Day({ view, now, past, idea, lift, lifted, target, onOpen, onPick, onTa
           </button>
         </h3>
         {facts && <p className="facts">{facts}</p>}
-        {view.others.map((entry) => {
-          const other = dinnerOf(entry);
-          return other.kind === "none" ? null : (
-            <p className="facts" key={entry.id}>
-              {cap(entry.meal_type)}: {other.title}
-            </p>
-          );
-        })}
+        <Others view={view} week={week} />
       </div>
       <div className="day-art">{artOf(view)}</div>
       {!past && (
