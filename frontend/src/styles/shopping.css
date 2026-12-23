@@ -1,0 +1,53 @@
+.shop-week { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.shop-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.shopping > .lead { padding: 0 var(--edge) 0.5rem; }
+.shopping > .notice { margin-bottom: 1.25rem; }
+.shop-progress { padding: 0 var(--edge); }
+.shop-progress p { display: flex; justify-content: space-between; margin-top: 0.5rem; }
+progress { appearance: none; display: block; width: 100%; height: 0.6rem; border: 0; border-radius: 1rem; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; transition: width 0.3s var(--ease); }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
+.aisles section, .basket { padding-top: 1.75rem; break-inside: avoid; }
+.aisles h2, .basket h2 { padding: 0 var(--edge) 0.4rem; font-size: 1.6rem; }
+.items li { display: flex; }
+.items li > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 2.4rem; align-items: center; gap: 1rem; min-height: 3.9rem; padding: 0.45rem var(--edge); text-align: left; }
+.items li + li > button:first-child { background: linear-gradient(var(--line), var(--line)) var(--edge) 0 / calc(100% - 2 * var(--edge)) 1px no-repeat; }
+.item-name { font-size: 1.25rem; line-height: 1.2; }
+.item-name small { display: block; margin-top: 0.1rem; font-size: 0.875rem; color: var(--ink-2); }
+.item-amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.items .tick { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink-2); color: transparent; }
+[data-checking] .tick { color: var(--ink-2); }
+.items [data-on] .tick, .items button:active .tick { background: var(--action); color: var(--on-action); box-shadow: none; }
+.item-remove { width: 3rem; }
+.items li { animation: settle 0.3s var(--ease); }
+@keyframes settle { from { opacity: 0; transform: translateY(-0.4rem); } }
+.basket { margin: 2rem 1rem 0; background: var(--paper-2); border-radius: 1.6rem; padding: 1.4rem 0 0.6rem; --edge: 1.25rem; }
+.basket .item-name, .basket .item-amount { color: var(--ink-2); }
+.basket .item-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+.at-home { display: flex; gap: 0.6rem; align-items: flex-start; padding: 1.5rem var(--edge); font-size: var(--t-small); }
+.shopping { padding-bottom: 5.5rem; }
+.add-item { position: fixed; z-index: 10; inset: auto 0 calc(var(--bar) + env(safe-area-inset-bottom)); display: flex; gap: 0.6rem; padding: 0.6rem 1rem; background: var(--paper); }
+.add-item input { flex: 1; min-width: 0; height: 3rem; padding: 0 1.2rem; border: 0; border-radius: 3rem; background: var(--card); }
+.empty { position: relative; padding: 5rem var(--edge); display: grid; gap: 1rem; justify-items: center; text-align: center; }
+.empty h2 { font-size: 2.2rem; }
+.empty p { max-width: 24rem; }
+.empty .loose [data-place="1"] { --w: 5rem; left: 4%; top: 0; }
+.empty .loose [data-place="2"] { --w: 4.4rem; right: 6%; top: 0.6rem; }
+.empty .loose [data-place="3"] { --w: 6rem; left: 12%; bottom: -2rem; --turn: 40deg; }
+.empty .loose [data-place="4"] { --w: 3.6rem; right: 12%; bottom: 0; }
+.empty .loose [data-place="5"] { --w: 7rem; left: -4rem; bottom: 6rem; --soft: 4px; }
+.empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; --soft: 4px; }
+.household { display: grid; gap: 0.75rem; justify-items: start; margin: 0 1rem 0.5rem; padding: 1.25rem; background: var(--card); border-radius: 1.4rem; }
+@media (min-width: 900px) {
+  .shopping { padding-bottom: 6rem; }
+  .shopping .page-head { grid-template-columns: auto 1fr auto; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }
+  .aisles { columns: 3 19rem; column-gap: 1.5rem; padding: 0 calc(var(--edge) - 1.25rem); --edge: 1.25rem; }
+  .shopping > .aisles { padding: 0 1.75rem; }
+  .aisles .items li > button:first-child { min-height: 3.5rem; }
+  .item-name { font-size: 1.125rem; }
+  .basket { margin-inline: 3rem; }
+  .add-item { justify-content: center; }
+  .add-item input { max-width: 28rem; }
+  .empty { padding: 7rem var(--edge); }
+}

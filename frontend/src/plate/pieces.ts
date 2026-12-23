@@ -1,0 +1,296 @@
+/**
+ * The food a plate is drawn from. A piece is one flat shape around
+ * 0,0; `size` is how much room it takes in a 400 unit plate. Everything is
+ * plain SVG text built from numbers and fixed colours: nothing the user typed
+ * ends up in it. ./render gives the shapes light and shadow.
+ */
+export type Rng = () => number;
+
+export interface Piece {
+  size: number;
+  /** How closely pieces lie in a pile; below 1 they overlap. */
+  pack: number;
+  /** Most pieces in one pile. */
+  max: number;
+  /** Long pieces lie side by side instead of at random angles. */
+  bundle?: boolean;
+  draw: (r: Rng) => string;
+}
+
+const n = (value: number) => Math.round(value * 10) / 10;
+const pick = <T,>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
+
+export const circle = (x: number, y: number, radius: number, fill: string, extra = "") =>
+  `<circle cx="${n(x)}" cy="${n(y)}" r="${n(radius)}" fill="${fill}" ${extra}/>`;
+export const ellipse = (x: number, y: number, rx: number, ry: number, fill: string, extra = "") =>
+  `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(rx)}" ry="${n(ry)}" fill="${fill}" ${extra}/>`;
+export const path = (d: string, fill: string, extra = "") => `<path d="${d}" fill="${fill}" ${extra}/>`;
+export const line = (d: string, stroke: string, width: number, extra = "") =>
+  `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+export const at = (x: number, y: number, angle: number, body: string, scale = 1) =>
+  `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(angle)})${scale === 1 ? "" : ` scale(${n(scale * 100) / 100})`}">${body}</g>`;
+
+/** The same, as a thing of its own: lit from the upper left, with its shadow on what lies below (see ./render). */
+export const lit = (x: number, y: number, angle: number, body: string, scale = 1) =>
+  `<g filter="url(#lit)" transform="translate(${n(x)} ${n(y)})">${at(0, 0, angle, body, scale)}</g>`;
+
+/** A closed, slightly uneven round shape, as if cut by hand. */
+export function blob(r: Rng, radius: number, uneven = 0.08, points = 9): string {
+  const ring = Array.from({ length: points }, (_, i) => {
+    const angle = (i / points) * Math.PI * 2;
+    const reach = radius * (1 - uneven + r() * uneven * 2);
+    return [Math.cos(angle) * reach, Math.sin(angle) * reach];
+  });
+  const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = mid(ring[points - 1], ring[0]);
+  let d = `M${n(start[0])} ${n(start[1])}`;
+  ring.forEach((p, i) => {
+    const end = mid(p, ring[(i + 1) % points]);
+    d += `Q${n(p[0])} ${n(p[1])} ${n(end[0])} ${n(end[1])}`;
+  });
+  return `${d}Z`;
+}
+
+const wedges = (count: number, inner: number, outer: number, fill: string) =>
+  Array.from({ length: count }, (_, i) => {
+    const from = ((i + 0.12) / count) * Math.PI * 2;
+    const to = ((i + 0.88) / count) * Math.PI * 2;
+    const p = (angle: number, reach: number) => `${n(Math.cos(angle) * reach)} ${n(Math.sin(angle) * reach)}`;
+    return path(`M${p((from + to) / 2, inner)}L${p(from, outer)}Q${p((from + to) / 2, outer * 1.16)} ${p(to, outer)}Z`, fill);
+  }).join("");
+
+const citrus = (skin: string, pith: string, flesh: string) => () =>
+  circle(0, 0, 29, skin) + circle(0, 0, 25.5, pith) + wedges(8, 3.5, 20.5, flesh);
+
+const leafShape = (length: number, width: number) =>
+  `M0 ${n(length / 2)}C${n(-width)} ${n(length / 5)} ${n(-width * 0.8)} ${n(-length / 3)} 0 ${n(-length / 2)}C${n(width * 0.8)} ${n(-length / 3)} ${n(width)} ${n(length / 5)} 0 ${n(length / 2)}Z`;
+const leaf = (length: number, width: number, fill: string, vein: string) =>
+  path(leafShape(length, width), fill) + line(`M0 ${n(length / 2)}L0 ${n(-length / 3)}`, vein, 2);
+
+function sprig(r: Rng, colour: string): string {
+  let out = line("M0 34Q4 4 -2 -34", colour, 3);
+  for (let i = 0; i < 9; i++) {
+    const y = 24 - i * 6.6;
+    const reach = 24 - i * 1.7;
+    for (const side of [-1, 1]) {
+      const x = side * reach * (0.8 + r() * 0.35);
+      out += line(`M0 ${n(y)}Q${n(x * 0.5)} ${n(y - 3)} ${n(x)} ${n(y - 13)}`, colour, 2);
+      out += line(`M${n(x * 0.55)} ${n(y - 5)}L${n(x * 0.42)} ${n(y - 15)}`, colour, 1.8);
+    }
+  }
+  return out;
+}
+
+const slab = (w: number, h: number, bend = 0.3) =>
+  `M${-w / 2} ${n(-h * 0.2)}C${-w / 2} ${-h / 2} ${-w * bend} ${-h / 2} 0 ${-h / 2}C${w * 0.35} ${-h / 2} ${w / 2} ${n(-h * 0.35)} ${w / 2} ${n(h * 0.05)}C${w / 2} ${n(h * 0.4)} ${w * 0.3} ${h / 2} 0 ${h / 2}C${-w * 0.35} ${h / 2} ${-w / 2} ${n(h * 0.35)} ${-w / 2} ${n(-h * 0.2)}Z`;
+
+export const PIECES = {
+  salmon: {
+    size: 78, pack: 0.8, max: 2, bundle: true,
+    draw: () =>
+      path(slab(150, 66), "#d9694a", 'transform="translate(0 5)"') +
+      path(slab(150, 62), "#f2936f") +
+      [-48, -26, -4, 18, 40].map((x) => line(`M${x} -22Q${x + 17} 0 ${x - 2} 22`, "#fbc4a6", 3.6)).join(""),
+  },
+  whitefish: {
+    size: 46, pack: 0.95, max: 6,
+    draw: (r) => path(slab(56, 40), "#e4dccb", 'transform="translate(0 4)"') + path(slab(56, 38), "#fffaf0") + line(`M-12 -11Q${n(-4 + r() * 4)} 0 -12 11M6 -12Q14 0 6 12`, "#e4d8c0", 2.6),
+  },
+  shrimp: {
+    size: 40, pack: 0.95, max: 6,
+    draw: () =>
+      line("M-15 12A19 19 0 1 1 15 12", "#ee7f62", 15) +
+      line("M-15 12A19 19 0 1 1 15 12", "#f9ad92", 7, 'stroke-dasharray="7 6.5"') +
+      path("M12 8L27 12 20 24 10 17Z", "#dd6245"),
+  },
+  meatball: {
+    size: 42, pack: 0.93, max: 8,
+    draw: (r) => path(blob(r, 23, 0.05), "#6f3b20") + path(blob(r, 20, 0.05), "#8d5130", 'transform="translate(-1 -2.5)"') + line("M-11 -7Q-6 -15 3 -15", "#c08457", 3.6),
+  },
+  chicken: {
+    size: 60, pack: 0.86, max: 4,
+    draw: () => path(slab(82, 54), "#b9752a", 'transform="translate(0 4)"') + path(slab(82, 52), "#e0a04a") + line("M-24 -14L-12 16M-6 -19L8 19M14 -18L25 11", "#a8611f", 4.4),
+  },
+  drumstick: {
+    size: 88, pack: 0.8, max: 2,
+    draw: () =>
+      line("M34 30L58 52", "#fbf1dc", 13) + circle(62, 49, 8.5, "#fbf1dc") + circle(55, 59, 8.5, "#fbf1dc") +
+      path("M46 40C30 52 2 44 -22 28C-54 8 -58 -30 -34 -46C-8 -62 26 -44 38 -16C46 4 56 26 46 40Z", "#a9631f") +
+      path("M42 34C28 44 4 38 -19 23C-48 4 -52 -28 -32 -42C-9 -56 22 -40 33 -14C41 6 50 24 42 34Z", "#d58f3a") +
+      line("M-33 -18Q-26 -35 -7 -34", "#f1bd6c", 6),
+  },
+  beef: {
+    size: 58, pack: 0.8, max: 4, bundle: true,
+    draw: () => path(slab(80, 46), "#4c2518") + path(slab(67, 34), "#b5524a") + path(slab(48, 20), "#d4766a"),
+  },
+  sausage: {
+    size: 34, pack: 0.95, max: 9,
+    draw: (r) => `<rect x="-24" y="-9" width="48" height="18" rx="8" fill="#b8493a"/><rect x="-24" y="-9" width="48" height="13" rx="6.5" fill="${pick(r, ["#e07a63", "#e58a70"])}"/>`,
+  },
+  bacon: {
+    size: 40, pack: 0.8, max: 5, bundle: true,
+    draw: () =>
+      line("M-34 0Q-25 -14 -15 0T4 0T23 0T38 -4", "#9c3426", 19) + line("M-34 -2Q-25 -16 -15 -2T4 -2T23 -2T38 -6", "#e9a48b", 5.5) + line("M-34 5Q-25 -9 -15 5T4 5T23 5T38 1", "#c95a43", 4),
+  },
+  halloumi: {
+    size: 56, pack: 0.86, max: 5,
+    draw: () => '<rect x="-32" y="-19" width="64" height="42" rx="7" fill="#c98d2f"/><rect x="-32" y="-23" width="64" height="41" rx="7" fill="#f7dc93"/>' + line("M-19 -14L-9 11M-3 -15L7 12M13 -14L22 10", "#b87a22", 5),
+  },
+  egg: {
+    size: 48, pack: 1, max: 3,
+    draw: (r) => path(blob(r, 28, 0.09), "#fffdf6") + circle(1, 1, 12.5, "#f3a922") + line("M-5 -3Q-2 -8 4 -7", "#fbd477", 3),
+  },
+  potato: {
+    size: 44, pack: 0.92, max: 9,
+    draw: (r) => path(blob(r, 25, 0.09), "#d59a35") + path(blob(r, 21.5, 0.09), "#f6d47c", 'transform="translate(0 -2)"') + line(`M-10 ${n(-3 + r() * 5)}Q-3 -9 8 -7`, "#fdeab3", 3.6),
+  },
+  wedge: {
+    size: 44, pack: 0.86, max: 9,
+    draw: () => path("M-34 6C-20 -20 18 -22 34 4C20 18 -18 20 -34 6Z", "#c4822a") + path("M-32 3C-18 -17 17 -19 31 1C17 7 -17 9 -32 3Z", "#f8d680") + line("M-17 -3Q0 -10 17 -4", "#fdecb9", 3),
+  },
+  mash: {
+    size: 130, pack: 1, max: 1,
+    draw: (r) =>
+      path(blob(r, 72, 0.08, 11), "#e2bd6a") + path(blob(r, 67, 0.08, 11), "#fae6a8", 'transform="translate(0 -3)"') +
+      line("M-38 6C-38 -34 34 -40 38 -4C40 26 -14 32 -18 6C-20 -14 14 -16 16 0", "#e6c471", 5) +
+      '<rect x="-11" y="-9" width="23" height="19" rx="4" fill="#f7c638" transform="rotate(14)"/>',
+  },
+  rice: {
+    size: 130, pack: 1, max: 1,
+    draw: (r) => {
+      let out = path(blob(r, 70, 0.07, 12), "#ddd3bd") + path(blob(r, 67, 0.07, 12), "#fffcf3", 'transform="translate(0 -3)"');
+      for (let i = 0; i < 46; i++) {
+        const reach = 60 * Math.sqrt((i + 0.5) / 46);
+        const angle = i * 2.4;
+        const [x, y] = [Math.cos(angle) * reach, Math.sin(angle) * reach - 3];
+        const a = r() * Math.PI;
+        out += line(`M${n(x - Math.cos(a) * 3.6)} ${n(y - Math.sin(a) * 3.6)}L${n(x + Math.cos(a) * 3.6)} ${n(y + Math.sin(a) * 3.6)}`, "#d9ccaf", 3);
+      }
+      return out;
+    },
+  },
+  bean: {
+    size: 26, pack: 0.62, max: 7, bundle: true,
+    draw: (r) => {
+      const bend = n(-10 + r() * 20);
+      return line(`M-47 0Q0 ${bend} 47 0`, "#476b2a", 9.5) + line(`M-43 -1.6Q0 ${n(bend - 1.6)} 41 -1.6`, "#8fb04c", 3);
+    },
+  },
+  blackbean: { size: 22, pack: 0.9, max: 24, draw: () => ellipse(0, 0, 12.5, 8.5, "#2c1f2a") + line("M-5 -3Q0 -6 5 -3", "#8f7f91", 2.4) },
+  lentil: { size: 17, pack: 0.95, max: 26, draw: (r) => circle(0, 0, 7.5, pick(r, ["#d9642b", "#ec8a3e", "#c9531f"])) },
+  pea: { size: 18, pack: 0.92, max: 34, draw: (r) => circle(0, 0, 9, pick(r, ["#7ba23b", "#8db54a"])) + line("M-3.5 -3Q-1 -5.5 2 -5", "#cfe08f", 2.2) },
+  corn: { size: 17, pack: 0.92, max: 24, draw: () => '<rect x="-7" y="-7" width="14" height="14" rx="5" fill="#f3b92c"/>' },
+  carrot: {
+    size: 34, pack: 0.95, max: 9,
+    draw: (r) => path(blob(r, 18.5, 0.05), "#cf5c1c") + path(blob(r, 16, 0.05), "#f08a35", 'transform="translate(0 -1.5)"') + circle(0, -1.5, 6.5, "#f8ae5c"),
+  },
+  tomato: {
+    size: 44, pack: 0.95, max: 6,
+    draw: () => circle(0, 0, 24, "#b8291c") + circle(0, -1, 21.5, "#e34a33") + wedges(5, 5, 16.5, "#f58c6b"),
+  },
+  cherry: { size: 34, pack: 0.95, max: 12, draw: (r) => path(blob(r, 18, 0.05), "#b8291c") + path(blob(r, 15.5, 0.05), "#e64f35", 'transform="translate(-.5 -2)"') + line("M-8 -7Q-4 -12 3 -11", "#fbb49b", 3.2) },
+  cucumber: {
+    size: 40, pack: 0.9, max: 8,
+    draw: () =>
+      circle(0, 0, 21, "#3f7038") + circle(0, 0, 18, "#dcebb4") + circle(0, 0, 11, "#c5dc92") +
+      Array.from({ length: 6 }, (_, i) => at(Math.cos(i * 1.047) * 7, Math.sin(i * 1.047) * 7, i * 60, ellipse(0, 0, 2.8, 1.4, "#f7fbe4"))).join(""),
+  },
+  avocado: {
+    size: 58, pack: 0.95, max: 3,
+    draw: () =>
+      path("M0 -38C16 -38 26 -12 26 8C26 26 14 36 0 36C-14 36 -26 26 -26 8C-26 -12 -16 -38 0 -38Z", "#35552c") +
+      path("M0 -33C12 -33 21 -11 21 8C21 22 12 31 0 31C-12 31 -21 22 -21 8C-21 -11 -12 -33 0 -33Z", "#dbe58c") +
+      circle(0, 10, 12, "#7a4323") + line("M-6 6Q-3 1 3 2", "#b87a4b", 3),
+  },
+  broccoli: {
+    size: 52, pack: 0.86, max: 6,
+    draw: (r) =>
+      path("M-7 4L7 4 11 30Q0 36 -11 30Z", "#a9c46a") +
+      [[-15, 0, 14], [15, 0, 14], [0, -13, 16], [-9, -6, 13], [9, -6, 13]].map(([x, y, s]) => circle(x, y, s, "#4d7a34")).join("") +
+      Array.from({ length: 9 }, () => circle(-20 + r() * 40, -23 + r() * 24, 2.7, "#86ac4e")).join(""),
+  },
+  mushroom: {
+    size: 44, pack: 0.9, max: 7,
+    draw: () => path("M-7 -2L7 -2 9 22Q0 28 -9 22Z", "#f0e0c6") + path("M-24 0C-24 -20 -10 -25 0 -25C10 -25 24 -20 24 0C15 7 -15 7 -24 0Z", "#a97850") + path("M-19 -1C-12 -8 12 -8 19 -1C11 3 -11 3 -19 -1Z", "#6e472c"),
+  },
+  aubergine: {
+    size: 78, pack: 0.84, max: 2, bundle: true,
+    draw: () =>
+      path("M-76 0C-70 -13 -30 -30 14 -31C54 -32 76 -16 76 1C76 20 52 33 14 32C-30 31 -70 13 -76 0Z", "#43204a") +
+      path("M-62 0C-52 -10 -24 -23 13 -24C46 -25 67 -13 67 1C67 16 44 26 13 25C-24 24 -52 10 -62 0Z", "#c9772f") +
+      line("M-36 -10L-20 12M-18 -16L2 17M2 -19L22 19M22 -19L42 16M42 -16L56 8M-20 -10L-38 9M2 -16L-20 16M22 -19L0 19M42 -17L22 19M56 -9L42 15", "#8f4a1c", 3) +
+      Array.from({ length: 8 }, (_, i) => ellipse(-36 + i * 12, ((i * 7) % 5) * 5 - 10, 3.6, 2.2, "#fdf0cf")).join(""),
+  },
+  onion: {
+    size: 42, pack: 0.8, max: 5,
+    draw: () => `<circle r="20" fill="none" stroke="#a63f6b" stroke-width="6"/><circle r="19" fill="none" stroke="#f0bfd0" stroke-width="2.6"/><circle r="10.5" fill="none" stroke="#c9668d" stroke-width="4"/>`,
+  },
+  yellowonion: {
+    size: 40, pack: 0.72, max: 8,
+    draw: () => line("M-19 9A21 21 0 0 1 19 9", "#b9772a", 7) + line("M-19 7A21 21 0 0 1 19 7", "#efbf69", 3) + line("M-10 13A11 11 0 0 1 10 13", "#d39a45", 5),
+  },
+  leek: { size: 28, pack: 0.9, max: 8, draw: () => circle(0, 0, 14, "#8db259") + circle(0, 0, 11, "#e5efbc") + '<circle r="6.5" fill="none" stroke="#a9c873" stroke-width="2.4"/>' },
+  olive: { size: 26, pack: 0.95, max: 8, draw: () => circle(0, 0, 13, "#4a3a4e") + circle(0, 0, 5, "#c9b9a4") + line("M-8 -5Q-5 -9 0 -9.5", "#9584a0", 2.4) },
+  berry: { size: 21, pack: 0.93, max: 14, draw: () => circle(0, 0, 11, "#35457e") + circle(0, -1, 9, "#4c61a6") + path("M0 -5L1.6 -2 5 -1.6 2.5 .8 3 4 0 2.5 -3 4 -2.5 .8 -5 -1.6 -1.6 -2Z", "#2b3767") },
+  lingon: { size: 15, pack: 0.9, max: 22, draw: (r) => circle(0, 0, 8, pick(r, ["#b01f2e", "#cc3340"])) + circle(-2.5, -2.8, 2, "#f0a1a0") },
+  beet: { size: 42, pack: 0.9, max: 6, draw: () => circle(0, 0, 22, "#6d1440") + circle(0, -1, 19, "#9c2257") + '<circle cy="-1" r="12" fill="none" stroke="#c9507f" stroke-width="3"/>' },
+  lemon: { size: 50, pack: 0.86, max: 3, draw: citrus("#e9b21c", "#fff3bf", "#f7ce45") },
+  lime: { size: 50, pack: 0.86, max: 2, draw: citrus("#5f9135", "#eef6cb", "#a9cc5b") },
+  cheese: { size: 34, pack: 0.9, max: 8, draw: (r) => path(`M-17 11L${n(-2 + r() * 8)} -14 18 11Z`, "#d99e28") + path(`M-17 7L${n(-2 + r() * 8)} -16 18 7Z`, "#fbd569") },
+  shaving: { size: 30, pack: 0.9, max: 7, draw: (r) => path(slab(38, 13 + r() * 5), "#fff0b8") + line("M-13 0Q0 5 13 -1", "#e5c876", 2) },
+  dill: { size: 60, pack: 0.8, max: 3, draw: (r) => sprig(r, "#4d7a2f") },
+  thyme: {
+    size: 50, pack: 0.8, max: 2,
+    draw: () => line("M0 32Q5 0 -2 -32", "#6b7a3c", 2.6) + Array.from({ length: 7 }, (_, i) => ellipse(-8, 22 - i * 8, 5.5, 3, "#7f9a49") + ellipse(8, 19 - i * 8, 5.5, 3, "#7f9a49")).join(""),
+  },
+  basil: { size: 42, pack: 0.8, max: 4, draw: () => leaf(54, 25, "#3f7d35", "#7fb35a") },
+  mint: {
+    size: 40, pack: 0.8, max: 4,
+    draw: () => at(-9, 6, -48, leaf(34, 14, "#3c8052", "#8cc295")) + at(9, 6, 48, leaf(34, 14, "#3c8052", "#8cc295")) + at(0, -9, 0, leaf(38, 16, "#4d9662", "#a3d1a9")),
+  },
+  parsley: {
+    size: 26, pack: 0.9, max: 7,
+    draw: (r) => `<g transform="rotate(${n(r() * 360)})">` + [0, 120, 240].map((a) => at(0, 0, a, ellipse(0, -8, 6, 8.5, "#4f8a37"))).join("") + circle(0, 0, 2.5, "#a6cf73") + "</g>",
+  },
+  cream: { size: 50, pack: 1, max: 1, draw: (r) => path(blob(r, 29, 0.1), "#e8dcc4", 'transform="translate(0 4)"') + path(blob(r, 28, 0.1), "#fffdf7") + line("M-12 2C-12 -12 12 -13 13 0C13 10 -3 10 -3 2", "#e5d8bd", 3.4) },
+  sesame: { size: 13, pack: 1, max: 16, draw: () => ellipse(0, 0, 3.6, 2.2, "#fdf3d8") },
+} satisfies Record<string, Piece>;
+
+export type PieceName = keyof typeof PIECES;
+
+/** Whole ingredients, drifting around a dish's name. Drawn in a 200 unit square. */
+export const WHOLE = {
+  tomato: () =>
+    path("M0 -58C44 -72 82 -40 80 8C78 54 42 78 0 78C-42 78 -78 54 -80 8C-82 -40 -44 -72 0 -58Z", "url(#red)") +
+    path("M0 -50C-10 -62 -36 -66 -48 -56C-34 -50 -22 -46 -14 -42C-24 -34 -28 -22 -26 -12C-16 -20 -6 -30 0 -38C6 -30 16 -20 28 -14C28 -26 24 -36 14 -43C24 -46 38 -50 50 -58C36 -66 12 -62 0 -50Z", "#4d7d33") +
+    line("M0 -48Q2 -66 12 -78", "#5b8a3c", 8),
+  lemon: () => path("M-92 10C-88 -2 -80 -8 -72 -18C-50 -52 14 -62 52 -36C70 -24 76 -16 92 -14C94 0 84 10 76 22C54 56 -12 66 -52 42C-70 32 -78 18 -92 10Z", "url(#yellow)"),
+  lemonhalf: () => circle(0, 0, 76, "#eab61f") + circle(0, 0, 68, "#fff6cf") + wedges(9, 9, 56, "#f8d24e") + circle(0, 0, 6, "#fff6cf"),
+  limehalf: () => circle(0, 0, 70, "#5f9135") + circle(0, 0, 63, "#eef6cb") + wedges(9, 8, 52, "#a9cc5b") + circle(0, 0, 6, "#eef6cb"),
+  potato: () => path("M-74 6C-80 -34 -40 -58 2 -54C46 -52 84 -30 80 12C76 48 34 62 -8 58C-46 56 -70 42 -74 6Z", "url(#earth)") + [[-38, -18], [22, -28], [46, 14], [-10, 28]].map(([x, y]) => ellipse(x, y, 6, 3.5, "#a8763a")).join(""),
+  carrot: () =>
+    [-28, -10, 8, 24].map((x, i) => line(`M0 -56Q${x / 2} -76 ${x} ${-90 + (i % 2) * 8}`, "#55883a", 7)).join("") +
+    path("M-26 -52C-14 -64 14 -64 26 -52C30 -18 18 46 2 94C0 98 -2 98 -4 94C-20 46 -32 -18 -26 -52Z", "url(#orange)") +
+    line("M-22 -28Q-10 -24 -2 -27M20 -6Q10 -2 4 -5M-15 22Q-8 25 -2 23M12 38Q7 41 3 40", "#c95a17", 4),
+  onion: () => onionBody("#b9702a", "#d9973f"),
+  redonion: () => onionBody("#7b2250", "#a63f72"),
+  garlic: () =>
+    path("M0 -78C6 -56 14 -46 34 -34C66 -14 74 24 54 48C38 66 -38 66 -54 48C-74 24 -66 -14 -34 -34C-14 -46 -6 -56 0 -78Z", "#fbf3ea") +
+    line("M-3 -50C-30 -20 -34 24 -22 58M3 -50C30 -20 34 24 22 58M0 -44V60", "#dcc6cf", 3.5),
+  chilli: () =>
+    line("M-62 -50Q-80 -58 -84 -74", "#5b8a3c", 9) +
+    path("M-74 -44C-56 -66 -26 -54 0 -28C28 0 54 34 92 40C64 62 10 48 -26 22C-56 0 -82 -20 -74 -44Z", "url(#red)") + path("M-80 -36C-80 -56 -62 -66 -44 -60C-54 -48 -64 -38 -80 -36Z", "#5b8a3c"),
+  egg: () => path("M0 -70C32 -70 56 -22 56 12C56 46 32 66 0 66C-32 66 -56 46 -56 12C-56 -22 -32 -70 0 -70Z", "url(#shell)"),
+  aubergine: () =>
+    path("M-34 -60C-6 -78 26 -58 46 -18C70 26 60 74 20 80C-22 86 -56 50 -62 4C-64 -22 -56 -44 -34 -60Z", "url(#plum)") + path("M-50 -38C-52 -60 -40 -76 -26 -88L-14 -80C-16 -74 -14 -68 -6 -62C2 -58 6 -50 2 -42C-10 -50 -34 -50 -50 -38Z", "#5f8a42"),
+} as const;
+
+function onionBody(edge: string, body: string): string {
+  return (
+    path("M0 -82C4 -58 18 -50 40 -36C76 -14 80 34 46 56C20 72 -20 72 -46 56C-80 34 -76 -14 -40 -36C-18 -50 -4 -58 0 -82Z", body) +
+    line("M-4 -52C-44 -22 -52 26 -28 62M4 -52C44 -22 52 26 28 62M0 -48C-12 -10 -12 30 0 66M-2 -50C-70 -10 -70 30 -44 54M2 -50C70 -10 70 30 44 54", edge, 3) +
+    line("M-12 66L-15 76M0 68V80M12 66L16 76", "#c9a77c", 3)
+  );
+}
+
+export type WholeName = keyof typeof WHOLE;

@@ -4,6 +4,8 @@ import { defineConfig } from "vite";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // The CSP allows fonts and images from files, not fonts written into the stylesheet.
+  build: { assetsInlineLimit: 0 },
   server: {
     proxy: {
       // In local `npm run dev` (outside Docker), proxy API calls to the

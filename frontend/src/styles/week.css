@@ -1,0 +1,100 @@
+/* Tonight: the one place on this page with atmosphere. The week below it stays plain. */
+.tonight { position: relative; padding: 0.4rem var(--edge) 0; text-align: center; }
+.tonight .hand { transform-origin: 50% 100%; margin-bottom: 0.7rem; }
+.tonight h1 { font-size: var(--t-hero); line-height: 0.98; }
+.tonight h1[data-size="m"] { font-size: 2.75rem; }
+.tonight h1[data-size="s"] { font-size: 2.35rem; }
+.tonight-text { position: relative; z-index: 2; }
+.tonight .facts { margin-top: 0.8rem; font-size: var(--t-body); }
+.tonight-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; margin-top: 1.1rem; }
+.tonight-actions .btn { padding-inline: 1.15rem; }
+.tonight-art { position: relative; z-index: 1; width: min(19rem, 80vw); margin: 1.6rem auto 0; }
+.tonight-art a { display: block; border-radius: 50%; }
+.tonight-art .wash { inset: -9% -26% -8%; mask-image: url("../art/wash-wide.webp"); -webkit-mask-image: url("../art/wash-wide.webp"); }
+.tonight .loose [data-place="1"] { --w: 5.6rem; left: -1.9rem; top: 0.2rem; --soft: 1.5px; --k: -0.06; --turn: -20deg; }
+.tonight .loose [data-place="2"] { --w: 4.6rem; right: -0.7rem; top: -1.4rem; --k: 0.05; --time: 9s; --turn: 24deg; }
+.tonight .loose [data-place="3"] { --w: 5.4rem; right: -0.9rem; bottom: 13.5rem; --k: -0.12; --time: 13s; --turn: -14deg; }
+.tonight .loose [data-place="4"] { --w: 4.4rem; left: -0.2rem; bottom: 14.5rem; --k: -0.08; --turn: 18deg; }
+.tonight .loose [data-place="5"] { --w: 9.5rem; left: -5rem; bottom: -1rem; --soft: 5px; --k: -0.24; --time: 15s; z-index: 3; }
+.tonight .loose [data-place="6"] { --w: 5rem; right: 0.4rem; bottom: 1rem; --k: -0.16; --turn: 40deg; }
+.tonight .loose [data-place="7"], .tonight .loose [data-place="8"] { display: none; }
+
+.week-head { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem; padding: 2.4rem var(--edge) 0.9rem; }
+.week-head h2 { font-size: 2.1rem; }
+.week-tools { display: flex; align-items: center; gap: 0.15rem; margin-right: -0.7rem; }
+.week-tools .btn { margin-right: 0.35rem; padding-inline: 1.1rem; }
+
+.day { position: relative; transition: opacity 0.15s; }
+.day-open { display: block; text-align: left; font: inherit; letter-spacing: inherit; hyphens: inherit; overflow-wrap: inherit; user-select: none; -webkit-user-select: none; }
+.day-label { display: flex; white-space: nowrap; }
+.day-label strong { font-weight: 700; }
+.day-label span { color: var(--ink-2); }
+.day-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.7rem; }
+.day-actions .btn { min-height: 2.75rem; }
+.day-actions .round { width: 2.75rem; height: 2.75rem; background: var(--card); }
+.day h3 { font-size: 1.4rem; line-height: 1.1; }
+.day h3[data-size="s"] { font-size: 1.2rem; }
+.day .facts + h3, .day h3 + .facts { margin-top: 0.2rem; }
+.faint { opacity: 0.4; filter: saturate(0.5); }
+.day[data-past] .art { opacity: 0.6; }
+.day[data-lifted] > :not(.day-label) { opacity: 0.25; }
+.day::after { content: ""; position: absolute; inset: 0.15rem 0.6rem; border-radius: 1.4rem; pointer-events: none; }
+[data-target]::after { z-index: 4; box-shadow: inset 0 0 0 3px var(--accent); }
+.tonight[data-target]::after { content: ""; position: absolute; inset: 0 0.6rem -1rem; border-radius: 1.4rem; }
+.ghost { position: fixed; z-index: 60; left: -4rem; top: -4rem; width: 8rem; pointer-events: none; }
+
+@media (max-width: 899px) {
+  .days .day { display: grid; grid-template-columns: 2.9rem minmax(0, 1fr) 6rem 1.9rem; align-items: center; column-gap: 0.6rem; min-height: 6.6rem; padding: 0.35rem 0.4rem 0.35rem var(--edge); }
+  .days .day-label { flex-direction: column; line-height: 1.2; }
+  .days .day-open { min-height: 2.75rem; width: 100%; display: flex; align-items: center; }
+  .days .day-open::after { content: ""; position: absolute; inset: 0 3rem 0 0; }
+  .days .day-text:has(.facts) .day-open { min-height: 1.8rem; }
+  .day-art .art { width: 5.6rem; }
+  .grip { position: relative; z-index: 2; display: grid; place-items: center; width: 3rem; height: 4.6rem; margin-left: -0.75rem; touch-action: none; cursor: grab; color: var(--ink-2); }
+  .days .day[data-past] { min-height: 5.4rem; }
+  .days .day[data-past] .art { width: 4.4rem; margin-left: 0.6rem; }
+  .days .day[data-empty] { padding-block: 0.9rem; }
+}
+.to-shop { position: relative; display: flex; align-items: center; gap: 1.1rem; margin: 1.5rem 1rem 0; padding: 1.15rem 1.4rem; border-radius: 1.6rem; background: var(--action); color: var(--on-action); text-decoration: none; }
+.to-shop > span { flex: 1; min-width: 0; }
+.to-shop strong { display: block; font: 400 1.4rem/1.2 var(--serif); letter-spacing: -0.01em; }
+.to-shop-list { display: block; font-size: var(--t-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.86; }
+.earlier { padding-bottom: 1.5rem; }
+.earlier h2 { padding: 2.25rem var(--edge) 0.5rem; font-size: 1.5rem; }
+
+@media (min-width: 900px) {
+  .week { padding-bottom: 2.5rem; }
+  .tonight { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; min-height: 24.5rem; padding: 0 var(--edge); text-align: left; }
+  .tonight .hand { transform-origin: 0 100%; }
+  .tonight h1 { font-size: 4.4rem; max-width: 11ch; }
+  .tonight h1[data-size="m"] { font-size: 3.9rem; max-width: 14ch; }
+  .tonight h1[data-size="s"] { font-size: 3.2rem; max-width: 16ch; }
+  .tonight-actions { justify-content: flex-start; }
+  .tonight-actions .btn { padding-inline: 1.5rem; }
+  .tonight-art { width: 24rem; margin: 0 auto; }
+  .tonight .loose [data-place="1"] { --w: 5rem; left: 41%; top: 3%; }
+  .tonight .loose [data-place="2"] { --w: 7rem; right: 5%; top: -8%; }
+  .tonight .loose [data-place="3"] { --w: 6.4rem; right: 3.5%; bottom: 34%; }
+  .tonight .loose [data-place="4"] { --w: 6.6rem; left: 50%; bottom: 40%; }
+  .tonight .loose [data-place="5"] { --w: 14rem; left: auto; right: -6rem; bottom: -5rem; --soft: 6px; }
+  .tonight .loose [data-place="6"] { --w: 5.6rem; right: auto; left: 47%; bottom: 0; }
+  .tonight .loose [data-place="7"] { display: block; --w: 9rem; left: -5rem; bottom: 0; --soft: 4px; --k: -0.2; --time: 14s; }
+  .tonight .loose [data-place="8"] { display: block; --w: 3.6rem; right: 22%; top: -7%; --soft: 2px; --k: 0.08; }
+
+  .week-head { padding: 1.4rem var(--edge) 1.1rem; }
+  .week-head h2 { display: inline; font-size: 2.3rem; margin-right: 0.8rem; }
+  .week-head p { display: inline; font-size: 1.15rem; }
+  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 1.6rem; padding: 0 var(--edge); }
+  .day { display: flex; flex-direction: column; cursor: grab; }
+  .day[data-empty] { cursor: default; }
+  .day::after { inset: -0.6rem -0.7rem; }
+  .day-label { gap: 0.4rem; order: -2; margin-bottom: 0.9rem; }
+  .day[data-now] .day-label strong { font: 400 1.6rem/0.8 var(--hand); color: var(--accent); }
+  .day-art { order: -1; margin: 0 0.5rem 1.1rem; aspect-ratio: 1; }
+  .day h3 { font-size: 1.3rem; }
+  .day h3[data-size="s"] { font-size: 1.12rem; }
+  .day-actions { margin-top: 0.6rem; }
+  .day-actions .btn { padding-inline: 1rem; }
+  .grip { display: none; }
+  .to-shop { margin: 2.25rem var(--edge) 0; }
+}

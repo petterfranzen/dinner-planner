@@ -27,7 +27,7 @@ export function currentWeekStart(): string {
 export function formatWeekRange(startIso: string, endIso: string): string {
   const parts = (iso: string) => {
     const d = new Date(`${iso}T00:00:00Z`);
-    return { day: d.getUTCDate(), month: d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }) };
+    return { day: d.getUTCDate(), month: d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) };
   };
   const start = parts(startIso);
   const end = parts(endIso);
@@ -35,3 +35,16 @@ export function formatWeekRange(startIso: string, endIso: string): string {
     ? `${start.day} – ${end.day} ${end.month}`
     : `${start.day} ${start.month} – ${end.day} ${end.month}`;
 }
+
+/** 0 = Monday. */
+export function todayIndex(now = new Date()): number {
+  return (now.getDay() + 6) % 7;
+}
+
+const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+
+export const dayName = (iso: string) => format(iso, { weekday: "long" });
+export const dayShort = (iso: string) => format(iso, { weekday: "short" });
+export const dayNumber = (iso: string) => format(iso, { day: "numeric" });
+export const dayAndMonth = (iso: string) => format(iso, { day: "numeric", month: "long" });
