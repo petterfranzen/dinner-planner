@@ -96,9 +96,8 @@ export function WeekScreen() {
         {free > 0 && (
           <button className="btn soft" aria-label="Give me ideas" onClick={() => setOpen({ sheet: "plan", day: 0 })}>
             <Icon name="idea" size={20} />
-            <span>
-              <span className="wide-only">Give me </span>ideas
-            </span>
+            <span className="wide-only">Give me ideas</span>
+            <span className="phone-only">Ideas</span>
           </button>
         )}
         {!isThisWeek && (

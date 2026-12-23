@@ -104,7 +104,7 @@ export function AddScreen() {
             </Link>
           </div>
         )}
-        <p className="quiet small">Links work with Arla, ICA, BBC Good Food and Apple News when the site allows it. Copied text works with all of them. You always see the recipe before you cook from it.</p>
+        <p className="quiet small">Links work with Arla, and with some others. ICA and BBC Good Food don&rsquo;t let us read their pages: copy the page there, and paste it here.</p>
       </form>
       {recipes && STARTERS.some((s) => !recipes.some((r) => r.title === s.title)) && (
         <section>
