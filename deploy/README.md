@@ -70,8 +70,10 @@ exactly; the home page is `https://dinner.marblehouse.tech`.
 | Google | [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients), type *Web application*, under *Authorized redirect URIs* | `https://dinner.marblehouse.tech/api/auth/callback/google` |
 | GitHub | [Settings → Developer settings → OAuth Apps](https://github.com/settings/developers) | `https://dinner.marblehouse.tech/api/auth/callback/github` |
 
-Put each client id and secret straight into `deploy/.env`. In Google, publish the
-app under *Audience*; while it is in testing, only listed test users can sign in.
+Put each client id and secret straight into `deploy/.env`. In Google,
+choose the user type *External* and publish the app under *Audience*. Don't rely
+on testing mode to keep people out: Google's test user list doesn't apply to apps
+that only ask for the basic profile, as this one does.
 
 ## Once: make the images public
 
