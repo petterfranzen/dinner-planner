@@ -4,17 +4,17 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { importRecipeFromUrl, pinnedFetch, type RecipeImportOptions } from "../src/services/recipeImport.js";
+import { importRecipeFromUrl, type ImportOptions } from "../src/services/importProcess.js";
+import { downloadRecipe, pinnedFetch } from "../src/services/recipeImport.js";
 import { parseRecipePage } from "../src/services/recipePage.js";
 import { parseIngredientLine } from "../src/services/ingredientParser.js";
 
 const URL_OK = "https://arla.se/recept/x";
-const importPage = (html: string, options: RecipeImportOptions = {}) =>
-  importRecipeFromUrl(URL_OK, {
-    fetchImpl: async () => new Response(html),
-    resolve: async () => ["93.184.216.34"],
-    ...options,
-  });
+const downloadPage = (html: string) =>
+  downloadRecipe(URL_OK, { fetchImpl: async () => new Response(html), resolve: async () => ["93.184.216.34"] });
+const script = (name: string) => new URL(`./fixtures/${name}Import.mjs`, import.meta.url);
+const importWith = (name: string, owner: number, options: ImportOptions = {}) =>
+  importRecipeFromUrl(URL_OK, owner, { script: script(name), ...options });
 const ld = (json: string) => `<script type="application/ld+json">${json}</script>`;
 const recipe = (fields: object) =>
   ld(JSON.stringify({ "@type": "Recipe", name: "Soup", recipeIngredient: ["1 dl milk"], ...fields }));
@@ -73,8 +73,7 @@ describe("hostile pages take time in proportion to their size", () => {
   }, 700_000);
 });
 
-describe("a page that defeats the parser anyway", () => {
-  const script = (name: string) => new URL(`./fixtures/${name}Parser.mjs`, import.meta.url);
+describe("an import that goes wrong in its process", () => {
   const TOO_COMPLEX = { status: 422, message: expect.stringContaining("too complicated to import") };
 
   it("does not keep other requests waiting, and is stopped", async () => {
@@ -87,7 +86,7 @@ describe("a page that defeats the parser anyway", () => {
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
       let done = false;
-      const stuck = importPage("x", { parse: { script: script("stuck"), timeoutMs: 3000 } }).finally(() => (done = true));
+      const stuck = importWith("stuck", 1, { timeoutMs: 3000 }).finally(() => (done = true));
       const refused = expect(stuck).rejects.toMatchObject(TOO_COMPLEX);
       let answered = 0;
       while (!done) {
@@ -105,51 +104,88 @@ describe("a page that defeats the parser anyway", () => {
   }, 30_000);
 
   it("is stopped when it takes too much memory, and the next import works", async () => {
-    await expect(importPage("x", { parse: { script: script("greedy"), timeoutMs: 60_000 } })).rejects.toMatchObject(TOO_COMPLEX);
-    expect((await importPage(recipe({}))).title).toBe("Soup");
+    await expect(importWith("greedy", 1, { timeoutMs: 60_000 })).rejects.toMatchObject(TOO_COMPLEX);
+    expect(await importWith("quick", 1)).toMatchObject({ title: "Quick", sourceUrl: URL_OK, sourceSite: "arla.se" });
   }, 90_000);
+
+  it("is stopped while it still downloads, and told so", async () => {
+    await expect(importWith("silent", 1, { timeoutMs: 1000 })).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("took too long to respond"),
+    });
+  }, 30_000);
 });
 
-describe("one page at a time", () => {
-  const stuck = { script: new URL("./fixtures/stuckParser.mjs", import.meta.url), timeoutMs: 3000 };
+describe("taking turns", () => {
+  const stuck = (owner: number) => importWith("stuck", owner, { timeoutMs: 3000 }).catch(() => "stopped");
 
-  it("a page that downloads slowly does not hold up other imports", async () => {
-    let finish = (_: Response) => {};
-    const slow = importPage("", { fetchImpl: () => new Promise((resolve) => (finish = resolve)), timeoutMs: 60_000 });
-    expect((await importPage(recipe({ name: "Quick" }))).title).toBe("Quick"); // while the slow one still loads
-    finish(new Response(recipe({ name: "Slow" })));
-    expect((await slow).title).toBe("Slow");
+  it("two run at once, one per user, and one that waits too long is told so", async () => {
+    const order: string[] = [];
+    const note = (name: string) => (result: unknown) => {
+      order.push(name);
+      return result;
+    };
+    const slow = [stuck(1).then(note("slow")), stuck(1).then(note("slow"))]; // one user, so one place
+    await importWith("quick", 2).then(note("other user"));
+    const third = stuck(3).then(note("slow")); // now both places are taken
+    const waiting = importWith("quick", 4, { waitMs: 100 }).catch((err) => err).then(note("told"));
+    expect(await waiting).toMatchObject({ status: 503, message: expect.stringContaining("try again in a minute") });
+    await importWith("quick", 5).then(note("next in line"));
+    await Promise.all([...slow, third]);
+    expect(order.slice(0, 2)).toEqual(["other user", "told"]);
+    expect(order).toContain("next in line");
   }, 30_000);
 
-  it("an import that waits too long is told so, and the next in line still runs", async () => {
-    const order: string[] = [];
-    const first = importPage("x", { parse: stuck }).catch(() => order.push("stopped"));
-    const waiting = importPage(recipe({}), { parse: { waitMs: 100 } }).catch((err) => {
-      order.push("told");
-      return err;
+  it("a user's third is refused, another user's is not, and places come back", async () => {
+    const two = [importWith("quick", 1), importWith("quick", 1)];
+    await expect(importWith("quick", 1)).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining("already have 2 imports under way"),
     });
-    const last = importPage(recipe({ name: "Last" }));
-    expect(await waiting).toMatchObject({ status: 503, message: expect.stringContaining("try again in a minute") });
-    await first;
-    expect(order).toEqual(["told", "stopped"]);
-    expect((await last).title).toBe("Last");
+    await Promise.all([...two, importWith("quick", 2)]);
+    await expect(importWith("stuck", 1, { timeoutMs: 100 })).rejects.toThrow();
+    await Promise.all([importWith("quick", 1), importWith("quick", 1)]);
+  }, 30_000);
+
+  it("the line has an end", async () => {
+    // Refused at once, before anything is started: 2 running and 100 waiting.
+    const all = Array.from({ length: 103 }, (_, i) => importWith("quick", i, { waitMs: 50 }).catch((err) => err.status));
+    expect(await all[102]).toBe(503);
+    await Promise.all(all);
+  }, 30_000);
+});
+
+// Only the built file has these limits, as tsx needs more (CI builds before it tests).
+const built = new URL("../dist/services/importProcess.js", import.meta.url);
+(fs.existsSync(built) ? describe : describe.skip)("the built import process", () => {
+  it("runs, and cannot read the server's environment", async () => {
+    const { importRecipeFromUrl: run } = (await import(built.href)) as { importRecipeFromUrl: typeof importRecipeFromUrl };
+    const dir = fs.mkdtempSync(new URL("../dist/", import.meta.url).pathname);
+    const nosy = path.join(dir, "nosy.mjs");
+    fs.writeFileSync(
+      nosy,
+      `import fs from "node:fs"; let code; try { fs.readFileSync("/proc/" + process.ppid + "/environ"); } catch (err) { code = err.code; }
+       console.log(JSON.stringify({ refused: String(code), status: 418 }));`,
+    );
+    try {
+      await expect(run(URL_OK, 1, { script: new URL(`file://${nosy}`) })).rejects.toMatchObject({ message: "ERR_ACCESS_DENIED" });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }, 30_000);
 });
 
 describe("a body sent in tiny pieces", () => {
-  it("is read when it is a normal number of them, and refused when it isn't", async () => {
-    const html = recipe({ name: "Köttbullar" });
-    const inPieces = (bytes: Buffer) => async () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            for (let i = 0; i < bytes.length; i += 1) controller.enqueue(bytes.subarray(i, i + 1));
-            controller.close();
-          },
-        }),
-      );
-    expect((await importPage("", { fetchImpl: inPieces(Buffer.from(html)) })).title).toBe("Köttbullar");
-    await expect(importPage("", { fetchImpl: inPieces(Buffer.alloc(30_000, " ")) })).rejects.toMatchObject({ status: 413 });
+  it("is read", async () => {
+    const page = Buffer.from(recipe({ name: "Köttbullar" }));
+    const pieces = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of page) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    });
+    const fetchImpl = async () => new Response(pieces);
+    expect((await downloadRecipe(URL_OK, { fetchImpl, resolve: async () => ["93.184.216.34"] })).title).toBe("Köttbullar");
   });
 });
 
@@ -174,11 +210,11 @@ describe("internal addresses, over the real transport", () => {
       for (const location of targets) {
         asked.clear();
         let first = true;
-        const attempt = importRecipeFromUrl(URL_OK, {
+        const attempt = downloadRecipe(URL_OK, {
           resolve,
           // The first answer is a redirect; anything after it is the real thing.
-          fetchImpl: (url, init) => {
-            if (!first) return pinnedFetch(url, init);
+          fetchImpl: (url, address) => {
+            if (!first) return pinnedFetch(url, address);
             first = false;
             return Promise.resolve(new Response(null, { status: 302, headers: { location } }));
           },
@@ -198,7 +234,7 @@ describe("real-looking recipe pages", () => {
     `<script async src="/app.js"></script></head><body><h1>x</h1><p>1 < 2</p></body></html>`;
 
   it("a graph of nodes, a two-type recipe and sections of steps", async () => {
-    const result = await importPage(
+    const result = await downloadPage(
       page(
         ld("{ broken") +
           `<script data-id="1" type='application/ld+json' class="seo">${JSON.stringify({
@@ -232,7 +268,6 @@ describe("real-looking recipe pages", () => {
       servings: 6,
       instructions: "Filling:\nBoil the potatoes.\nFry the leeks.\nBake for 30 minutes.",
       shortenedIngredients: 0,
-      sourceSite: "arla.se",
     });
     expect(result.ingredients.map((i) => [i.quantity, i.unit, i.name])).toEqual([
       [500, "g", "potatoes, peeled"],
@@ -243,11 +278,17 @@ describe("real-looking recipe pages", () => {
   });
 
   it("a method in one HTML string, and a numeric yield", async () => {
-    const result = await importPage(
+    const result = await downloadPage(
       page(recipe({ recipeYield: 8, recipeInstructions: "<p>Mix <b>everything</b>.</p><p>Bake.<br />Cool.</p>\nServe." })),
     );
     expect(result.servings).toBe(8);
     expect(result.instructions).toBe("Mix everything.\nBake.\nCool.\nServe.");
+  });
+
+  it("a < or > between numbers is not a tag", async () => {
+    const recipeInstructions = "Bake if < 200 C and > 100 C.<br>Then <b>rest</b><!-- x --> 5 min.";
+    const { instructions } = await downloadPage(recipe({ recipeInstructions }));
+    expect(instructions).toBe("Bake if < 200 C and > 100 C.\nThen rest 5 min.");
   });
 
   it("servings that make no sense become the default", async () => {
@@ -258,7 +299,7 @@ describe("real-looking recipe pages", () => {
 
   it("over-long ingredient lines are shortened and counted, not refused", async () => {
     const remark = "a good handful of mixed fresh herbs such as parsley and dill ".repeat(4).trim(); // 243 characters
-    const result = await importPage(
+    const result = await downloadPage(
       page(recipe({ recipeIngredient: ["2 dl milk", remark, `3 dl ${"very ".repeat(200)}cold water`, "🍝".repeat(400)] })),
     );
     expect(result.shortenedIngredients).toBe(3);

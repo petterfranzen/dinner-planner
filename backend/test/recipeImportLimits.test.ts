@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
+import { RecipeImportError } from "../src/services/recipePage.js";
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 
 // The import route is exercised against a stubbed importer, so a recipe "found"
@@ -12,25 +13,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "@j
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dpl-import-"));
 process.env.DATA_DIR = dataDir;
 
-class FakeImportError extends Error {
-  constructor(message: string, public status: number) {
-    super(message);
-  }
-}
-
 // What the stub importer hands back for the next request: a recipe, or an error.
-const stub: { recipe: unknown; error: { status: number; message: string } | null; wait?: Promise<void> } = {
+const stub: { recipe: unknown; error: { status: number; message: string } | null } = {
   recipe: null,
   error: null,
 };
 
-jest.unstable_mockModule("../src/services/recipeImport.js", () => ({
+jest.unstable_mockModule("../src/services/importProcess.js", () => ({
   importRecipeFromUrl: async () => {
-    await stub.wait;
-    if (stub.error) throw new FakeImportError(stub.error.message, stub.error.status);
+    if (stub.error) throw new RecipeImportError(stub.error.message, stub.error.status);
     return stub.recipe;
   },
-  RecipeImportError: FakeImportError,
 }));
 
 let db: typeof import("../src/db.js")["db"];
@@ -62,10 +55,10 @@ function imported(over: Record<string, unknown> = {}) {
   };
 }
 
-async function importOnce(user = 1) {
+async function importOnce() {
   const res = await fetch(`${base}/api/recipes/import`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-test-user": String(user) },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ url: "https://example.com/soup" }),
   });
   const text = await res.text();
@@ -79,12 +72,12 @@ beforeAll(async () => {
 
   // As a signed-in user: imports into the household are uncapped by design, and
   // the storage cap is the per-account one this test cares about.
-  db.prepare("INSERT INTO user (id, provider, provider_subject, display_name) VALUES (1, 'test', 'u1', 'Tester'), (2, 'test', 'u2', 'Other')").run();
+  db.prepare("INSERT INTO user (id, provider, provider_subject, display_name) VALUES (1, 'test', 'u1', 'Tester')").run();
 
   const app = express();
   app.use(express.json({ limit: "256kb" }));
   app.use((req, _res, next) => {
-    (req as { user?: { id: number } }).user = { id: Number(req.get("x-test-user") ?? 1) };
+    (req as { user?: { id: number } }).user = { id: 1 };
     next();
   });
   app.use("/api/recipes", recipesRouter);
@@ -101,28 +94,6 @@ afterEach(() => {
   stub.recipe = null;
   stub.error = null;
   db.exec("DELETE FROM recipe_ingredient; DELETE FROM recipe;");
-});
-
-describe("imports under way at once", () => {
-  test("a user's third is refused, another user's is not, and places come back", async () => {
-    stub.recipe = imported();
-    let finish = () => {};
-    stub.wait = new Promise((resolve) => (finish = resolve));
-    const slow = [importOnce(), importOnce(), importOnce()];
-    // Whichever comes third is answered while the other two still wait.
-    const refused = await Promise.race(slow);
-    expect(refused.status).toBe(429);
-    expect(refused.body.error).toContain("already have 2 imports under way");
-    const other = importOnce(2);
-    finish();
-    expect((await other).status).toBe(201);
-    expect((await Promise.all(slow)).map((r) => r.status).sort()).toEqual([201, 201, 429]);
-    stub.wait = undefined;
-    expect((await importOnce()).status).toBe(201);
-
-    stub.error = { status: 422, message: "no" };
-    for (let i = 0; i < 3; i += 1) expect((await importOnce()).status).toBe(422);
-  });
 });
 
 describe("imported recipes obey the same size limits", () => {

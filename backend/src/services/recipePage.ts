@@ -10,7 +10,7 @@ import type { ParsedIngredient } from "../types.js";
 //   - nested values are walked with an explicit stack, not recursion, so depth
 //     costs nothing extra and cannot overflow the call stack;
 //   - what comes out is within RECIPE_LIMITS, so it is small.
-// It runs in a process of its own with a time and memory limit (see parsePage.ts), which is
+// It runs in a process of its own with a time and memory limit (see importProcess.ts), which is
 // what holds if one of these is ever missed.
 
 export class RecipeImportError extends Error {
@@ -130,7 +130,7 @@ function instructionLines(value: unknown): string[] {
 function splitInstructionText(value: string): string[] {
   return value
     .split(/\r?\n|<\/p>|<br\s*\/?>/i)
-    .map((s) => s.replace(/<[^<>]+>/g, "").trim())
+    .map((s) => s.replace(/<[a-z/!][^<>]*>/gi, "").trim())
     .filter(Boolean);
 }
 

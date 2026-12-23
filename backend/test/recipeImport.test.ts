@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, jest } from "@jest/globals";
+import { describe, it, expect } from "@jest/globals";
 import http from "node:http";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
@@ -6,12 +6,10 @@ import {
   assertSupportedUrl,
   assertSafeRedirectUrl,
   isBlockedHost,
-  importRecipeFromUrl,
+  downloadRecipe,
   pinnedFetch,
-  type FetchInit,
   RecipeImportError,
   type FetchLike,
-  type FetchResponse,
   type HostResolver,
 } from "../src/services/recipeImport.js";
 
@@ -55,17 +53,6 @@ const RECIPE_JSON = JSON.stringify({
 function pageWithLdJson(typeAttribute: string, json = RECIPE_JSON): string {
   return `<!doctype html><html><head><script type="${typeAttribute}">${json}</script></head><body>ok</body></html>`;
 }
-
-// ---------------------------------------------------------------------------
-// The importer emits a phase marker per call by design (docker-monitor reads
-// them); silence that one log so the test output stays readable.
-beforeAll(() => {
-  jest.spyOn(console, "log").mockImplementation(() => undefined);
-});
-afterAll(() => {
-  jest.restoreAllMocks();
-});
-
 
 describe("assertSupportedUrl - scheme checks", () => {
   it("accepts http and https", () => {
@@ -170,6 +157,8 @@ describe("assertSupportedUrl - private, loopback and link-local targets", () => 
     ["::ffff:0:7f00:1", true], // IPv4-translated
     ["2002:7f00:1::", true], // 6to4 to 127.0.0.1
     ["2002:ffff::1", true],
+    ["2001:0:a17:5::1", true], // Teredo
+    ["2001:1::1", false],
     ["2003::1", false],
     ["198.17.255.255", false],
     ["198.18.0.0", true],
@@ -223,7 +212,7 @@ describe("assertSafeRedirectUrl - the redirect gate", () => {
   });
 });
 
-describe("importRecipeFromUrl - redirects are re-checked", () => {
+describe("downloadRecipe - redirects are re-checked", () => {
   it.each([
     "http://127.0.0.1/admin",
     "http://169.254.169.254/latest/meta-data/",
@@ -235,7 +224,7 @@ describe("importRecipeFromUrl - redirects are re-checked", () => {
     async (target) => {
       const fetchImpl = queuedFetch([redirect(target)]);
       await expect(
-        importRecipeFromUrl("https://apple.news/abc", { fetchImpl, resolve: publicResolver }),
+        downloadRecipe("https://apple.news/abc", { fetchImpl, resolve: publicResolver }),
       ).rejects.toMatchObject({ status: 400 });
     },
   );
@@ -245,7 +234,7 @@ describe("importRecipeFromUrl - redirects are re-checked", () => {
     const resolve: HostResolver = async (host) =>
       host === "publisher.example.com" ? ["10.0.0.7"] : [PUBLIC_IP];
     await expect(
-      importRecipeFromUrl("https://apple.news/abc", { fetchImpl, resolve }),
+      downloadRecipe("https://apple.news/abc", { fetchImpl, resolve }),
     ).rejects.toThrow(/private or internal/i);
   });
 
@@ -254,42 +243,36 @@ describe("importRecipeFromUrl - redirects are re-checked", () => {
       redirect("https://publisher.example.com/recipe"),
       response(pageWithLdJson("application/ld+json")),
     ]);
-    const recipe = await importRecipeFromUrl("https://apple.news/abc", {
+    const recipe = await downloadRecipe("https://apple.news/abc", {
       fetchImpl,
       resolve: publicResolver,
     });
     expect(recipe.title).toBe("Pannkaka");
-    expect(recipe.sourceSite).toBe("apple.news"); // original share link is kept
   });
 
   it("gives up after too many redirects", async () => {
-    const fetchImpl = queuedFetch([
-      redirect("https://apple.news/a"),
-      redirect("https://apple.news/b"),
-      redirect("https://apple.news/c"),
-    ]);
+    const fetchImpl = queuedFetch(["a", "b", "c", "d", "e", "f"].map((path) => redirect(`https://apple.news/${path}`)));
     await expect(
-      importRecipeFromUrl("https://apple.news/start", {
+      downloadRecipe("https://apple.news/start", {
         fetchImpl,
         resolve: publicResolver,
-        maxRedirects: 2,
       }),
     ).rejects.toThrow(/too many times/i);
   });
 });
 
-describe("importRecipeFromUrl - DNS resolution guard", () => {
+describe("downloadRecipe - DNS resolution guard", () => {
   it("blocks an allowlisted host that resolves to a private address (rebinding)", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
     const resolve: HostResolver = async () => ["10.0.0.5"];
     await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", { fetchImpl, resolve }),
+      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", { fetchImpl, resolve }),
     ).rejects.toThrow(/private or internal/i);
   });
 
   it("imports normally when the host resolves to a public address", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
-    const recipe = await importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -297,92 +280,44 @@ describe("importRecipeFromUrl - DNS resolution guard", () => {
   });
 });
 
-describe("importRecipeFromUrl - timeout", () => {
-  it("gives up when the origin never responds", async () => {
-    const hanging: FetchLike = (_url, init) =>
-      new Promise((_resolve, reject) => {
-        init.signal.addEventListener("abort", () =>
-          reject(new DOMException("The operation was aborted.", "AbortError")),
-        );
-      });
-    await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
-        fetchImpl: hanging,
-        resolve: publicResolver,
-        timeoutMs: 30,
-      }),
-    ).rejects.toThrow(/took too long/i);
-  });
-});
-
-describe("importRecipeFromUrl - slow name lookup", () => {
-  it("gives up when the lookup never answers", async () => {
-    await expect(
-      importRecipeFromUrl("https://arla.se/x", { resolve: () => new Promise(() => {}), timeoutMs: 30 }),
-    ).rejects.toMatchObject({ status: 502, message: expect.stringMatching(/took too long/i) });
-  });
-});
-
-describe("importRecipeFromUrl - response size cap", () => {
-  it("refuses a body larger than the cap while streaming (no content-length)", async () => {
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode("x".repeat(2048)));
-        controller.enqueue(encoder.encode("y".repeat(2048)));
-        controller.close();
-      },
+describe("downloadRecipe - response size cap", () => {
+  const download = (body: string, headers = {}) =>
+    downloadRecipe("https://arla.se/recept/x", {
+      fetchImpl: async () => new Response(body, { headers }),
+      resolve: publicResolver,
     });
-    const oversized: FetchResponse = {
-      status: 200,
-      ok: true,
-      headers: { get: () => null },
-      body: stream,
-      text: async () => "",
-    };
-    const fetchImpl: FetchLike = async () => oversized;
-    await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
-        fetchImpl,
-        resolve: publicResolver,
-        maxBytes: 1024,
-      }),
-    ).rejects.toMatchObject({ status: 413 });
+  const page = pageWithLdJson("application/ld+json");
+  const LIMIT = 2 * 1024 * 1024;
+  const filled = page + " ".repeat(LIMIT - Buffer.byteLength(page));
+
+  it("reads a page of exactly 2 MB, and refuses one byte more", async () => {
+    expect((await download(filled)).title).toBe("Pannkaka");
+    await expect(download(`${filled} `)).rejects.toMatchObject({ status: 413 });
   });
 
   it("refuses early when content-length already exceeds the cap", async () => {
-    const declared: FetchResponse = {
-      status: 200,
-      ok: true,
-      headers: { get: (name) => (name.toLowerCase() === "content-length" ? "99999999" : null) },
-      body: null,
-      text: async () => "ok",
-    };
-    const fetchImpl: FetchLike = async () => declared;
-    await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
-        fetchImpl,
-        resolve: publicResolver,
-        maxBytes: 1024,
-      }),
-    ).rejects.toMatchObject({ status: 413 });
-  });
-
-  it("still imports a page under the cap", async () => {
-    const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
-    const recipe = await importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
-      fetchImpl,
-      resolve: publicResolver,
-      maxBytes: 1024 * 1024,
-    });
-    expect(recipe.title).toBe("Pannkaka");
+    await expect(download(page, { "content-length": String(LIMIT + 1) })).rejects.toMatchObject({ status: 413 });
   });
 });
 
-describe("importRecipeFromUrl - JSON-LD extraction", () => {
+describe("downloadRecipe - charsets", () => {
+  const html = pageWithLdJson("application/ld+json", RECIPE_JSON.replace("Pannkaka", "Köttbullar på fat"));
+  const latin1 = (text: string) => Buffer.from(text, "latin1");
+  it.each([
+    ["ISO-8859-1 in the header", latin1(html), "text/html; charset=ISO-8859-1"],
+    ["ISO-8859-1 in the page", latin1(`<meta charset="iso-8859-1">${html}`), "text/html"],
+    ["none named", Buffer.from(html), "text/html"],
+    ["an unknown one", Buffer.from(html), "text/html; charset=nonsense"],
+  ])("%s", async (_name, body, type) => {
+    const fetchImpl = async () => new Response(body, { headers: { "content-type": type } });
+    expect((await downloadRecipe("https://arla.se/x", { fetchImpl, resolve: publicResolver })).title).toBe("Köttbullar på fat");
+  });
+});
+
+describe("downloadRecipe - JSON-LD extraction", () => {
   it("reads a plain application/ld+json block", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
-    const recipe = await importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -393,7 +328,7 @@ describe("importRecipeFromUrl - JSON-LD extraction", () => {
 
   it("REGRESSION: reads the +-entity-encoded type arla.se emits (ld&#x2B;json)", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld&#x2B;json"))]);
-    const recipe = await importRecipeFromUrl("https://arla.se/recept/pannkaka/", {
+    const recipe = await downloadRecipe("https://arla.se/recept/pannkaka/", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -407,7 +342,7 @@ describe("importRecipeFromUrl - JSON-LD extraction", () => {
     "application/ld&plus;json",
   ])("tolerates the equivalent encoding form %s", async (typeAttribute) => {
     const fetchImpl = queuedFetch([response(pageWithLdJson(typeAttribute))]);
-    const recipe = await importRecipeFromUrl("https://arla.se/recept/pannkaka/", {
+    const recipe = await downloadRecipe("https://arla.se/recept/pannkaka/", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -417,7 +352,7 @@ describe("importRecipeFromUrl - JSON-LD extraction", () => {
   it("fails cleanly when the page has no recipe JSON-LD", async () => {
     const fetchImpl = queuedFetch([response("<html><body>no structured data here</body></html>")]);
     await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
@@ -425,11 +360,11 @@ describe("importRecipeFromUrl - JSON-LD extraction", () => {
   });
 });
 
-describe("importRecipeFromUrl - upstream failures map to 502", () => {
+describe("downloadRecipe - upstream failures map to 502", () => {
   it("maps a non-ok response to a 502", async () => {
     const fetchImpl = queuedFetch([response("nope", { status: 503 })]);
     await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
@@ -441,7 +376,7 @@ describe("importRecipeFromUrl - upstream failures map to 502", () => {
       throw new Error("ECONNREFUSED");
     };
     await expect(
-      importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
@@ -449,19 +384,19 @@ describe("importRecipeFromUrl - upstream failures map to 502", () => {
   });
 });
 
-describe("importRecipeFromUrl - connects only to the vetted address (DNS rebinding)", () => {
+describe("downloadRecipe - connects only to the vetted address (DNS rebinding)", () => {
   it("never reaches the private answer a second lookup would give", async () => {
     // First answer public, every later answer private: the classic rebinding
     // shape. A transport that resolved the name again would land on 10.0.0.9.
     let lookups = 0;
     const resolve: HostResolver = async () => (lookups++ === 0 ? [PUBLIC_IP] : ["10.0.0.9"]);
     const connectedTo: string[] = [];
-    const fetchImpl: FetchLike = async (_url, init) => {
-      connectedTo.push(init.address);
+    const fetchImpl: FetchLike = async (_url, address) => {
+      connectedTo.push(address);
       return response(pageWithLdJson("application/ld+json"));
     };
 
-    const recipe = await importRecipeFromUrl("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
       fetchImpl,
       resolve,
     });
@@ -479,24 +414,17 @@ describe("importRecipeFromUrl - connects only to the vetted address (DNS rebindi
       redirect("https://publisher.example.com/recipe"),
       response(pageWithLdJson("application/ld+json")),
     ];
-    const fetchImpl: FetchLike = async (url, init) => {
-      connectedTo.push(`${new URL(url).hostname}=${init.address}`);
+    const fetchImpl: FetchLike = async (url, address) => {
+      connectedTo.push(`${url.hostname}=${address}`);
       return responses.shift() as Response;
     };
 
-    await importRecipeFromUrl("https://apple.news/abc", { fetchImpl, resolve });
+    await downloadRecipe("https://apple.news/abc", { fetchImpl, resolve });
     expect(connectedTo).toEqual([`apple.news=${PUBLIC_IP}`, "publisher.example.com=93.184.216.35"]);
   });
 });
 
 describe("pinnedFetch - the real transport", () => {
-  const init = (address: string): FetchInit => ({
-    redirect: "manual",
-    signal: new AbortController().signal,
-    headers: { Accept: "text/html" },
-    address,
-  });
-
   it("connects to the given address and keeps the URL's hostname as Host", async () => {
     // .invalid never resolves (RFC 6761), so this only succeeds if the
     // transport skips DNS and uses the pinned address.
@@ -508,11 +436,10 @@ describe("pinnedFetch - the real transport", () => {
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     const { port } = server.address() as AddressInfo;
     try {
-      const res = await pinnedFetch(`http://rebind.invalid:${port}/recipe`, init("127.0.0.1"));
+      const res = await pinnedFetch(new URL(`http://rebind.invalid:${port}/recipe`), "127.0.0.1");
       expect(res.status).toBe(302); // redirects are returned, not followed
       expect(res.headers.get("location")).toBe("/next");
       expect(seenHost).toBe(`rebind.invalid:${port}`);
-      await res.body?.cancel();
     } finally {
       await new Promise((done) => server.close(done));
     }
@@ -531,7 +458,7 @@ describe("pinnedFetch - the real transport", () => {
     const { port } = server.address() as AddressInfo;
     try {
       await expect(
-        pinnedFetch(`https://rebind.invalid:${port}/recipe`, init("127.0.0.1")),
+        pinnedFetch(new URL(`https://rebind.invalid:${port}/recipe`), "127.0.0.1"),
       ).rejects.toThrow();
       expect(hello.includes(Buffer.from("rebind.invalid"))).toBe(true);
     } finally {
