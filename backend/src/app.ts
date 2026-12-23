@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import { appOrigin, authRouter, loadLoginConfig } from "./auth.js";
+import { createInFlightLimiter } from "./middleware/inFlightLimit.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { createSessionGate } from "./middleware/sessionGate.js";
 import { createTokenGate } from "./middleware/tokenGate.js";
@@ -9,6 +10,7 @@ import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
 import { pantryRouter } from "./routes/pantryRoute.js";
 import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
+import { requestBodyLimit } from "./bodyLimit.js";
 
 /** How many proxies in front of the backend to trust; one (nginx) by default. */
 function proxyHops(raw: string | undefined): number {
@@ -57,9 +59,16 @@ export function createApp(): express.Express {
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.
   app.use("/api", login ? createSessionGate(process.env.API_TOKEN) : createTokenGate(process.env.API_TOKEN));
 
+  // After the gate, which sets the user, and before a body is read.
+  app.use("/api", createInFlightLimiter());
+
   // After the gates, so a request that isn't allowed in never has its body
   // buffered and parsed. No route above this takes one.
-  app.use(express.json({ limit: "1mb" })); // over it is a 413 (see the error handler)
+  // The cap sits just above the largest recipe the size rules allow, so an
+  // over-large body is refused here as a 413 before it is even parsed. It used
+  // to be 1mb, which let one request carry a recipe far larger than anything the
+  // app should store (see services/recipeLimits.ts).
+  app.use(express.json({ limit: requestBodyLimit() })); // over it is a 413 (see the error handler)
 
   // The URL importer is the one route that makes an outbound fetch, so it is the
   // one place worth a cap. Other routes are cheap local reads/writes. A signed-in

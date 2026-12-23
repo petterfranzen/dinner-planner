@@ -13,14 +13,17 @@ export interface Recipe {
   id: number;
   title: string;
   servings: number;
-  instructions: string;
-  source_url: string | null;
+  // These two are absent in the list response, to keep it small (see the
+  // backend's recipe list query); present on a single recipe.
+  instructions?: string;
+  source_url?: string | null;
   source_site: string | null;
   created_at: string;
   ingredient_count?: number;
 }
 
 export interface RecipeWithIngredients extends Recipe {
+  instructions: string;
   ingredients: Ingredient[];
 }
 

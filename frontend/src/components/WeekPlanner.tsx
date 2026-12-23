@@ -12,9 +12,11 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
   const [entries, setEntries] = useState<MealPlanEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<{ day: number; mealType: MealType; message: string } | null>(null);
 
   useEffect(() => {
     setLoading(true);
+    setSaveError(null);
     api
       .getMealPlan(weekStart)
       .then((res) => setEntries(res.entries))
@@ -26,41 +28,45 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
     return entries.find((e) => e.day_of_week === day && e.meal_type === mealType);
   }
 
-  async function setRecipe(day: number, mealType: MealType, recipeId: number | null, servingsOverride: number | null = null) {
-    const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
-      recipeId,
-      servingsOverride,
-      note: null,
-    });
-    setEntries((prev) => {
-      const rest = prev.filter((e) => !(e.day_of_week === day && e.meal_type === mealType));
-      return [...rest, updated];
-    });
+  async function save(day: number, mealType: MealType, slot: Parameters<typeof api.setMealPlanSlot>[3]) {
+    setSaveError(null);
+    try {
+      const updated = await api.setMealPlanSlot(weekStart, day, mealType, slot);
+      setEntries((prev) => {
+        const rest = prev.filter((e) => !(e.day_of_week === day && e.meal_type === mealType));
+        return [...rest, updated];
+      });
+    } catch (e) {
+      setSaveError({ day, mealType, message: (e as Error).message });
+    }
   }
 
-  async function setServings(day: number, mealType: MealType, servingsOverride: number) {
+  function setRecipe(day: number, mealType: MealType, recipeId: number | null, servingsOverride: number | null = null) {
+    return save(day, mealType, { recipeId, servingsOverride, note: null });
+  }
+
+  function setServings(day: number, mealType: MealType, servingsOverride: number) {
     const existing = entryFor(day, mealType);
-    const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
+    return save(day, mealType, {
       recipeId: existing?.recipe_id ?? null,
       servingsOverride,
       note: existing?.note ?? null,
     });
-    setEntries((prev) => {
-      const rest = prev.filter((e) => !(e.day_of_week === day && e.meal_type === mealType));
-      return [...rest, updated];
-    });
   }
 
-  async function setNote(day: number, mealType: MealType, note: string) {
+  function setNote(day: number, mealType: MealType, note: string) {
     const existing = entryFor(day, mealType);
-    const updated = await api.setMealPlanSlot(weekStart, day, mealType, {
+    // Leaving the field without a change saves nothing. The field drops line
+    // breaks, and the server shortens an older over-long note, so writing back
+    // what is shown could change what is stored.
+    if (note === (existing?.note ?? "").replace(/[\r\n]/g, "")) {
+      setSaveError(null);
+      return;
+    }
+    return save(day, mealType, {
       recipeId: existing?.recipe_id ?? null,
       servingsOverride: existing?.servings_override ?? null,
       note: note || null,
-    });
-    setEntries((prev) => {
-      const rest = prev.filter((e) => !(e.day_of_week === day && e.meal_type === mealType));
-      return [...rest, updated];
     });
   }
 
@@ -82,6 +88,9 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
           key={mealType}
           mealType={mealType}
           entryFor={entryFor}
+          saveErrorFor={(day) =>
+            saveError?.day === day && saveError.mealType === mealType ? saveError.message : null
+          }
           recipes={recipes}
           onSetRecipe={setRecipe}
           onSetServings={setServings}
@@ -95,6 +104,7 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
 function FragmentRow({
   mealType,
   entryFor,
+  saveErrorFor,
   recipes,
   onSetRecipe,
   onSetServings,
@@ -102,6 +112,7 @@ function FragmentRow({
 }: {
   mealType: MealType;
   entryFor: (day: number, mealType: MealType) => MealPlanEntry | undefined;
+  saveErrorFor: (day: number) => string | null;
   recipes: Recipe[];
   onSetRecipe: (day: number, mealType: MealType, recipeId: number | null, servingsOverride?: number | null) => void;
   onSetServings: (day: number, mealType: MealType, servingsOverride: number) => void;
@@ -112,6 +123,7 @@ function FragmentRow({
       <div className="week-grid-header meal-type-label">{mealType}</div>
       {Array.from({ length: 7 }, (_, day) => {
         const entry = entryFor(day, mealType);
+        const saveError = saveErrorFor(day);
         return (
           <div className="week-cell" key={day}>
             <select
@@ -143,6 +155,11 @@ function FragmentRow({
               defaultValue={entry?.note ?? ""}
               onBlur={(e) => onSetNote(day, mealType, e.target.value)}
             />
+            {saveError && (
+              <p className="error" role="alert">
+                {saveError}
+              </p>
+            )}
           </div>
         );
       })}

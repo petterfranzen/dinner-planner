@@ -19,6 +19,7 @@ export function ShoppingList({ weekStart }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [alreadyOpen, setAlreadyOpen] = useState(false);
+  const [toggleError, setToggleError] = useState<{ name: string; message: string } | null>(null);
   const [toggling, setToggling] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export function ShoppingList({ weekStart }: Props) {
 
   async function togglePantry(name: string) {
     setToggling((prev) => new Set(prev).add(name));
+    setToggleError(null);
     try {
       const res = await api.setPantry(name);
       setPantryNames((prev) => {
@@ -69,8 +71,8 @@ export function ShoppingList({ weekStart }: Props) {
         return next;
       });
     } catch (e) {
-      // If it fails the toggle just snaps back — the catch here prevents an
-      // unhandled rejection but we don't surface a toast (out of scope).
+      // The toggle snaps back; the reason shows on the item.
+      setToggleError({ name, message: (e as Error).message });
     } finally {
       setToggling((prev) => {
         const next = new Set(prev);
@@ -79,6 +81,13 @@ export function ShoppingList({ weekStart }: Props) {
       });
     }
   }
+
+  const toggleFailed = (name: string) =>
+    toggleError?.name === name && (
+      <p className="error" role="alert">
+        {toggleError.message}
+      </p>
+    );
 
   async function clearAll() {
     setToggling((prev) => new Set([...prev, ...pantryNames]));
@@ -160,6 +169,7 @@ export function ShoppingList({ weekStart }: Props) {
                       {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
                     </span>
                   </div>
+                  {toggleFailed(item.name)}
                 </li>
               ))}
             </ul>
@@ -204,6 +214,7 @@ export function ShoppingList({ weekStart }: Props) {
                             {formatQty(item) && <span className="qty"> — {formatQty(item)}</span>}
                           </span>
                         </div>
+                        {toggleFailed(item.name)}
                       </li>
                     ))}
                   </ul>
