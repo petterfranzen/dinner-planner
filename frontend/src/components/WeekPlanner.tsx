@@ -105,10 +105,11 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
         servingsOverride: entry?.servings_override ?? null,
         note: entry?.note ?? null,
       });
-    // Only clear the source once the target actually took the meal, so a
-    // failed write never loses it.
+    // Only write back to the source once the target actually took the meal,
+    // so a failed write never loses it. The whole entry is swapped, so a
+    // note on the target comes back with the other meal.
     if (!(await putTo(to, source))) return;
-    await putTo(from, target?.recipe_id ? target : undefined);
+    await putTo(from, target);
   }
 
   if (loading) return <p>Loading plan…</p>;

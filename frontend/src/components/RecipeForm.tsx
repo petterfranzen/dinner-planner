@@ -16,6 +16,13 @@ const blankRows = (): IngredientRow[] => [emptyRow(), emptyRow(), emptyRow()];
 /** The backend keeps at most this many ingredient lines on one recipe. */
 const MAX_INGREDIENTS = 100;
 
+/** Pasted lines are read a few at a time: the proxy in front allows 20
+ *  requests in flight per client, and one request per line runs past that. */
+const PARSE_CHUNK = 4;
+
+const countFilled = (rows: IngredientRow[]) =>
+  rows.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim()).length;
+
 /** The form's rows for a recipe being edited, padded so there are always a few
  *  blank lines to type into. */
 function rowsFrom(recipe: RecipeWithIngredients): IngredientRow[] {
@@ -89,22 +96,27 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
       setPasteError("Paste one ingredient per line first.");
       return;
     }
-    if (lines.length > MAX_INGREDIENTS) {
-      setPasteError(`That is more than ${MAX_INGREDIENTS} ingredients.`);
+    const typed = countFilled(rows);
+    if (typed + lines.length > MAX_INGREDIENTS) {
+      setPasteError(`That would be ${typed + lines.length} ingredients — a recipe keeps ${MAX_INGREDIENTS}.`);
       return;
     }
     setPasteError(null);
     setParsing(true);
     try {
-      const parsed = await Promise.all(lines.map((line) => api.parseIngredientLine(line)));
+      const parsed: Awaited<ReturnType<typeof api.parseIngredientLine>>[] = [];
+      for (let i = 0; i < lines.length; i += PARSE_CHUNK) {
+        const group = lines.slice(i, i + PARSE_CHUNK);
+        parsed.push(...(await Promise.all(group.map((line) => api.parseIngredientLine(line)))));
+      }
       setRows((prev) => {
-        const typed = prev.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim());
+        const kept = prev.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim());
         const added = parsed.map((p) => ({
           quantity: p.quantity === null ? "" : String(p.quantity),
           unit: p.unit ?? "",
           name: p.name,
         }));
-        return [...typed, ...added, emptyRow()];
+        return [...kept, ...added, emptyRow()];
       });
       setPaste("");
     } catch (e) {

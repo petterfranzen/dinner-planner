@@ -15,18 +15,19 @@ interface Slot {
   day: number;
   mealType: string;
   recipeId: number | null;
+  servings?: number | null;
   note?: string | null;
 }
 
-const entry = ({ day, mealType, recipeId, note = null }: Slot) => ({
-  id: day * 3 + recipeId,
+const entry = ({ day, mealType, recipeId, servings = null, note = null }: Slot) => ({
+  id: day * 3 + (recipeId ?? 0),
   week_start_date: "2026-11-02",
   day_of_week: day,
   meal_type: mealType,
   recipe_id: recipeId,
   recipe_title: recipeId ? "Chilli" : null,
   recipe_servings: recipeId ? 4 : null,
-  servings_override: null,
+  servings_override: servings,
   note,
 });
 
@@ -48,7 +49,9 @@ interface Write {
 async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}) {
   const puts: Write[] = [];
   const posts: Write[] = [];
-  await page.route("**/api/**", (route) => {
+  let parsing = 0;
+  let maxParsing = 0;
+  await page.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const method = req.method();
@@ -60,7 +63,13 @@ async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}
       return route.fulfill({ json: entry({ day: Number(m[1]), mealType: m[2], recipeId: body.recipeId }) });
     }
     if (method === "POST" && path === "/api/recipes/ingredients/parse-preview") {
-      return route.fulfill({ json: fakeParse(req.postDataJSON().text) });
+      const body = req.postDataJSON();
+      parsing += 1;
+      maxParsing = Math.max(maxParsing, parsing);
+      // Hold each one briefly, so an unthrottled batch really overlaps.
+      await new Promise((r) => setTimeout(r, 25));
+      parsing -= 1;
+      return route.fulfill({ json: fakeParse(body.text) });
     }
     if (method === "POST" && path === "/api/recipes") {
       posts.push({ path, body: req.postDataJSON() });
@@ -76,7 +85,7 @@ async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}
     return route.fulfill({ json: [] });
   });
   await page.goto("/");
-  return { puts, posts };
+  return { puts, posts, maxParsing: () => maxParsing };
 }
 
 const noSidewaysScroll = (page: Page, width: number) =>
@@ -152,15 +161,34 @@ for (const viewport of [
       await noSidewaysScroll(page, viewport.width);
     });
 
-    test("moving onto a taken meal swaps the two", async ({ page }) => {
+    test("moving onto a taken meal swaps the two, notes and servings included", async ({ page }) => {
       const { puts } = await openApp(page, {
-        entries: [entry({ day: 0, mealType: "dinner", recipeId: 7 }), entry({ day: 3, mealType: "dinner", recipeId: 9 })],
+        entries: [
+          entry({ day: 0, mealType: "dinner", recipeId: 7, servings: 6, note: "guests" }),
+          entry({ day: 3, mealType: "dinner", recipeId: 9, servings: 2, note: "swim night" }),
+        ],
       });
       await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
 
       await expect.poll(() => puts.length).toBe(2);
-      expect(puts[0].body).toMatchObject({ recipeId: 7 });
-      expect(puts[1].body).toMatchObject({ recipeId: 9 });
+      expect(puts[0].body).toMatchObject({ recipeId: 7, servingsOverride: 6, note: "guests" });
+      expect(puts[1].body).toMatchObject({ recipeId: 9, servingsOverride: 2, note: "swim night" });
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("moving onto a slot that holds only a note leaves the note on the day it left", async ({ page }) => {
+      const { puts } = await openApp(page, {
+        entries: [
+          entry({ day: 0, mealType: "dinner", recipeId: 7 }),
+          entry({ day: 3, mealType: "dinner", recipeId: null, note: "eating out" }),
+        ],
+      });
+      await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
+
+      await expect.poll(() => puts.length).toBe(2);
+      expect(puts[0].body).toMatchObject({ recipeId: 7, note: null });
+      // The note is not thrown away: it swaps onto the day the meal left.
+      expect(puts[1].body).toMatchObject({ recipeId: null, note: "eating out" });
       await noSidewaysScroll(page, viewport.width);
     });
 
@@ -182,6 +210,36 @@ for (const viewport of [
       expect(posts[0].body.ingredients).toHaveLength(3);
       expect(posts[0].body.ingredients[0]).toMatchObject({ quantity: 2, unit: "dl", name: "mjölk" });
       await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("a long pasted block is read in small groups, not one request per line", async ({ page }) => {
+      const { maxParsing } = await openApp(page);
+      await page.getByRole("button", { name: "Recipes" }).click();
+      const form = page.locator(".recipe-form");
+      const lines = Array.from({ length: 60 }, (_, i) => `1 dl vara${i + 1}`);
+      await form.getByLabel("Paste ingredients (one per line)").fill(lines.join("\n"));
+      await form.getByRole("button", { name: "Add lines" }).click();
+
+      await expect(form.getByLabel("Name, ingredient 60")).toHaveValue("vara60");
+      // The proxy in front allows 20 requests in flight; 60 lines stay well under.
+      expect(maxParsing()).toBeLessThanOrEqual(20);
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("pasting past the 100-ingredient limit says so and adds nothing", async ({ page }) => {
+      await openApp(page);
+      await page.getByRole("button", { name: "Recipes" }).click();
+      const form = page.locator(".recipe-form");
+      await form.getByLabel("Name, ingredient 1").fill("salt");
+      const lines = Array.from({ length: 100 }, (_, i) => `1 dl vara${i + 1}`);
+      await form.getByLabel("Paste ingredients (one per line)").fill(lines.join("\n"));
+      await form.getByRole("button", { name: "Add lines" }).click();
+
+      // One typed row plus 100 pasted lines is over the recipe's 100.
+      await expect(form.locator(".paste-ingredients .error")).toContainText("101 ingredients");
+      await expect(form.getByLabel("Name, ingredient 1")).toHaveValue("salt");
+      // Nothing was appended: the three original rows are still all there is.
+      await expect(form.locator('input[aria-label^="Name, ingredient"]')).toHaveCount(3);
     });
   });
 }
