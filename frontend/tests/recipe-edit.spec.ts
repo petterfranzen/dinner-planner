@@ -103,6 +103,7 @@ for (const viewport of [
       const edit = page.getByRole("button", { name: "Edit", exact: true });
       const form = page.locator(".recipe-form");
       await edit.click();
+      await expect(form.getByLabel("Title")).toHaveValue("Chilli"); // loaded
       await form.getByLabel("Title").fill("Chilli con carne");
       await form.getByRole("button", { name: "Save changes" }).click();
       await expect.poll(() => writes.length).toBe(1);
@@ -115,6 +116,7 @@ for (const viewport of [
     test("the small buttons are big enough for a thumb", async ({ page }) => {
       await openApp(page);
       const form = await openEditForm(page);
+      await expect(form.getByRole("heading", { name: "Edit recipe" })).toBeVisible();
       for (const button of [
         page.getByRole("button", { name: "Edit", exact: true }),
         form.getByRole("button", { name: "Remove ingredient 1" }),
