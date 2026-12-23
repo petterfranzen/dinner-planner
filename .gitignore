@@ -25,3 +25,7 @@ npm-debug.log*
 
 # Production backups (deploy/backup.sh writes here)
 deploy/backups/
+
+# State of deploy/auto-update.sh
+deploy/.auto-update-*
+deploy/auto-update.pause
