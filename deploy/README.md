@@ -60,6 +60,21 @@ Optional overrides for the backup script (see **Back up**): `BACKUP_DIR`
 (default `deploy/backups`), `KEEP` (default `14`), `DB_NAME` (default
 `dinner-planner.sqlite3`).
 
+## Once: register the sign-in apps
+
+Register one app with each provider you want. The callback address must match
+exactly; the home page is `https://dinner.marblehouse.tech`.
+
+| Provider | Where | Callback address |
+|---|---|---|
+| Google | [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients), type *Web application*, under *Authorized redirect URIs* | `https://dinner.marblehouse.tech/api/auth/callback/google` |
+| GitHub | [Settings → Developer settings → OAuth Apps](https://github.com/settings/developers) | `https://dinner.marblehouse.tech/api/auth/callback/github` |
+
+Put each client id and secret straight into `deploy/.env`. In Google,
+choose the user type *External* and publish the app under *Audience*. Don't rely
+on testing mode to keep people out: Google's test user list doesn't apply to apps
+that only ask for the basic profile, as this one does.
+
 ## Once: make the images public
 
 The repository is public, so the images can be too, and then the server needs no
@@ -89,6 +104,9 @@ Check it without the tunnel:
 ```bash
 curl -sf http://127.0.0.1:8083/api/health   # {"status":"ok"}
 ```
+
+If the start ends with "unhealthy", the reason is in the backend's log:
+`docker compose -f compose.yml logs backend`.
 
 Then sign in once through the public address: a wrong `PUBLIC_URL` or a
 placeholder provider value starts fine and stays closed, but nobody gets in.
