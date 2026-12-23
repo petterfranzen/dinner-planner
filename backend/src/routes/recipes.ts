@@ -10,22 +10,16 @@ import {
   overStorageLimit,
   overStorageLimitOnEdit,
   RECIPE_LIMITS,
+  recipeCap,
   recipeSizeError,
   STORAGE_LIMIT_MESSAGE,
   type SizedRecipe,
 } from "../services/recipeLimits.js";
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
+import { isStale, recipeVersion } from "../services/version.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow, RecipeWithIngredients } from "../types.js";
 
 export const recipesRouter = Router();
-
-/** Default ceiling on recipes one user may keep. */
-const RECIPES_PER_USER_DEFAULT = 500;
-
-function recipeCap(): number {
-  const raw = Number(process.env.MAX_RECIPES_PER_USER);
-  return Number.isFinite(raw) && raw > 0 ? raw : RECIPES_PER_USER_DEFAULT;
-}
 
 // Everything but the owner, which no client needs. The list deliberately omits
 // instructions: a page of every recipe must not pull a megabyte of instructions
@@ -113,7 +107,7 @@ function storedSize(recipe: RecipeWithIngredients): SizedRecipe {
   };
 }
 
-function getRecipeWithIngredients(id: number, owner: number | null) {
+function getRecipeWithIngredients(id: number, owner: number | null): RecipeWithIngredients | null {
   const recipe = db.prepare(`SELECT ${RECIPE_DETAIL_COLUMNS} FROM recipe r WHERE id = ? AND user_id IS ?`).get(id, owner) as
     | RecipeRow
     | undefined;
@@ -121,7 +115,7 @@ function getRecipeWithIngredients(id: number, owner: number | null) {
   const ingredients = db
     .prepare(`SELECT * FROM recipe_ingredient WHERE recipe_id = ? ORDER BY position`)
     .all(id) as RecipeIngredientRow[];
-  return { ...recipe, ingredients };
+  return { ...recipe, ingredients, version: recipeVersion({ ...recipe, ingredients }) };
 }
 
 const roomForAll = memoryBudget.reserve((req) => {
@@ -175,7 +169,11 @@ interface ManualRecipeBody {
   servings?: unknown;
   instructions?: unknown;
   ingredients?: unknown;
+  /** The version being edited (see version.ts). */
+  version?: unknown;
 }
+
+const RECIPE_CHANGED = "Someone changed this recipe while you had it open.";
 
 function manualRecipeError(body: ManualRecipeBody): string | null {
   if (isBlank(body.title)) return "title is required";
@@ -244,7 +242,7 @@ recipesRouter.post("/", (req, res) => {
 });
 
 // PUT /api/recipes/:id
-// Edits a recipe in place: only its owner may, planned meals keep pointing at
+// Edits a recipe in place: only its household may, planned meals keep pointing at
 // it, and the size and validation rules are the same as adding one.
 recipesRouter.put("/:id", roomForOne, (req, res) => {
   const id = Number(req.params.id);
@@ -256,6 +254,7 @@ recipesRouter.put("/:id", roomForOne, (req, res) => {
   // Scoped to the owner: another user's recipe, or a missing one, is a 404.
   const previous = getRecipeWithIngredients(id, owner);
   if (!previous) return res.status(404).json({ error: "Recipe not found" });
+  if (isStale(body.version, previous.version)) return res.status(409).json({ error: RECIPE_CHANGED, current: previous });
 
   try {
     const ingredients = (body.ingredients as ManualIngredientInput[]).map(toParsedIngredient);
@@ -281,10 +280,11 @@ recipesRouter.post("/import", async (req, res, next) => {
   // Checked again with the recipe, but there is no point in fetching it first.
   const urlError = textError("Recipe source URL", url.trim(), RECIPE_LIMITS.sourceUrlMax);
   if (urlError) return res.status(400).json({ error: urlError });
-  const owner = ownerId(req);
-  if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
+  if (atRecipeLimit(ownerId(req))) return res.status(429).json(recipeLimitResponse);
   try {
-    const imported = await importRecipeFromUrl(url.trim(), owner);
+    const imported = await importRecipeFromUrl(url.trim(), ownerId(req));
+    const owner = ownerId(req);
+    if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
     // Imported recipes obey the same size rules as typed-in ones, so a crafted
     // page cannot slip an over-large recipe past the caps.
     const sizeError = recipeSizeError(imported);
@@ -324,7 +324,14 @@ recipesRouter.post("/draft", async (req, res, next) => {
 
 recipesRouter.delete("/:id", (req, res) => {
   const id = Number(req.params.id);
-  const info = db.prepare(`DELETE FROM recipe WHERE id = ? AND user_id IS ?`).run(id, ownerId(req));
+  const owner = ownerId(req);
+  if (req.query.version !== undefined) {
+    const current = getRecipeWithIngredients(id, owner);
+    if (current && isStale(req.query.version, current.version)) {
+      return res.status(409).json({ error: RECIPE_CHANGED, current });
+    }
+  }
+  const info = db.prepare(`DELETE FROM recipe WHERE id = ? AND user_id IS ?`).run(id, owner);
   if (info.changes === 0) return res.status(404).json({ error: "Recipe not found" });
   res.status(204).send();
 });

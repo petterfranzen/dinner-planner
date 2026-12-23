@@ -129,12 +129,12 @@ a non-Docker run).
 - `SIGNIN_RATE_LIMIT_MAX` / `SIGNIN_RATE_LIMIT_WINDOW_MS` — the same cap on
   sign-in attempts (`/api/auth/login/*` and the callback), keyed by client IP
   because there is no user yet. Defaults `20` per `900000` ms.
-- `MAX_RECIPES_PER_USER` — the most recipes one signed-in user may keep.
+- `MAX_RECIPES_PER_USER` — the most recipes one signed-in user's household may keep.
   Default `500`; a create or import over it returns `429`. (Plan slots
   are capped at 5000 and pantry marks at 2000 per user. Without login only the pantry
   marks are.)
 - `MAX_STORAGE_BYTES_PER_USER` — how many bytes of recipe text (titles,
-  instructions, ingredient lines, source fields) one signed-in user may store,
+  instructions, ingredient lines, source fields) one signed-in user's household may store,
   besides the recipe count. Default `26214400` (25 MiB), counted as UTF-8; a
   create or import over it returns `413`. Without login there is no cap.
 - One signed-in user may have 10 requests open at once (not configurable); one
@@ -198,8 +198,9 @@ Once a provider is configured, signed-out visitors see a landing page, and every
 `/api` route except `/api/health` and `/api/auth/*` needs a session *or* a valid
 `API_TOKEN` bearer (`401` otherwise).
 
-**Each signed-in user has their own recipes, meal plans and pantry marks**;
-nobody can see or change another user's. Anyone with a Google or GitHub account
+**Each signed-in user has their own recipes, meal plans and pantry marks**, and
+may share them with people they invite (see [Households](#households)); nobody
+else can see or change them. Anyone with a Google or GitHub account
 can still sign in, so a public deployment is only as private as those accounts
 — see the limitations below.
 
@@ -233,10 +234,11 @@ name, never an email, and nothing logs tokens or emails.
 
 ### Per-user data
 
-Every query is scoped to the session's user. Another user's recipe id is a `404`
+Every query is scoped to the household of the session's user. Another's recipe id is a `404`
 in a URL and a `400` in a plan, the same as an id that doesn't exist, so ids
-cannot be probed. The shopping list and its export are built from the signed-in
-user's own plan.
+cannot be probed. The shopping list and its export are built from that
+household's own plan. ("The household's data" below is something older: what was
+written with no user at all.)
 
 The household's data, meaning everything written without a user (before this
 existed, with login off, or with the `API_TOKEN` bearer), is **hidden from every
@@ -254,7 +256,35 @@ everyone's recipes to everyone, and doesn't show plans or pantry marks that
 belong to a user (including claimed ones). They are back after upgrading again.
 
 Settings → **Delete my account** removes the user and every row they own, in one
-transaction.
+transaction. What they share with others stays with those.
+
+### Households
+
+Everyone is in exactly one household, made silently. Recipes, plan and pantry
+belong to it. The code is in `backend/src/household.ts`.
+
+- **Inviting:** any member makes a link (`POST /api/household/invites`). It holds a
+  random token, stored only as a hash, works once, for 7 days, and can be taken
+  back by any member. It also ends when the person who sent it leaves. At most 5
+  open links and 10 members.
+- **Joining** takes a separate, signed-in request after seeing who is in the
+  household. The person's own recipes are copied along, or not. Everything they had
+  stays stored, out of sight, and is there again when they leave.
+- **Leaving** brings a person back to their own household, with a copy of the shared
+  recipes they don't have yet. The rest stays with the others. A shared household
+  that nobody is in any more is deleted.
+- **Two people at once:** recipes and plan entries carry a `version`. A change that
+  sends the version it started from gets a `409` with the current state when someone
+  else was first. Without one, the last write wins.
+
+A household's rows are stored under one user's id, its owner: the person it was made
+for. When they leave or delete their account, the rows move to a stand-in user
+(`provider` is `household`) that nobody can sign in as.
+
+**Rolling back** to the version before households works on the same file, and nothing
+is lost. Meanwhile each person sees what is under their own id: the first member of a
+shared household all of it, the others what they had before they joined. Upgrading
+again brings the sharing back.
 
 ## ICA export research findings
 
@@ -310,10 +340,12 @@ ordinary log lines.
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
   `recipe_ingredient`, `meal_plan_entry` and `pantry_have` for the household,
   `user_meal_plan_entry` and `user_pantry_have` for signed-in users, `user`,
-  `session`, `legacy_claim`); see [Per-user data](#per-user-data).
+  `session`, `legacy_claim`, and `household`, `household_member` and
+  `household_invite`); see [Per-user data](#per-user-data).
 - `backend/src/migrate.ts` — brings an existing database up to that schema.
 - `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
 - `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
+- `backend/src/household.ts` — who shares what: inviting, joining, leaving.
 - `backend/src/session.ts` — session cookies and rows.
 - `backend/src/middleware/sessionGate.ts` — session cookie gate;
   accepts either a valid session or a valid `API_TOKEN` bearer.
