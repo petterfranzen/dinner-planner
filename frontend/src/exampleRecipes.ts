@@ -3,10 +3,10 @@ import type { Recipe } from "./types";
 
 /**
  * Three starter recipes for a first visit, written for this app (not copied
- * from anywhere). They carry this title prefix so the app can recognise and
- * remove them again with one tap.
+ * from anywhere). The app recognises them by their exact titles, so it can
+ * remove them again with one tap. A renamed one counts as the user's own.
  */
-export const EXAMPLE_PREFIX = "Example: ";
+const EXAMPLE_PREFIX = "Example: ";
 
 interface ExampleIngredient {
   name: string;
@@ -73,9 +73,11 @@ export async function loadExampleRecipes(): Promise<void> {
   }
 }
 
+const EXAMPLE_TITLES = new Set(EXAMPLE_RECIPES.map((recipe) => recipe.title));
+
 /** The signed-in user's starter recipes, if any are still there. */
 export function exampleRecipes(recipes: Recipe[]): Recipe[] {
-  return recipes.filter((recipe) => recipe.title.startsWith(EXAMPLE_PREFIX));
+  return recipes.filter((recipe) => EXAMPLE_TITLES.has(recipe.title));
 }
 
 /** Deletes every starter recipe the user still has. */

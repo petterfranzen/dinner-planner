@@ -705,6 +705,9 @@ textarea:focus-visible,
 }
 
 .landing-privacy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--accent);
 }
 

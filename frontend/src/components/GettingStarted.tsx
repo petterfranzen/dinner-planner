@@ -42,8 +42,7 @@ export function GettingStarted({ onAddRecipe, onChanged }: GettingStartedProps) 
         </button>
       </div>
       <p className="hint">
-        The example recipes are plain starters you can edit or delete at any time — they are easy to remove from the
-        Recipes tab.
+        The example recipes are plain starters. You can remove them in one tap from the Recipes tab.
       </p>
     </section>
   );
@@ -76,8 +75,8 @@ export function ExamplesBar({ recipes, onChanged }: { recipes: Recipe[]; onChang
     <div className="examples-bar">
       {error && <p className="error">{error}</p>}
       <p className="hint">
-        {count} example {count === 1 ? "recipe" : "recipes"} loaded. They are ordinary recipes — edit or plan with them
-        freely.
+        {count} example {count === 1 ? "recipe" : "recipes"} loaded. Plan with them freely, and remove them when you
+        have your own.
       </p>
       <button className="danger" onClick={remove} disabled={busy}>
         {busy ? "Removing…" : "Remove example recipes"}

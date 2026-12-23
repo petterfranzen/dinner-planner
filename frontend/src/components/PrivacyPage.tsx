@@ -46,7 +46,7 @@ export function PrivacyPage() {
 
         <section aria-labelledby="cookies">
           <h3 id="cookies">Cookies</h3>
-          <p>The app sets two first-party cookies, both needed to sign in. There are no others.</p>
+          <p>The app sets two first-party cookies, both needed to sign in. The app sets no others.</p>
           <ul>
             <li>
               <strong>Session cookie</strong> (<code>__Host-dp_sid</code>) &mdash; keeps you signed in for up to 7 days.
@@ -57,7 +57,23 @@ export function PrivacyPage() {
               and is deleted on the way back; it expires after 10 minutes.
             </li>
           </ul>
-          <p>No advertising, analytics or third-party cookies, and nothing is sold or shared.</p>
+          <p>
+            No advertising or analytics. Cloudflare, which passes the traffic on (see below), may set a security cookie
+            of its own.
+          </p>
+        </section>
+
+        <section aria-labelledby="hosting">
+          <h3 id="hosting">Hosting and server logs</h3>
+          <p>
+            The app runs on a server at Hetzner, and all traffic to it passes through Cloudflare. Like most web servers,
+            it logs each request: the time, the address opened, your IP address and your browser type. The logs are used
+            to keep the app running and safe. They have a small fixed size, and new entries push out the oldest ones.
+          </p>
+          <p>
+            When you import a recipe, the server fetches the page itself, so that site sees the server and not you. Your
+            data is not sold or given to anyone else.
+          </p>
         </section>
 
         <section aria-labelledby="backups">
