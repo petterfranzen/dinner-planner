@@ -81,6 +81,19 @@ export const api = {
     }),
   clearMealPlanSlot: (week: string, day: number, mealType: MealType) =>
     request<void>(`/meal-plan/${week}/${day}/${mealType}`, { method: "DELETE" }),
+  // The two slots trade places in one request, so two quick moves cannot
+  // interleave on the server.
+  moveMealSlot: (week: string, from: { day: number; mealType: MealType }, to: { day: number; mealType: MealType }) =>
+    request<{ from: MealPlanEntry | null; to: MealPlanEntry | null }>("/meal-plan/move", {
+      method: "POST",
+      body: JSON.stringify({
+        week,
+        fromDay: from.day,
+        fromMealType: from.mealType,
+        toDay: to.day,
+        toMealType: to.mealType,
+      }),
+    }),
 
   getShoppingList: (week: string) =>
     request<{ weekStartDate: string; items: ShoppingListItem[] }>(`/shopping-list?week=${week}`),

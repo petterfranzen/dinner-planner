@@ -87,11 +87,36 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
   // Read a pasted block of ingredient lines with the backend parser, so a
   // phone can take a whole recipe's worth in one paste instead of typing each
   // row. Typed rows are kept; the pasted ones are appended.
-  async function addPastedLines() {
-    const lines = paste
+  /** The pasted lines still in the box, one per line. */
+  const pastedLines = () =>
+    paste
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
+
+  /** Reads lines with the backend parser, a few at a time. */
+  async function readLines(lines: string[]) {
+    const parsed: Awaited<ReturnType<typeof api.parseIngredientLine>>[] = [];
+    for (let i = 0; i < lines.length; i += PARSE_CHUNK) {
+      const group = lines.slice(i, i + PARSE_CHUNK);
+      parsed.push(...(await Promise.all(group.map((line) => api.parseIngredientLine(line)))));
+    }
+    return parsed;
+  }
+
+  /** What was typed, the lines just read, and a blank row to carry on with. */
+  const withParsed = (parsed: Awaited<ReturnType<typeof api.parseIngredientLine>>[], base: IngredientRow[]) => {
+    const kept = base.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim());
+    const added = parsed.map((p) => ({
+      quantity: p.quantity === null ? "" : String(p.quantity),
+      unit: p.unit ?? "",
+      name: p.name,
+    }));
+    return [...kept, ...added, emptyRow()];
+  };
+
+  async function addPastedLines() {
+    const lines = pastedLines();
     if (lines.length === 0) {
       setPasteError("Paste one ingredient per line first.");
       return;
@@ -104,20 +129,8 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
     setPasteError(null);
     setParsing(true);
     try {
-      const parsed: Awaited<ReturnType<typeof api.parseIngredientLine>>[] = [];
-      for (let i = 0; i < lines.length; i += PARSE_CHUNK) {
-        const group = lines.slice(i, i + PARSE_CHUNK);
-        parsed.push(...(await Promise.all(group.map((line) => api.parseIngredientLine(line)))));
-      }
-      setRows((prev) => {
-        const kept = prev.filter((r) => r.quantity.trim() || r.unit.trim() || r.name.trim());
-        const added = parsed.map((p) => ({
-          quantity: p.quantity === null ? "" : String(p.quantity),
-          unit: p.unit ?? "",
-          name: p.name,
-        }));
-        return [...kept, ...added, emptyRow()];
-      });
+      const parsed = await readLines(lines);
+      setRows((prev) => withParsed(parsed, prev));
       setPaste("");
     } catch (e) {
       setPasteError(e instanceof Error ? e.message : "Could not read those lines.");
@@ -130,7 +143,30 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
     e.preventDefault();
     setError(null);
 
-    const ingredients = rows
+    // Lines still sitting in the paste box are read first, so Save never
+    // quietly ignores what was just pasted.
+    let all = rows;
+    const pending = pastedLines();
+    if (pending.length > 0) {
+      if (countFilled(rows) + pending.length > MAX_INGREDIENTS) {
+        setError(failure(`That would be ${countFilled(rows) + pending.length} ingredients — a recipe keeps ${MAX_INGREDIENTS}.`));
+        return;
+      }
+      setParsing(true);
+      try {
+        all = withParsed(await readLines(pending), rows);
+        setRows(all);
+        setPaste("");
+        setPasteError(null);
+      } catch (err) {
+        setError(failure(err instanceof Error ? err.message : "Could not read those lines."));
+        return;
+      } finally {
+        setParsing(false);
+      }
+    }
+
+    const ingredients = all
       .filter((r) => r.name.trim())
       .map((r) => ({
         quantity: r.quantity.trim() ? Number(r.quantity.trim().replace(",", ".")) : null,
@@ -222,6 +258,9 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
             rows={3}
             value={paste}
             onChange={(e) => setPaste(e.target.value)}
+            // Locked while the lines are being read: nothing typed here can be
+            // dropped when the box is emptied afterwards.
+            disabled={parsing}
             placeholder={"2 dl mjölk\n100 g smör\n1 tsk salt"}
           />
         </label>
@@ -242,7 +281,7 @@ export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
 
       <ErrorMessage error={error} />
       <div className="recipe-form-actions">
-        <button type="submit" disabled={saving}>
+        <button type="submit" disabled={saving || parsing}>
           {saving ? "Saving…" : editing ? "Save changes" : "Save recipe"}
         </button>
         {editing && (

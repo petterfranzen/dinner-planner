@@ -31,6 +31,7 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ day: number; mealType: MealType; message: string } | null>(null);
   const [day, setDay] = useState(0);
+  const [moving, setMoving] = useState(false);
   const narrow = useNarrow();
 
   useEffect(() => {
@@ -92,24 +93,27 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
   }
 
   // Move a filled slot to another day/meal in one step, swapping places when
-  // the target is already taken. Two slot writes, the same call the slot's own
-  // select makes.
+  // the target is already taken. One request: the server swaps the two slots in
+  // a transaction, so two quick moves cannot interleave and a failure halfway
+  // leaves both where they were.
   async function moveMeal(from: Slot, to: Slot) {
     if (from.day === to.day && from.mealType === to.mealType) return;
-    const source = entryFor(from.day, from.mealType);
-    if (!source?.recipe_id) return;
-    const target = entryFor(to.day, to.mealType);
-    const putTo = (slot: Slot, entry?: MealPlanEntry) =>
-      save(slot.day, slot.mealType, {
-        recipeId: entry?.recipe_id ?? null,
-        servingsOverride: entry?.servings_override ?? null,
-        note: entry?.note ?? null,
+    if (!entryFor(from.day, from.mealType)?.recipe_id) return;
+    setSaveError(null);
+    setMoving(true);
+    try {
+      const answer = await api.moveMealSlot(weekStart, from, to);
+      // What the page shows is what the server answered.
+      setEntries((prev) => {
+        const rest = prev.filter((e) => !isSlot(e, from) && !isSlot(e, to));
+        const swapped = [answer.from, answer.to].filter((e): e is MealPlanEntry => e !== null);
+        return [...rest, ...swapped];
       });
-    // Only write back to the source once the target actually took the meal,
-    // so a failed write never loses it. The whole entry is swapped, so a
-    // note on the target comes back with the other meal.
-    if (!(await putTo(to, source))) return;
-    await putTo(from, target);
+    } catch (e) {
+      setSaveError({ day: from.day, mealType: from.mealType, message: (e as Error).message });
+    } finally {
+      setMoving(false);
+    }
   }
 
   if (loading) return <p>Loading plan…</p>;
@@ -117,8 +121,8 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
 
   const saveErrorFor = (dayIndex: number, mealType: MealType) =>
     saveError?.day === dayIndex && saveError.mealType === mealType ? saveError.message : null;
-  const handlers: SlotHandlers = { onSetRecipe: setRecipe, onSetServings: setServings, onSetNote: setNote, onMoveMeal: moveMeal };
-  const shared = { weekStart, entryFor, saveErrorFor, recipes, handlers };
+  const handlers: SlotHandlers = { onSetRecipe: setRecipe, onSetServings: setServings, onSetNote: setNote, onMoveMeal: moveMeal, movingMeal: moving };
+  const shared = { weekStart, entryFor, saveErrorFor, recipes, handlers, busy: moving };
 
   return narrow ? (
     <DayPlan {...shared} day={day} onSelectDay={setDay} />
@@ -126,6 +130,9 @@ export function WeekPlanner({ weekStart, recipes }: Props) {
     <WeekGrid {...shared} />
   );
 }
+
+const isSlot = (entry: MealPlanEntry, slot: Slot) =>
+  entry.day_of_week === slot.day && entry.meal_type === slot.mealType;
 
 type EntryFor = (day: number, mealType: MealType) => MealPlanEntry | undefined;
 type SaveErrorFor = (day: number, mealType: MealType) => string | null;
@@ -136,9 +143,10 @@ interface LayoutProps {
   saveErrorFor: SaveErrorFor;
   recipes: Recipe[];
   handlers: SlotHandlers;
+  busy: boolean;
 }
 
-function WeekGrid({ weekStart, entryFor, saveErrorFor, recipes, handlers }: LayoutProps) {
+function WeekGrid({ weekStart, entryFor, saveErrorFor, recipes, handlers, busy }: LayoutProps) {
   return (
     <div className="week-grid">
       <div className="week-grid-header week-grid-corner" />
@@ -160,6 +168,7 @@ function WeekGrid({ weekStart, entryFor, saveErrorFor, recipes, handlers }: Layo
               recipes={recipes}
               saveError={saveErrorFor(day, mealType)}
               handlers={handlers}
+              busy={busy}
             />
           ))}
         </Fragment>
@@ -168,7 +177,7 @@ function WeekGrid({ weekStart, entryFor, saveErrorFor, recipes, handlers }: Layo
   );
 }
 
-function DayPlan({ weekStart, day, onSelectDay, entryFor, saveErrorFor, recipes, handlers }: LayoutProps & { day: number; onSelectDay: (day: number) => void }) {
+function DayPlan({ weekStart, day, onSelectDay, entryFor, saveErrorFor, recipes, handlers, busy }: LayoutProps & { day: number; onSelectDay: (day: number) => void }) {
   return (
     <div className="day-plan">
       <div className="day-tabs" role="group" aria-label="Day">
@@ -195,6 +204,7 @@ function DayPlan({ weekStart, day, onSelectDay, entryFor, saveErrorFor, recipes,
             recipes={recipes}
             saveError={saveErrorFor(day, mealType)}
             handlers={handlers}
+            busy={busy}
           />
         </div>
       ))}

@@ -11,6 +11,8 @@ export interface SlotHandlers {
   onSetServings: (day: number, mealType: MealType, servingsOverride: number) => void;
   onSetNote: (day: number, mealType: MealType, note: string) => void;
   onMoveMeal: (from: Slot, to: Slot) => void;
+  /** True while a move is in flight: a second one would race the first. */
+  movingMeal: boolean;
 }
 
 // Every day/meal a planned meal can be moved to, in one select.
@@ -24,11 +26,12 @@ interface Props {
   recipes: Recipe[];
   saveError: string | null;
   handlers: SlotHandlers;
+  busy: boolean;
 }
 
 /** One meal slot: pick a recipe, adjust servings, jot a note. Shared by the
  *  desktop week grid and the phone's one-day-at-a-time view. */
-export function MealSlot({ slot, entry, recipes, saveError, handlers }: Props) {
+export function MealSlot({ slot, entry, recipes, saveError, handlers, busy }: Props) {
   const { day, dayName, mealType } = slot;
   const label = `${dayName} ${mealType}`;
   return (
@@ -60,6 +63,7 @@ export function MealSlot({ slot, entry, recipes, saveError, handlers }: Props) {
           className="move-select"
           aria-label={`${label} move to`}
           value=""
+          disabled={busy || handlers.movingMeal}
           onChange={(e) => {
             const target = MOVE_TARGETS.find((t) => t.value === e.target.value);
             if (target) handlers.onMoveMeal({ day, dayName, mealType }, target);
@@ -74,6 +78,9 @@ export function MealSlot({ slot, entry, recipes, saveError, handlers }: Props) {
         </select>
       )}
       <input
+        // Keyed on what the slot holds now, so a meal arriving here brings its
+        // note into the box instead of leaving the old text on screen.
+        key={`note-${entry?.recipe_id ?? "none"}-${entry?.note ?? ""}`}
         className="week-cell-note"
         aria-label={`${label} note`}
         placeholder="note (e.g. leftovers)"

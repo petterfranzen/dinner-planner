@@ -136,6 +136,78 @@ function upsertError(body: UpsertBody): string | null {
   return null;
 }
 
+interface MoveBody {
+  week?: unknown;
+  fromDay?: unknown;
+  fromMealType?: unknown;
+  toDay?: unknown;
+  toMealType?: unknown;
+}
+
+/** One end of a move, checked against the same rules the slot routes use. */
+function moveSide(body: MoveBody, side: "from" | "to") {
+  const day = side === "from" ? body.fromDay : body.toDay;
+  const mealType = side === "from" ? body.fromMealType : body.toMealType;
+  if (typeof day !== "number" || !isDayOfWeek(day)) return { error: `${side}: day must be 0 (Mon) through 6 (Sun)` };
+  if (typeof mealType !== "string" || !MEAL_TYPES.includes(mealType as (typeof MEAL_TYPES)[number])) {
+    return { error: `${side}: mealType must be one of: ${MEAL_TYPES.join(", ")}` };
+  }
+  return { day, mealType };
+}
+
+// POST /api/meal-plan/move
+// The two slots trade places in a single request, so the page makes one write
+// instead of two that can half-succeed. A signed-in user moves their own plan.
+mealPlanRouter.post("/move", (req, res) => {
+  const body = req.body as MoveBody;
+  const week = typeof body.week === "string" ? mondayOrNull(body.week) : null;
+  if (!week) return res.status(400).json({ error: WEEK_ERROR });
+
+  const from = moveSide(body, "from");
+  if ("error" in from) return res.status(400).json({ error: from.error });
+  const to = moveSide(body, "to");
+  if ("error" in to) return res.status(400).json({ error: to.error });
+  if (from.day === to.day && from.mealType === to.mealType) {
+    return res.status(400).json({ error: "from and to must be different slots" });
+  }
+
+  const owner = ownerId(req);
+  const { sql, who } = scope(owner);
+  const findEntry = (day: number, mealType: string) =>
+    db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) as
+      | MealPlanEntryRow
+      | undefined;
+
+  const swap = db.transaction(() => {
+    const leaving = findEntry(from.day, from.mealType);
+    const arriving = findEntry(to.day, to.mealType);
+    // Writing each end back over the other, nothing to do when both are empty.
+    const write = (day: number, mealType: string, entry: MealPlanEntryRow | undefined) => {
+      if (!entry) return void db.prepare(sql.remove).run(week, day, mealType, ...who);
+      db.prepare(sql.upsert).run({
+        owner,
+        week,
+        day,
+        mealType,
+        recipeId: entry.recipe_id,
+        servingsOverride: entry.servings_override,
+        note: optionalText(entry.note),
+        // The note travels with the meal, so it is written rather than kept.
+        keepNote: 0,
+      });
+    };
+    write(to.day, to.mealType, leaving);
+    write(from.day, from.mealType, arriving);
+  });
+  // One transaction: a failure halfway leaves both slots exactly as they were.
+  swap();
+
+  res.json({
+    from: findEntry(from.day, from.mealType) ?? null,
+    to: findEntry(to.day, to.mealType) ?? null,
+  });
+});
+
 // PUT /api/meal-plan/:week/:day/:mealType
 // Upserts a single day+meal slot. A signed-in user has their own plan. The
 // household's (no login) is shared on purpose: whoever saves last wins, same as

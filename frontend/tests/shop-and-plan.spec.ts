@@ -9,7 +9,10 @@ const FULL = {
   source_url: null,
   source_site: null,
 };
-const LIST = [{ id: 7, title: "Chilli", servings: 4, ingredient_count: 1, source_site: null }];
+const LIST = [
+  { id: 7, title: "Chilli", servings: 4, ingredient_count: 1, source_site: null },
+  { id: 9, title: "Tacos", servings: 4, ingredient_count: 1, source_site: null },
+];
 
 interface Slot {
   day: number;
@@ -46,9 +49,20 @@ interface Write {
 }
 
 /** Opens the app with /api answered here. Returns the writes it saw. */
-async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}) {
+async function openApp(
+  page: Page,
+  opts: { items?: any[]; entries?: any[]; moveFails?: boolean; parseDelay?: number } = {},
+) {
   const puts: Write[] = [];
+  const moves: Write[] = [];
   const posts: Write[] = [];
+  // A slot key that a day/meal pair can be looked up by, as the plan is stored.
+  const slotKey = (day: number, mealType: string) => `${day}:${mealType}`;
+  const plan = new Map<string, any>((opts.entries ?? []).map((e) => [slotKey(e.day_of_week, e.meal_type), e]));
+  const save = (day: number, mealType: string, body: any) => {
+    plan.set(slotKey(day, mealType), entry({ day, mealType, recipeId: body.recipeId, servings: body.servingsOverride, note: body.note }));
+    return plan.get(slotKey(day, mealType));
+  };
   let parsing = 0;
   let maxParsing = 0;
   await page.route("**/api/**", async (route) => {
@@ -60,14 +74,31 @@ async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}
       const body = req.postDataJSON();
       puts.push({ path, body });
       const m = path.match(/\/meal-plan\/[^/]+\/(\d)\/(\w+)/)!;
-      return route.fulfill({ json: entry({ day: Number(m[1]), mealType: m[2], recipeId: body.recipeId }) });
+      return route.fulfill({ json: save(Number(m[1]), m[2], body) });
+    }
+    if (method === "POST" && path === "/api/meal-plan/move") {
+      const body = req.postDataJSON();
+      moves.push({ path, body });
+      // Hold it briefly, so two moves sent back to back would both be seen.
+      await new Promise((r) => setTimeout(r, 40));
+      if (opts.moveFails) return route.fulfill({ status: 503, json: { error: "Meal plan is busy - try again." } });
+      const fromKey = slotKey(body.fromDay, body.fromMealType);
+      const toKey = slotKey(body.toDay, body.toMealType);
+      const leaving = plan.get(fromKey);
+      const arriving = plan.get(toKey);
+      plan.delete(fromKey);
+      plan.delete(toKey);
+      // The answer carries the day and meal each entry now sits in.
+      if (leaving) plan.set(toKey, { ...leaving, day_of_week: body.toDay, meal_type: body.toMealType });
+      if (arriving) plan.set(fromKey, { ...arriving, day_of_week: body.fromDay, meal_type: body.fromMealType });
+      return route.fulfill({ json: { from: plan.get(fromKey) ?? null, to: plan.get(toKey) ?? null } });
     }
     if (method === "POST" && path === "/api/recipes/ingredients/parse-preview") {
       const body = req.postDataJSON();
       parsing += 1;
       maxParsing = Math.max(maxParsing, parsing);
       // Hold each one briefly, so an unthrottled batch really overlaps.
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, opts.parseDelay ?? 25));
       parsing -= 1;
       return route.fulfill({ json: fakeParse(body.text) });
     }
@@ -79,13 +110,18 @@ async function openApp(page: Page, opts: { items?: any[]; entries?: any[] } = {}
 
     if (path === "/api/auth/providers") return route.fulfill({ json: { providers: [] } });
     if (path === "/api/recipes") return route.fulfill({ json: LIST });
-    if (path === "/api/meal-plan") return route.fulfill({ json: { weekStartDate: "2026-11-02", entries: opts.entries ?? [] } });
+    if (path === "/api/meal-plan") return route.fulfill({ json: { weekStartDate: "2026-11-02", entries: [...plan.values()] } });
     if (path === "/api/shopping-list/pantry") return route.fulfill({ json: { names: [] } });
     if (path === "/api/shopping-list") return route.fulfill({ json: { weekStartDate: "2026-11-02", items: opts.items ?? [] } });
     return route.fulfill({ json: [] });
   });
   await page.goto("/");
-  return { puts, posts, maxParsing: () => maxParsing };
+  return { puts, moves, posts, maxParsing: () => maxParsing };
+}
+
+/** The phone shows one day at a time, so bring that day's slots into view. */
+async function showDay(page: Page, width: number, dayName: string) {
+  if (width <= 700) await page.getByRole("button", { name: dayName, exact: true }).click();
 }
 
 const noSidewaysScroll = (page: Page, width: number) =>
@@ -148,21 +184,24 @@ for (const viewport of [
       await noSidewaysScroll(page, viewport.width);
     });
 
-    test("a planned meal moves to another day in one step", async ({ page }) => {
-      const { puts } = await openApp(page, { entries: [entry({ day: 0, mealType: "dinner", recipeId: 7 })] });
+    test("a planned meal moves to another day in one request", async ({ page }) => {
+      const { moves, puts } = await openApp(page, { entries: [entry({ day: 0, mealType: "dinner", recipeId: 7 })] });
       await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
 
-      await expect.poll(() => puts.length).toBe(2);
-      expect(puts[0].path).toMatch(/\/meal-plan\/\d{4}-\d{2}-\d{2}\/3\/dinner$/);
-      expect(puts[0].body).toMatchObject({ recipeId: 7 });
-      // The day it left is empty again.
-      expect(puts[1].path).toMatch(/\/meal-plan\/\d{4}-\d{2}-\d{2}\/0\/dinner$/);
-      expect(puts[1].body).toMatchObject({ recipeId: null });
+      await expect.poll(() => moves.length).toBe(1);
+      expect(moves[0].body).toMatchObject({ fromDay: 0, fromMealType: "dinner", toDay: 3, toMealType: "dinner" });
+      expect(moves[0].body.week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // One write, and the page shows what the server answered.
+      expect(puts).toHaveLength(0);
+      await showDay(page, viewport.width, "Thu");
+      await expect(page.getByLabel("Thu dinner recipe")).toHaveValue("7");
+      await showDay(page, viewport.width, "Mon");
+      await expect(page.getByLabel("Mon dinner recipe")).toHaveValue("");
       await noSidewaysScroll(page, viewport.width);
     });
 
     test("moving onto a taken meal swaps the two, notes and servings included", async ({ page }) => {
-      const { puts } = await openApp(page, {
+      const { moves } = await openApp(page, {
         entries: [
           entry({ day: 0, mealType: "dinner", recipeId: 7, servings: 6, note: "guests" }),
           entry({ day: 3, mealType: "dinner", recipeId: 9, servings: 2, note: "swim night" }),
@@ -170,14 +209,19 @@ for (const viewport of [
       });
       await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
 
-      await expect.poll(() => puts.length).toBe(2);
-      expect(puts[0].body).toMatchObject({ recipeId: 7, servingsOverride: 6, note: "guests" });
-      expect(puts[1].body).toMatchObject({ recipeId: 9, servingsOverride: 2, note: "swim night" });
+      await expect.poll(() => moves.length).toBe(1);
+      // The two slots trade places, notes and servings with them.
+      await showDay(page, viewport.width, "Thu");
+      await expect(page.getByLabel("Thu dinner recipe")).toHaveValue("7");
+      await expect(page.getByLabel("Thu dinner note")).toHaveValue("guests");
+      await showDay(page, viewport.width, "Mon");
+      await expect(page.getByLabel("Mon dinner recipe")).toHaveValue("9");
+      await expect(page.getByLabel("Mon dinner note")).toHaveValue("swim night");
       await noSidewaysScroll(page, viewport.width);
     });
 
     test("moving onto a slot that holds only a note leaves the note on the day it left", async ({ page }) => {
-      const { puts } = await openApp(page, {
+      const { moves } = await openApp(page, {
         entries: [
           entry({ day: 0, mealType: "dinner", recipeId: 7 }),
           entry({ day: 3, mealType: "dinner", recipeId: null, note: "eating out" }),
@@ -185,10 +229,41 @@ for (const viewport of [
       });
       await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
 
-      await expect.poll(() => puts.length).toBe(2);
-      expect(puts[0].body).toMatchObject({ recipeId: 7, note: null });
+      await expect.poll(() => moves.length).toBe(1);
+      await showDay(page, viewport.width, "Thu");
+      await expect(page.getByLabel("Thu dinner recipe")).toHaveValue("7");
+      await showDay(page, viewport.width, "Mon");
       // The note is not thrown away: it swaps onto the day the meal left.
-      expect(puts[1].body).toMatchObject({ recipeId: null, note: "eating out" });
+      await expect(page.getByLabel("Mon dinner recipe")).toHaveValue("");
+      await expect(page.getByLabel("Mon dinner note")).toHaveValue("eating out");
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("two moves in a row end where the last one says", async ({ page }) => {
+      const { moves } = await openApp(page, { entries: [entry({ day: 0, mealType: "dinner", recipeId: 7, note: "guests" })] });
+      await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
+      await expect.poll(() => moves.length).toBe(1);
+      await showDay(page, viewport.width, "Thu");
+      await page.getByLabel("Thu dinner move to").selectOption("5:dinner");
+
+      await expect.poll(() => moves.length).toBe(2);
+      expect(moves[1].body).toMatchObject({ fromDay: 3, fromMealType: "dinner", toDay: 5, toMealType: "dinner" });
+      await showDay(page, viewport.width, "Sat");
+      await expect(page.getByLabel("Sat dinner recipe")).toHaveValue("7");
+      await showDay(page, viewport.width, "Mon");
+      await expect(page.getByLabel("Mon dinner recipe")).toHaveValue("");
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("a move that fails says so and leaves the plan as it was", async ({ page }) => {
+      const { moves } = await openApp(page, { entries: [entry({ day: 0, mealType: "dinner", recipeId: 7 })], moveFails: true });
+      await page.getByLabel("Mon dinner move to").selectOption("3:dinner");
+
+      await expect.poll(() => moves.length).toBe(1);
+      await expect(page.locator(".week-cell .error")).toContainText("busy");
+      await expect(page.getByLabel("Mon dinner recipe")).toHaveValue("7");
+      await showDay(page, viewport.width, "Thu");
+      await expect(page.getByLabel("Thu dinner recipe")).toHaveValue("");
       await noSidewaysScroll(page, viewport.width);
     });
 
@@ -209,6 +284,41 @@ for (const viewport of [
       await expect.poll(() => posts.length).toBe(1);
       expect(posts[0].body.ingredients).toHaveLength(3);
       expect(posts[0].body.ingredients[0]).toMatchObject({ quantity: 2, unit: "dl", name: "mjölk" });
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("saving reads the lines still sitting in the paste box", async ({ page }) => {
+      const { posts } = await openApp(page);
+      await page.getByRole("button", { name: "Recipes" }).click();
+      const form = page.locator(".recipe-form");
+      await form.getByLabel("Title").fill("Soup");
+      await form.getByLabel("Paste ingredients (one per line)").fill("2 dl mjölk\n100 g smör");
+      // Straight to Save, without pressing Add lines first.
+      await form.getByRole("button", { name: "Save recipe" }).click();
+
+      await expect.poll(() => posts.length).toBe(1);
+      expect(posts[0].body.ingredients).toMatchObject([
+        { quantity: 2, unit: "dl", name: "mjölk" },
+        { quantity: 100, unit: "g", name: "smör" },
+      ]);
+      await expect(form.getByLabel("Paste ingredients (one per line)")).toHaveValue("");
+      await noSidewaysScroll(page, viewport.width);
+    });
+
+    test("the paste box is locked while lines are being read, so typing is never lost", async ({ page }) => {
+      // A slower read, so the moment the box is locked is plainly there.
+      await openApp(page, { parseDelay: 400 });
+      await page.getByRole("button", { name: "Recipes" }).click();
+      const form = page.locator(".recipe-form");
+      const box = form.getByLabel("Paste ingredients (one per line)");
+      await box.fill("1 dl mjölk");
+      await form.getByRole("button", { name: "Add lines" }).click();
+
+      // Reading takes a moment; nothing can be typed into the box meanwhile.
+      await expect(box).toBeDisabled();
+      await expect(form.getByRole("button", { name: "Reading…" })).toBeDisabled();
+      await expect(form.getByLabel("Name, ingredient 1")).toHaveValue("mjölk");
+      await expect(box).toBeEnabled();
       await noSidewaysScroll(page, viewport.width);
     });
 
