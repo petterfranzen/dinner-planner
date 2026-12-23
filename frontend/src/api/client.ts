@@ -1,4 +1,4 @@
-import type { MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem } from "../types";
+import type { MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, Photo } from "../types";
 
 let onUnauthorized: () => void = () => {};
 
@@ -85,7 +85,7 @@ export const api = {
     request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify({ text }) }),
   /** Sends a photo for a recipe, already scaled down (see lib/photo.ts). */
   setPhoto: (id: number, photo: Blob) =>
-    request<RecipeWithIngredients>(`/recipes/${id}/photo`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
+    request<Photo>(`/recipes/${id}/photo`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
   removePhoto: (id: number) => request<void>(`/recipes/${id}/photo`, { method: "DELETE" }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),
 

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Photo } from "../src/types";
 import { expect, test as base, type Page } from "@playwright/test";
 
 /** Wednesday, so there are days both behind and ahead in the week of 2 November 2026. */
@@ -13,7 +14,7 @@ const recipe = (id: number, title: string, servings: number, ingredients: Return
   instructions,
   source_url: null,
   source_site: null,
-  photo: undefined as { url: string; credit: string | null } | null | undefined,
+  photo: undefined as Photo | null | undefined,
   ingredients: ingredients.map((i, n) => ({ id: id * 100 + n, raw_text: i.name, ...i })),
 });
 
@@ -36,6 +37,7 @@ export interface Server {
   signedIn: boolean;
 }
 
+export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, width: 1500, height: 1000, credit });
 const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
 
 const dinner = (day: number, recipe_id: number | null, note: string | null = null): Entry => ({ day_of_week: day, meal_type: "dinner", recipe_id, servings_override: null, note });
@@ -74,8 +76,8 @@ async function serve(page: Page): Promise<Server> {
     if (photo) {
       const found = server.recipes.find((r) => r.id === Number(photo[1]))!;
       if (method === "GET") return route.fulfill({ body: SOUP, contentType: "image/webp" });
-      found.photo = method === "PUT" ? { url: path, credit: null } : null;
-      return method === "PUT" ? route.fulfill({ json: found }) : route.fulfill({ status: 204 });
+      found.photo = method === "PUT" ? photoAt(path) : null;
+      return method === "PUT" ? route.fulfill({ json: found.photo }) : route.fulfill({ status: 204 });
     }
     const slot = path.match(/^\/api\/meal-plan\/([\d-]+)\/(\d)\/(\w+)$/);
     if (slot) {

@@ -48,15 +48,21 @@ export function RecipeScreen({ id }: { id: number }) {
   const time = minutes(id);
   const lang = langOf(`${recipe.title} ${recipe.instructions}`);
   // The photograph is the page's picture. Without one, or if it won't load, the drawn plate is.
-  const photo = recipe.photo && recipe.photo.url !== broken ? recipe.photo : null;
+  const photo = recipe.photo && recipe.photo.large !== broken ? recipe.photo : null;
 
   return (
     <main className="recipe" data-photo={photo ? true : undefined}>
       <header className="recipe-hero" data-ground={groundOf(plate)}>
         {photo ? (
           <figure className="recipe-photo">
-            <img src={photo.url} alt={`Photo of ${recipe.title}`} onError={() => setBroken(photo.url)} />
-            {photo.credit && <figcaption>Photo: {photo.credit}</figcaption>}
+            <img src={photo.large} width={photo.width} height={photo.height} alt={`Photo of ${recipe.title}`} onError={() => setBroken(photo.large)} />
+            {photo.credit && (
+              <figcaption>
+                <a href={photo.credit.url} target="_blank" rel="noreferrer">
+                  Photo: {photo.credit.site}
+                </a>
+              </figcaption>
+            )}
           </figure>
         ) : (
           <Loose foods={plate.foods ?? []} />
@@ -247,7 +253,7 @@ function PhotoButton({ id, label, className }: { id: number; label: string; clas
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         hidden
         aria-label="Photo of the dish"
         onChange={(event) => {

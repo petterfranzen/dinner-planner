@@ -51,11 +51,9 @@ function keepSaved(saved: RecipeWithIngredients): void {
 
 /** Puts a photo on a recipe, or takes it off. */
 export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
-  if (photo) keep([await api.setPhoto(id, photo)]);
-  else {
-    await api.removePhoto(id);
-    await loadRecipe(id);
-  }
+  const now = photo ? await api.setPhoto(id, photo) : (await api.removePhoto(id), null);
+  const recipe = read("details", NONE)[id];
+  if (recipe) keep([{ ...recipe, photo: now }]);
 }
 
 export type RecipeInput = Parameters<typeof api.createRecipe>[0];

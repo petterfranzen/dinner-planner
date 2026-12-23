@@ -48,23 +48,22 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 
 One large picture on the recipe's page, its edge brushed into the paper. Lists, the week and shopping keep the drawn plate. If a photo won't load, the plate comes back.
 
-The page is built and tested, and follows one field on a single recipe:
+The page is built and tested against `photo` in the [API contract](https://github.com/petterfranzen/dinner-planner/pull/33#issuecomment-8002567855), and shows what the server says:
 
-| `photo` | The page shows |
+| `photo` on the recipe | The page shows |
 | --- | --- |
 | absent (today) | the plate |
 | `null` | the plate, and a quiet "Add a photo" |
-| `{ "url": "/api/recipes/7/photo", "credit": "arla.se" }` | the photograph, with "Photo: arla.se" when `credit` isn't `null` |
+| a photo | the photograph, with a small link to its source when it came with an import |
 
-- `PUT /api/recipes/:id/photo` with the picture as the body (`image/jpeg`, longest side 1600 px, already without location data) answers with the recipe. `DELETE` on the same address removes it.
-- The `url` must be on this origin (the CSP allows no other) and should change when the picture does.
-- nginx's `client_max_body_size` is 1 MB. A photo is usually 200 to 600 KB, but the limit needs a look.
-- The server should scale and re-encode too, serve a photo only to those who may see the recipe, and delete it with the recipe or account. The privacy page and backup plan have to name photos.
+The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. Still to do with the storage: nginx refuses bodies over 1 MB (`client_max_body_size`), and the privacy page and backups have to name photos.
 
 ## What comes next
 
-1. **Release 2: photos.** The storage above, and import from a link as a draft, as pasting already is.
-2. **Release 3: one household.** Invitations, a shared plan and list, ticks and own items on the server. The app should then drop its copies in the browser for those.
-3. **Smaller server wishes:** one call that swaps two days; ingredient names in the recipe list (the app fetches each recipe once today); cooking time as a field; the corrections in `src/lib/aisles.ts`.
+The server's side of each step is in the contract.
 
-Starter recipes live in `src/starters.ts` as plain data. Swedish, English and further-off ones can be added there without touching the interface.
+1. **Release 2: photos,** and import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
+2. **Release 3: one household.** Invitations, a shared plan and list, ticks and own items on the server. The app then drops its copies in the browser for those, sends `version` with changes and `have` with pantry marks.
+3. **More starter recipes** from the server: Swedish, English classics and some from further off. Until then the six in `src/starters.ts` are used.
+
+Not in the contract, and wished for: ingredient names in the recipe list. The app fetches each recipe once to draw its plate.

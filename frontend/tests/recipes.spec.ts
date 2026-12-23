@@ -1,4 +1,4 @@
-import { expect, expectNoSidewaysScroll, expectThumbSized, SIZES, test } from "./kitchen";
+import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, test } from "./kitchen";
 
 const TEXT = "Linsgryta\nIngredienser\nGryta\n3 dl linser\nsalt\nGör så här\nKoka linserna.";
 const DRAFT = {
@@ -140,12 +140,12 @@ for (const viewport of SIZES) {
     test.use({ viewport });
 
     test("a photograph is the recipe's picture, with its source", async ({ page, server }) => {
-      server.recipes[1].photo = { url: "/api/recipes/2/photo", credit: "example.se" };
+      server.recipes[1].photo = photoAt("/api/recipes/2/photo", { site: "example.se", url: "https://example.se/soppa" });
       await page.goto("/recipes/2");
       const photo = page.getByRole("img", { name: "Photo of Linssoppa" });
       await expect(photo).toBeVisible();
       expect((await photo.boundingBox())!.height).toBeGreaterThan(viewport.height * 0.5);
-      await expect(page.getByText("Photo: example.se")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Photo: example.se" })).toHaveAttribute("href", "https://example.se/soppa");
       await expect(page.locator(".recipe-hero .plate")).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole("link", { name: "Start cooking" })).toBeInViewport({ ratio: 1 });
@@ -158,7 +158,7 @@ for (const viewport of SIZES) {
 }
 
 test("a photo that won't load gives way to the plate", async ({ page, server }) => {
-  server.recipes[1].photo = { url: "/api/recipes/2/photo", credit: null };
+  server.recipes[1].photo = photoAt("/api/recipes/2/photo");
   server.answers["GET /api/recipes/2/photo"] = { status: 404, json: {} };
   await page.goto("/recipes/2");
   await expect(page.locator(".recipe-hero .plate")).toBeVisible();
