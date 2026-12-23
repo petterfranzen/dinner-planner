@@ -22,6 +22,12 @@ export function textError(label: string, value: string | null, max: number): str
 /** Most bytes a text of `max` JavaScript characters takes in SQLite (UTF-8). */
 export const maxBytes = (max: number) => max * 3;
 
+/** SQL for the bytes a text column takes in a response, once shortened to `max`. */
+export const sentBytes = (column: string, max: number) => `MIN(COALESCE(OCTET_LENGTH(${column}), 0), ${maxBytes(max)})`;
+
+/** Bytes one row of a response takes besides its text: field names, numbers. */
+export const ROW_BYTES = 150;
+
 /**
  * SQL for a text column cut to `max` characters, the last of them an ellipsis.
  * Text that textError accepts always comes back whole. OCTET_LENGTH counts the

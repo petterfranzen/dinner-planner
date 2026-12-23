@@ -451,12 +451,16 @@ describe("public hardening", () => {
       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4999)
       INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, note)
         SELECT (SELECT id FROM user), 'filler-' || i, 0, 'x' FROM n;
-      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4999)
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1999)
       INSERT INTO user_pantry_have (user_id, name) SELECT (SELECT id FROM user), 'filler-' || i FROM n;
     `);
     expect((await a.fetch(`/api/meal-plan/${WEEK}/2/dinner`, put({ note: "new" }))).status).toBe(429);
     expect((await a.fetch("/api/shopping-list/pantry", put({ name: "new" }))).status).toBe(429);
     expect((await a.fetch(`/api/meal-plan/${WEEK}/1/dinner`, put({ note: "again" }))).status).toBe(200);
+    // Marks from when the cap was 5000 are all still listed.
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+             INSERT INTO user_pantry_have (user_id, name) SELECT (SELECT id FROM user), 'older-' || i FROM n`);
+    expect(await names(a)).toHaveLength(5000);
     expect(await a.json("/api/shopping-list/pantry", put({ name: "salt" }))).toEqual({ have: false });
   });
 
@@ -495,7 +499,7 @@ describe("text a client can store", () => {
 
   it("caps the household's pantry marks too", async () => {
     const household = new Browser(await start({}));
-    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+    db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
              INSERT INTO pantry_have (name) SELECT 'filler-' || i FROM n`);
     expect((await mark(household, "salt")).status).toBe(429);
     expect(await (await mark(household, "filler-1")).json()).toEqual({ have: false });
@@ -548,6 +552,39 @@ describe("text a client can store", () => {
     expect((await user.fetch(slot, put({ note: long(2001) }))).status).toBe(400);
   });
 
+  it("makes every large response wait for the budget all users share, but no small one", async () => {
+    const user = await signedIn();
+    const wide = "\u4e2d";
+    const recipe = db.prepare("INSERT INTO recipe (user_id, title, instructions) VALUES (?, ?, ?)");
+    const line = db.prepare("INSERT INTO recipe_ingredient (recipe_id, position, raw_text, quantity, name) VALUES (?, ?, 'x', 1, ?)");
+    const plan = db.prepare("INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, meal_type, recipe_id, note) VALUES (?, ?, ?, ?, ?, ?)");
+    const pantry = db.prepare("INSERT INTO user_pantry_have (user_id, name) VALUES (?, ?)");
+    const old = recipe.run(userId(), "Old", long(25_100_000)).lastInsertRowid; // nearly the whole budget
+    const large = recipe.run(userId(), "Large", long(100_000)).lastInsertRowid;
+    db.transaction(() => {
+      for (let i = 0; i < 200; i += 1) {
+        recipe.run(userId(), wide.repeat(300), "");
+        line.run(large, i, i + wide.repeat(190));
+        pantry.run(userId(), i + wide.repeat(190));
+      }
+      for (let day = 0; day < 7; day += 1) {
+        for (const meal of ["breakfast", "lunch", "dinner"]) plan.run(userId(), WEEK, day, meal, large, wide.repeat(2000));
+      }
+    })();
+
+    const held = await user.fetch(`/api/recipes/${old}`); // its body is never read
+    const routes = ["/api/recipes", `/api/recipes/${large}`, `/api/meal-plan?week=${WEEK}`, "/api/shopping-list/pantry",
+      `/api/shopping-list?week=${WEEK}`, `/api/shopping-list/export?week=${WEEK}`];
+    const answers = Promise.all(routes.map(async (route) => [route, (await user.fetch(route)).status]));
+    expect((await user.fetch("/api/health")).status).toBe(200);
+    expect((await user.fetch("/api/auth/me")).status).toBe(200);
+    expect((await user.fetch("/api/shopping-list?week=2026-01-05")).status).toBe(200);
+    expect(await answers).toEqual(routes.map((route) => [route, 503]));
+
+    await held.body!.cancel();
+    for (const route of routes) expect((await user.fetch(route)).status).toBe(200);
+  }, 30_000);
+
   it("builds a bounded shopping list from older oversized recipes, whose items can be marked", async () => {
     const user = await signedIn();
     const recipeId = Number(db.prepare("INSERT INTO recipe (user_id, title) VALUES (?, 'Old')").run(userId()).lastInsertRowid);
@@ -559,7 +596,8 @@ describe("text a client can store", () => {
     const { items } = await user.json(`/api/shopping-list?week=${WEEK}`);
     expect(items).toHaveLength(5000);
     const big = items.find((i: { name: string }) => i.name.startsWith("xxx"));
-    expect(big).toMatchObject({ name: `${long(199)}…`, unit: `${long(49)}…`, sources: [`${long(499)}…`] });
+    expect(big).toMatchObject({ name: `${long(199)}…`, unit: `${long(49)}…` });
+    expect(big).not.toHaveProperty("sources"); // no client uses them, and they would triple the response
     expect((await mark(user, big.name)).status).toBe(200);
   });
 

@@ -121,8 +121,8 @@ a non-Docker run).
   sign-in attempts (`/api/auth/login/*` and the callback), keyed by client IP
   because there is no user yet. Defaults `20` per `900000` ms.
 - `MAX_RECIPES_PER_USER` — the most recipes one signed-in user may keep.
-  Default `500`; a create or import over it returns `429`. (Plan slots and
-  pantry marks are capped at 5000 each per user. Without login only the pantry
+  Default `500`; a create or import over it returns `429`. (Plan slots
+  are capped at 5000 and pantry marks at 2000 per user. Without login only the pantry
   marks are.)
 - `MAX_STORAGE_BYTES_PER_USER` — how many bytes of recipe text (titles,
   instructions, ingredient lines, source fields) one signed-in user may store,
@@ -130,6 +130,11 @@ a non-Docker run).
   create or import over it returns `413`. Without login there is no cap.
 - One signed-in user may have 10 requests open at once (not configurable); one
   more returns `429`. It bounds what their responses take in memory.
+- Over all users, request bodies and responses larger than 64 KB share 24 MB (not
+  configurable), so that many users at once can't fill the backend's 256 MB.
+  When it is taken, one waits for up to 5 seconds and then returns `503` with
+  `Retry-After`; one that takes over 10 seconds to send is cut off. Smaller
+  ones, such as sign-in and the health check, never wait.
 - `REQUEST_BODY_LIMIT` — the largest JSON body the API parses at all, whatever
   the size rules below allow. Default `512kb`; a larger body is a `413` before
   it is parsed. It used to be `1mb`, which let a single request carry a recipe
