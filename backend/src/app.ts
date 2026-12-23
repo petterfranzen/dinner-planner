@@ -43,7 +43,7 @@ export function createApp(): express.Express {
 
   // /api/health stays open (registered before the gate below) so the compose
   // healthcheck keeps working even when a token or session is configured.
-  app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/health", (_req, res) => res.json({ status: "ok", version: process.env.APP_VERSION || undefined }));
 
   // Null when no sign-in provider is configured: then everything below behaves
   // as it did before there was a login.

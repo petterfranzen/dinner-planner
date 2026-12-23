@@ -34,6 +34,10 @@ COPY --from=build /app/dist ./dist
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 
+# The commit this was built from, shown by /api/health.
+ARG APP_VERSION=
+ENV APP_VERSION=$APP_VERSION
+
 EXPOSE 4000
 # --disable-sigusr1: no other process here may open the debugger, which could
 # read the secrets.
