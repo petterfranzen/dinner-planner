@@ -6,9 +6,10 @@ import type { Recipe, RecipeWithIngredients } from "../types";
 interface Props {
   recipes: Recipe[];
   onChanged: () => void;
+  onEdit: (recipe: RecipeWithIngredients) => void;
 }
 
-export function RecipeList({ recipes, onChanged }: Props) {
+export function RecipeList({ recipes, onChanged, onEdit }: Props) {
   const [expanded, setExpanded] = useState<Record<number, RecipeWithIngredients | undefined>>({});
   const [error, setError] = useState<Failure | null>(null);
 
@@ -20,6 +21,16 @@ export function RecipeList({ recipes, onChanged }: Props) {
     try {
       const full = await api.getRecipe(id);
       setExpanded((prev) => ({ ...prev, [id]: full }));
+    } catch (e) {
+      setError(failure(e));
+    }
+  }
+
+  async function edit(id: number) {
+    try {
+      // The list carries short titles; editing needs the recipe as stored.
+      const full = expanded[id] ?? (await api.getRecipe(id));
+      onEdit(full);
     } catch (e) {
       setError(failure(e));
     }
@@ -55,6 +66,9 @@ export function RecipeList({ recipes, onChanged }: Props) {
                   {r.servings} servings · {r.ingredient_count ?? "?"} ingredients
                   {r.source_site ? ` · from ${r.source_site}` : ""}
                 </span>
+                <button className="link-button" onClick={() => edit(r.id)}>
+                  Edit
+                </button>
                 <button className="danger" onClick={() => remove(r.id)}>
                   Delete
                 </button>

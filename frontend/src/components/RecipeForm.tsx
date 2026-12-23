@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { ErrorMessage, failure, type Failure } from "./ErrorMessage";
+import type { RecipeWithIngredients } from "../types";
 
 interface IngredientRow {
   quantity: string;
@@ -10,17 +11,53 @@ interface IngredientRow {
 
 const emptyRow = (): IngredientRow => ({ quantity: "", unit: "", name: "" });
 
-interface Props {
-  onCreated: () => void;
+const blankRows = (): IngredientRow[] => [emptyRow(), emptyRow(), emptyRow()];
+
+/** The form's rows for a recipe being edited, padded so there are always a few
+ *  blank lines to type into. */
+function rowsFrom(recipe: RecipeWithIngredients): IngredientRow[] {
+  const rows = recipe.ingredients.map((ing) => ({
+    quantity: ing.quantity === null ? "" : String(ing.quantity),
+    unit: ing.unit ?? "",
+    name: ing.name,
+  }));
+  return rows.length >= 3 ? rows : [...rows, ...Array.from({ length: 3 - rows.length }, emptyRow)];
 }
 
-export function RecipeForm({ onCreated }: Props) {
+interface Props {
+  onSaved: () => void;
+  /** The recipe to edit, or null/absent to add a new one. */
+  editing?: RecipeWithIngredients | null;
+  onCancel?: () => void;
+}
+
+export function RecipeForm({ onSaved, editing = null, onCancel }: Props) {
   const [title, setTitle] = useState("");
   const [servings, setServings] = useState(4);
   const [instructions, setInstructions] = useState("");
-  const [rows, setRows] = useState<IngredientRow[]>([emptyRow(), emptyRow(), emptyRow()]);
+  const [rows, setRows] = useState<IngredientRow[]>(blankRows());
   const [error, setError] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const blank = () => {
+    setTitle("");
+    setServings(4);
+    setInstructions("");
+    setRows(blankRows());
+  };
+
+  // Pre-fill from the recipe being edited, and clear the form when editing stops.
+  useEffect(() => {
+    setError(null);
+    if (!editing) {
+      blank();
+      return;
+    }
+    setTitle(editing.title);
+    setServings(editing.servings);
+    setInstructions(editing.instructions);
+    setRows(rowsFrom(editing));
+  }, [editing]);
 
   function updateRow(index: number, field: keyof IngredientRow, value: string) {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
@@ -52,13 +89,15 @@ export function RecipeForm({ onCreated }: Props) {
     }
 
     setSaving(true);
+    const payload = { title: title.trim(), servings, instructions, ingredients };
     try {
-      await api.createRecipe({ title: title.trim(), servings, instructions, ingredients });
-      setTitle("");
-      setServings(4);
-      setInstructions("");
-      setRows([emptyRow(), emptyRow(), emptyRow()]);
-      onCreated();
+      if (editing) {
+        await api.updateRecipe(editing.id, payload);
+      } else {
+        await api.createRecipe(payload);
+        blank();
+      }
+      onSaved();
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -68,7 +107,7 @@ export function RecipeForm({ onCreated }: Props) {
 
   return (
     <form className="recipe-form" onSubmit={submit}>
-      <h3>Add a recipe manually</h3>
+      <h3>{editing ? "Edit recipe" : "Add a recipe manually"}</h3>
       <label>
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -127,9 +166,16 @@ export function RecipeForm({ onCreated }: Props) {
       </label>
 
       <ErrorMessage error={error} />
-      <button type="submit" disabled={saving}>
-        {saving ? "Saving…" : "Save recipe"}
-      </button>
+      <div className="recipe-form-actions">
+        <button type="submit" disabled={saving}>
+          {saving ? "Saving…" : editing ? "Save changes" : "Save recipe"}
+        </button>
+        {editing && (
+          <button type="button" className="link-button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
   );
 }

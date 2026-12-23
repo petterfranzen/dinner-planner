@@ -20,3 +20,18 @@ export function formatDayLabel(isoDate: string): string {
 export function currentWeekStart(): string {
   return mondayOf(new Date());
 }
+
+/** A compact range for the two ends of one week, e.g. "21 – 27 Dec". The year
+ *  is left out and the month is shown once when both ends share it, so the
+ *  label stays on one line on a phone. */
+export function formatWeekRange(startIso: string, endIso: string): string {
+  const parts = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    return { day: d.getUTCDate(), month: d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }) };
+  };
+  const start = parts(startIso);
+  const end = parts(endIso);
+  return start.month === end.month
+    ? `${start.day} – ${end.day} ${end.month}`
+    : `${start.day} ${start.month} – ${end.day} ${end.month}`;
+}

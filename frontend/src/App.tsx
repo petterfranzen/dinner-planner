@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
 import { RecipeForm } from "./components/RecipeForm";
 import { RecipeImport } from "./components/RecipeImport";
@@ -8,8 +8,8 @@ import { WeekPlanner } from "./components/WeekPlanner";
 import { GettingStarted, ExamplesBar } from "./components/GettingStarted";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { PlannedWeekPreview } from "./components/PlannedWeekPreview";
-import { addDays, currentWeekStart } from "./dateUtils";
-import type { Recipe } from "./types";
+import { addDays, currentWeekStart, formatWeekRange } from "./dateUtils";
+import type { Recipe, RecipeWithIngredients } from "./types";
 
 type Tab = "plan" | "recipes";
 
@@ -18,6 +18,9 @@ export default function App() {
   const [weekStart, setWeekStart] = useState(currentWeekStart());
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipesError, setRecipesError] = useState<string | null>(null);
+  // The recipe open in the form for editing, or null when adding a new one.
+  const [editing, setEditing] = useState<RecipeWithIngredients | null>(null);
+  const editFormRef = useRef<HTMLElement | null>(null);
 
   // null = not known yet. No providers = the app runs without a login.
   const [providers, setProviders] = useState<AuthProvider[] | null>(null);
@@ -93,6 +96,12 @@ export default function App() {
     if (ready) loadRecipes();
     else setRecipes([]);
   }, [loadRecipes, ready]);
+
+  // Bring the form into view when an edit starts, so the recipe in hand is not
+  // left below the fold.
+  useEffect(() => {
+    if (editing) editFormRef.current?.scrollIntoView({ block: "start" });
+  }, [editing]);
 
   if (providers === null || !ready) {
     return (
@@ -186,13 +195,25 @@ export default function App() {
             <GettingStarted onAddRecipe={() => setTab("recipes")} onChanged={loadRecipes} />
           )}
 
-          <section className="week-nav">
-            <button onClick={() => setWeekStart(addDays(weekStart, -7))}>← Previous week</button>
-            <strong>
-              {weekStart} – {weekEnd}
-            </strong>
-            <button onClick={() => setWeekStart(addDays(weekStart, 7))}>Next week →</button>
-            <button onClick={() => setWeekStart(currentWeekStart())}>Today</button>
+          <section className="week-nav" aria-label="Week">
+            <button
+              className="week-arrow"
+              aria-label="Previous week"
+              onClick={() => setWeekStart(addDays(weekStart, -7))}
+            >
+              ←
+            </button>
+            <strong className="week-range">{formatWeekRange(weekStart, weekEnd)}</strong>
+            <button
+              className="week-arrow"
+              aria-label="Next week"
+              onClick={() => setWeekStart(addDays(weekStart, 7))}
+            >
+              →
+            </button>
+            <button className="week-today" onClick={() => setWeekStart(currentWeekStart())}>
+              Today
+            </button>
           </section>
 
           <section>
@@ -213,11 +234,18 @@ export default function App() {
           <section>
             <h2>Your recipes</h2>
             <ExamplesBar recipes={recipes} onChanged={loadRecipes} />
-            <RecipeList recipes={recipes} onChanged={loadRecipes} />
+            <RecipeList recipes={recipes} onChanged={loadRecipes} onEdit={setEditing} />
           </section>
-          <section className="add-recipe-section">
+          <section className="add-recipe-section" ref={editFormRef}>
             <RecipeImport onImported={loadRecipes} />
-            <RecipeForm onCreated={loadRecipes} />
+            <RecipeForm
+              editing={editing}
+              onSaved={() => {
+                setEditing(null);
+                loadRecipes();
+              }}
+              onCancel={() => setEditing(null)}
+            />
           </section>
         </main>
       )}

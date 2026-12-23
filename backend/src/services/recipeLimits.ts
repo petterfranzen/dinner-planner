@@ -115,3 +115,17 @@ export function overStorageLimit(owner: number | null, recipe: SizedRecipe): boo
   if (owner === null) return false;
   return storedRecipeBytes(owner) + recipeBytes(recipe) > storageBytesCap();
 }
+
+/**
+ * True when replacing a stored recipe with `next` would take the account over
+ * its cap. The recipe's old bytes already count in storedRecipeBytes, so they
+ * come off first: an edit that does not grow the account is never refused.
+ */
+export function overStorageLimitOnEdit(
+  owner: number | null,
+  previous: SizedRecipe,
+  next: SizedRecipe,
+): boolean {
+  if (owner === null) return false;
+  return storedRecipeBytes(owner) - recipeBytes(previous) + recipeBytes(next) > storageBytesCap();
+}
