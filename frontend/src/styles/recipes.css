@@ -177,7 +177,7 @@
 .sign-in .loose [data-place="2"] { --w: 4.6rem; right: 0.4rem; top: 3.2rem; --turn: 28deg; }
 .sign-in .loose [data-place="3"] { --w: 4.4rem; right: -1.4rem; top: 12.5rem; --soft: 1px; }
 .sign-in .loose [data-place="4"] { --w: 2.2rem; left: 1rem; top: 13.5rem; }
-.sign-in .loose [data-place="5"] { --w: 8rem; left: -4.6rem; top: 20rem; --soft: 5px; }
+.sign-in .loose [data-place="5"] { --w: 7rem; left: -5rem; top: 24.5rem; --soft: 5px; }
 .sign-in .loose [data-place="6"] { --w: 3.6rem; right: 0.4rem; bottom: 9rem; --turn: -40deg; }
 .sign-in .loose [data-place="7"] { --w: 8rem; right: -5rem; bottom: 15rem; --soft: 5px; }
 .sign-in .loose [data-place="8"] { --w: 3.6rem; left: 0.4rem; bottom: 9rem; --turn: 10deg; }
