@@ -242,7 +242,15 @@ describe("an edit obeys the same rules as adding one", () => {
     const id = created.body.id;
     process.env.MAX_STORAGE_BYTES_PER_USER = String(limits.storedRecipeBytes(1));
     // The edit changes nothing the rules count (same title length), so it is not growth.
-expect((await call(bases.u1, "PUT", `/api/recipes/${id}`, recipeBody({ title: "Stew" }))).status).toBe(200);
+    expect((await call(bases.u1, "PUT", `/api/recipes/${id}`, recipeBody({ title: "Stew" }))).status).toBe(200);
+  });
+
+  test("an account already over the storage cap can shorten a recipe, not lengthen it", async () => {
+    const created = await call(bases.u1, "POST", "/api/recipes", recipeBody({ instructions: long(1000) }));
+    const path = `/api/recipes/${created.body.id}`;
+    process.env.MAX_STORAGE_BYTES_PER_USER = "1";
+    expect((await call(bases.u1, "PUT", path, recipeBody({ instructions: long(1001) }))).status).toBe(413);
+    expect((await call(bases.u1, "PUT", path, recipeBody({ instructions: long(999) }))).status).toBe(200);
   });
 });
 

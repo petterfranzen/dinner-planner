@@ -6,6 +6,13 @@ interface Props {
   onImported: () => void;
 }
 
+/** Tells the user when long ingredient lines were cut, or nothing. */
+function shortenedNote(count: number): string {
+  if (!count) return "";
+  const lines = count === 1 ? "1 ingredient line was too long and was" : `${count} ingredient lines were too long and were`;
+  return ` ${lines} shortened; compare with the original page.`;
+}
+
 export function RecipeImport({ onImported }: Props) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState<Failure | null>(null);
@@ -20,7 +27,9 @@ export function RecipeImport({ onImported }: Props) {
     setLoading(true);
     try {
       const recipe = await api.importRecipe(url.trim());
-      setStatus(`Imported "${recipe.title}" (${recipe.ingredients.length} ingredients).`);
+      setStatus(
+        `Imported "${recipe.title}" (${recipe.ingredients.length} ingredients).${shortenedNote(recipe.shortenedIngredients)}`,
+      );
       setUrl("");
       onImported();
     } catch (e) {
@@ -39,7 +48,7 @@ export function RecipeImport({ onImported }: Props) {
         paste, nothing else on the site.
       </p>
       <ErrorMessage error={error} />
-      {status && <p className="success">{status}</p>}
+      {status && <p className="success" role="status">{status}</p>}
       <div className="import-row">
         <input
           type="url"

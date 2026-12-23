@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
+import { RecipeImportError } from "../src/services/recipePage.js";
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 
 // The import route is exercised against a stubbed importer, so a recipe "found"
@@ -12,24 +13,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "@j
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dpl-import-"));
 process.env.DATA_DIR = dataDir;
 
-class FakeImportError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
-
 // What the stub importer hands back for the next request: a recipe, or an error.
 const stub: { recipe: unknown; error: { status: number; message: string } | null } = {
   recipe: null,
   error: null,
 };
 
-jest.unstable_mockModule("../src/services/recipeImport.js", () => ({
+jest.unstable_mockModule("../src/services/importProcess.js", () => ({
   importRecipeFromUrl: async () => {
-    if (stub.error) throw new FakeImportError(stub.error.status, stub.error.message);
+    if (stub.error) throw new RecipeImportError(stub.error.message, stub.error.status);
     return stub.recipe;
   },
-  RecipeImportError: FakeImportError,
 }));
 
 let db: typeof import("../src/db.js")["db"];
@@ -104,10 +98,11 @@ afterEach(() => {
 
 describe("imported recipes obey the same size limits", () => {
   test("an ordinary imported recipe is stored", async () => {
-    stub.recipe = imported();
+    stub.recipe = imported({ shortenedIngredients: 1 });
     const res = await importOnce();
     expect(res.status).toBe(201);
     expect(res.body.title).toBe("Imported soup");
+    expect(res.body.shortenedIngredients).toBe(1); // for the UI to tell the user
   });
 
   test("instructions just over the limit -> 400", async () => {

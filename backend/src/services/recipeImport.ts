@@ -2,11 +2,10 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
-import { isIP } from "node:net";
-import { Readable } from "node:stream";
-import { duringPhase } from "../phase.js";
-import { parseIngredientLine } from "./ingredientParser.js";
-import type { ParsedIngredient } from "../types.js";
+import { BlockList, isIP } from "node:net";
+import { parseRecipePage, RecipeImportError, type PageRecipe } from "./recipePage.js";
+
+export { RecipeImportError };
 
 // One-URL-at-a-time personal recipe import. This deliberately:
 //   - only accepts a single URL per call (no batch/list input anywhere in
@@ -29,19 +28,17 @@ import type { ParsedIngredient } from "../types.js";
 //     allowlist (an apple.news share link 30x's to the publisher's own
 //     domain), but it must still pass the scheme and private-address checks.
 //   - stores only the one recipe the person pasted, not the site's catalog
+//
+// The server itself uses only assertSupportedUrl. The rest runs in the short-lived
+// process importProcess.ts starts, whose end is what bounds the time and frees
+// every socket, lookup and buffer, so nothing here has timeouts or cleans up.
 
 const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "apple.news"];
 
 /** Redirect hops followed before giving up. */
 const MAX_REDIRECTS = 5;
 
-// Hard ceiling on the response body we will read, so one page (or a hostile
-// / looping response) cannot exhaust the container's memory.
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
-
-// Whole-request wall clock. Apple News short links and a slow origin fit well
-// inside this; a black-holed connect does not.
-const FETCH_TIMEOUT_MS = 15_000;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -59,14 +56,6 @@ const PRIVATE_ADDRESS_MESSAGE =
 const TOO_LARGE_MESSAGE =
   "That page is too large to import (the importer only reads pages up to 2 MB).";
 
-export class RecipeImportError extends Error {
-  status: number;
-  constructor(message: string, status = 422) {
-    super(message);
-    this.status = status;
-  }
-}
-
 // --- target validation -----------------------------------------------------
 
 // Every IPv4 block that is not globally routable, as [network, prefix length].
@@ -79,6 +68,8 @@ const PRIVATE_IPV4_BLOCKS: ReadonlyArray<readonly [string, number]> = [
   ["172.16.0.0", 12], // private
   ["192.168.0.0", 16], // private
   ["100.64.0.0", 10], // CGNAT
+  ["192.0.0.0", 24], // IETF protocol assignments
+  ["198.18.0.0", 15], // benchmarking
   ["224.0.0.0", 4], // multicast
   ["240.0.0.0", 4], // reserved
 ];
@@ -126,6 +117,15 @@ const PRIVATE_IPV6_PREFIXES: ReadonlyArray<readonly [number, number]> = [
   [0xff00, 0xff00], // ff00::/8 multicast
 ];
 
+// IPv6 ranges that lead to an IPv4 address through a gateway, if the network has
+// one. What they carry isn't judged: no recipe site needs them.
+const IPV4_GATEWAYS = new BlockList();
+IPV4_GATEWAYS.addSubnet("64:ff9b::", 96, "ipv6"); // NAT64
+IPV4_GATEWAYS.addSubnet("64:ff9b:1::", 48, "ipv6"); // NAT64, local use
+IPV4_GATEWAYS.addSubnet("::ffff:0:0:0", 96, "ipv6"); // IPv4-translated
+IPV4_GATEWAYS.addSubnet("2002::", 16, "ipv6"); // 6to4
+IPV4_GATEWAYS.addSubnet("2001::", 32, "ipv6"); // Teredo
+
 function high16Bits(ip: string): number {
   // A leading "::" means the address is zero-padded on the left, so its first
   // hextet is 0 (::1, ::ffff:a9fe:a9fe).
@@ -150,10 +150,11 @@ function mappedIpv4(ip: string): string | null {
 }
 
 function isPrivateIPv6(ip: string): boolean {
-  const h = ip.toLowerCase();
+  const h = ip.toLowerCase().split("%")[0]; // without a zone ("fe80::1%eth0")
   const embedded = mappedIpv4(h);
   if (embedded) return isPrivateIPv4(embedded); // judge the IPv4 it carries
   if (h === "::1" || h === "::") return true; // loopback / unspecified
+  if (IPV4_GATEWAYS.check(h, "ipv6")) return true;
   const high = high16Bits(h);
   return PRIVATE_IPV6_PREFIXES.some(([mask, value]) => (high & mask) === value);
 }
@@ -229,25 +230,16 @@ export function assertSafeRedirectUrl(rawUrl: string): URL {
 
 // --- fetching --------------------------------------------------------------
 
-export interface FetchInit {
-  redirect: "manual";
-  signal: AbortSignal;
-  headers: Record<string, string>;
-  /** The vetted IP to connect to. The URL's hostname is still used for the
-   * Host header and TLS (SNI and certificate check); only the connect target
-   * is pinned, so the request never resolves the name a second time. */
-  address: string;
-}
-
 export interface FetchResponse {
   status: number;
-  ok: boolean;
   headers: { get(name: string): string | null };
-  body: ReadableStream<Uint8Array> | null;
-  text(): Promise<string>;
+  body: AsyncIterable<Uint8Array> | null;
 }
 
-export type FetchLike = (url: string, init: FetchInit) => Promise<FetchResponse>;
+/** Makes one request to `address`, the vetted IP. The URL's hostname is still
+ * used for the Host header and TLS (SNI and certificate check); only the connect
+ * target is pinned, so the request never resolves the name a second time. */
+export type FetchLike = (url: URL, address: string) => Promise<FetchResponse>;
 
 export type HostResolver = (hostname: string) => Promise<string[]>;
 
@@ -260,38 +252,19 @@ function pinnedLookup(address: string): LookupFunction {
   };
 }
 
-/**
- * The real transport: one request (no redirect following) to `init.address`,
- * using node:http(s) so the connect address can be pinned while the hostname
- * still drives Host, SNI and certificate validation. A fresh agent per request
- * means no pooled socket from another lookup is ever reused.
- */
-export const pinnedFetch: FetchLike = (rawUrl, init) =>
+/** The real transport: node:http(s), which can pin the address. No redirects. */
+export const pinnedFetch: FetchLike = (url, address) =>
   new Promise((resolve, reject) => {
-    const url = new URL(rawUrl);
     const client = url.protocol === "https:" ? https : http;
-    const req = client.request(
-      url,
-      { headers: init.headers, signal: init.signal, agent: false, lookup: pinnedLookup(init.address) },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        const body = Readable.toWeb(res) as ReadableStream<Uint8Array>;
-        resolve({
-          status,
-          ok: status >= 200 && status < 300,
-          headers: {
-            get(name) {
-              const value = res.headers[name.toLowerCase()];
-              return Array.isArray(value) ? value.join(", ") : (value ?? null);
-            },
-          },
-          body,
-          text: () => new Response(body).text(),
-        });
-      },
-    );
-    req.on("error", reject);
-    req.end();
+    client
+      .get(url, { headers: BROWSER_HEADERS, agent: false, lookup: pinnedLookup(address) }, (res) => {
+        const get = (name: string) => {
+          const value = res.headers[name];
+          return Array.isArray(value) ? value.join(", ") : (value ?? null);
+        };
+        resolve({ status: res.statusCode ?? 0, headers: { get }, body: res });
+      })
+      .on("error", reject);
   });
 
 const defaultResolve: HostResolver = async (hostname) => {
@@ -309,77 +282,45 @@ const defaultResolve: HostResolver = async (hostname) => {
 async function vettedAddress(url: URL, resolve: HostResolver): Promise<string> {
   const host = unbracket(url.hostname);
   if (isIP(host)) return host; // literal IP - already judged by the caller
-  let addresses: string[];
-  try {
-    addresses = await resolve(host);
-  } catch {
-    throw new RecipeImportError(
-      "Could not look up that URL's host. Check the link and try again.",
-      502,
-    );
-  }
+  const addresses = await resolve(host).catch(() => {
+    throw new RecipeImportError("Could not look up that URL's host. Check the link and try again.", 502);
+  });
   if (addresses.length === 0 || addresses.some((address) => isBlockedHost(address))) {
     throw new RecipeImportError(PRIVATE_ADDRESS_MESSAGE, 400);
   }
   return addresses[0];
 }
 
-/** Reads the body, bailing out as soon as it exceeds the cap. */
-async function readBodyCapped(res: FetchResponse, maxBytes: number): Promise<string> {
-  const declared = res.headers.get("content-length");
-  if (declared !== null && Number(declared) > maxBytes) {
-    throw new RecipeImportError(TOO_LARGE_MESSAGE, 413);
-  }
-  const body = res.body;
-  if (!body || typeof body.getReader !== "function") {
-    return readWholeBody(res, maxBytes);
-  }
-  return readStreamCapped(body.getReader(), maxBytes);
-}
-
-async function readWholeBody(res: FetchResponse, maxBytes: number): Promise<string> {
-  const text = await res.text();
-  if (Buffer.byteLength(text, "utf8") > maxBytes) {
-    throw new RecipeImportError(TOO_LARGE_MESSAGE, 413);
-  }
-  return text;
-}
-
-async function readStreamCapped(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  maxBytes: number,
-): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+/** The page as text, in the charset its header or first <meta> names. */
+function decode(page: Buffer, contentType: string | null): string {
+  const charset = /charset\s*=\s*["']?([\w-]+)/i;
+  const named = charset.exec(contentType ?? "") ?? charset.exec(page.toString("latin1", 0, 1024));
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        throw new RecipeImportError(TOO_LARGE_MESSAGE, 413);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
+    return new TextDecoder(named?.[1]).decode(page);
+  } catch {
+    return page.toString("utf8"); // a charset nobody knows
   }
-  return Buffer.concat(chunks).toString("utf8");
 }
 
-interface FetchDeps {
-  fetchImpl: FetchLike;
-  resolve: HostResolver;
-  timeoutMs: number;
-  maxBytes: number;
-  maxRedirects: number;
-}
-
-/** One hop's needs: the injected seams plus the shared abort signal. */
-interface FetchContext {
-  deps: FetchDeps;
-  signal: AbortSignal;
+/** The final (non-redirect) response's page, if it is one and not too large. */
+async function readPage({ status, headers, body }: FetchResponse): Promise<string> {
+  if (status < 200 || status > 299) {
+    throw new RecipeImportError(
+      `Could not fetch that page (HTTP ${status}). It may have moved or be blocking automated requests.`,
+      502,
+    );
+  }
+  const tooLarge = () => new RecipeImportError(TOO_LARGE_MESSAGE, 413);
+  if (Number(headers.get("content-length")) > MAX_RESPONSE_BYTES) throw tooLarge();
+  // Copied into one buffer: a body can come in a million tiny pieces.
+  const page = Buffer.alloc(MAX_RESPONSE_BYTES);
+  let size = 0;
+  for await (const piece of body ?? []) {
+    if (size + piece.length > MAX_RESPONSE_BYTES) throw tooLarge();
+    page.set(piece, size);
+    size += piece.length;
+  }
+  return decode(page.subarray(0, size), headers.get("content-type"));
 }
 
 /** The next URL a redirect response points at, re-checked before it is used. */
@@ -397,236 +338,40 @@ function redirectTarget(res: FetchResponse, current: URL): URL {
   return assertSafeRedirectUrl(next.toString()); // scheme + private block on the hop
 }
 
-/** Maps any thrown value to the 502 RecipeImportError the API returns. */
-function asImportError(err: unknown): RecipeImportError {
-  if (err instanceof RecipeImportError) return err;
-  const aborted = (err as { name?: string }).name === "AbortError";
-  return new RecipeImportError(
-    aborted
-      ? "That page took too long to respond. Try again, or add the recipe manually."
-      : "Could not reach that URL. Check the link and your internet connection.",
-    502,
-  );
-}
-
-/** The final (non-redirect) response's body, or a 502 when the fetch failed. */
-async function finalBody(res: FetchResponse, maxBytes: number): Promise<string> {
-  if (!res.ok) {
-    throw new RecipeImportError(
-      `Could not fetch that page (HTTP ${res.status}). It may have moved or be blocking automated requests.`,
-      502,
-    );
-  }
-  return readBodyCapped(res, maxBytes);
-}
-
-/** Resolves the host and issues one request, following redirects manually. */
-async function requestHop(url: URL, ctx: FetchContext): Promise<FetchResponse> {
-  const address = await vettedAddress(url, ctx.deps.resolve);
-  return ctx.deps.fetchImpl(url.toString(), {
-    redirect: "manual",
-    signal: ctx.signal,
-    headers: BROWSER_HEADERS,
-    address,
-  });
-}
-
-/** Walks the redirect chain, re-checking every hop, and returns the final body. */
-async function followRedirects(start: URL, ctx: FetchContext): Promise<string> {
-  let url = start;
-  for (let hop = 0; hop <= ctx.deps.maxRedirects; hop++) {
-    const res = await requestHop(url, ctx);
-    if (!REDIRECT_STATUSES.has(res.status)) return finalBody(res, ctx.deps.maxBytes);
-    await res.body?.cancel().catch(() => undefined); // release the hop's connection
-    url = redirectTarget(res, url);
-  }
-  throw new RecipeImportError("That URL redirected too many times. Try the final link.", 502);
+/** What a download needs from outside; tests inject fakes so no network is touched. */
+export interface DownloadOptions {
+  fetchImpl?: FetchLike;
+  resolve?: HostResolver;
 }
 
 /**
  * Fetches `rawUrl` following redirects *manually* so every hop is re-checked:
  * the scheme and the private/loopback/link-local block apply to each target,
- * not just the URL the user pasted. The whole request shares one abort signal
- * (the timeout) and one size cap.
+ * not just the URL the user pasted.
  */
-async function fetchHtml(rawUrl: string, deps: FetchDeps): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
-  try {
-    return await followRedirects(assertSupportedUrl(rawUrl), { deps, signal: controller.signal });
-  } catch (err) {
-    throw asImportError(err);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// --- JSON-LD parsing -------------------------------------------------------
-
-// Matches <script type="application/ld+json">...</script>, tolerating the
-// "+" being HTML-entity-encoded (arla.se emits type="application/ld&#x2B;json",
-// which a plain literal-"+" regex silently misses - found while testing
-// against a real Arla Köket page).
-const LD_JSON_SCRIPT =
-  /<script[^>]+type\s*=\s*(["'])application\/ld(?:\+|&#x2b;|&#43;|&plus;)json\1[^>]*>([\s\S]*?)<\/script>/gi;
-
-type JsonLdValue = Record<string, unknown> | JsonLdValue[];
-
-function flattenLdJsonBlocks(html: string): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  for (const match of html.matchAll(LD_JSON_SCRIPT)) {
-    const raw = match[2].trim();
-    if (!raw) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      continue; // malformed block on the page - skip, don't fail the whole import
-    }
-    flattenInto(parsed as JsonLdValue, out);
-  }
-  return out;
-}
-
-function flattenInto(value: JsonLdValue, out: Record<string, unknown>[]): void {
-  if (Array.isArray(value)) {
-    for (const item of value) flattenInto(item, out);
-    return;
-  }
-  if (value && typeof value === "object") {
-    out.push(value);
-    const graph = (value as Record<string, unknown>)["@graph"];
-    if (Array.isArray(graph)) {
-      flattenInto(graph as JsonLdValue, out);
-    }
-  }
-}
-
-function hasType(obj: Record<string, unknown>, type: string): boolean {
-  const t = obj["@type"];
-  if (typeof t === "string") return t === type;
-  if (Array.isArray(t)) return t.includes(type);
-  return false;
-}
-
-function findRecipeNode(nodes: Record<string, unknown>[]): Record<string, unknown> | null {
-  return nodes.find((n) => hasType(n, "Recipe")) ?? null;
-}
-
-function toStringArray(value: unknown): string[] {
-  if (value == null) return [];
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(toStringArray);
-  return [];
-}
-
-/** Flattens schema.org recipeInstructions (strings, HowToStep, HowToSection, or one big string) into an ordered list of step texts. */
-function extractInstructions(value: unknown): string[] {
-  if (typeof value === "string") return splitInstructionText(value);
-  if (Array.isArray(value)) return value.flatMap(extractInstructions);
-  if (value && typeof value === "object") return stepTexts(value as Record<string, unknown>);
-  return [];
-}
-
-// Some sites put the whole method as one newline/HTML-separated string.
-function splitInstructionText(value: string): string[] {
-  return value
-    .split(/\r?\n|<\/p>|<br\s*\/?>/i)
-    .map((s) => s.replace(/<[^>]+>/g, "").trim())
-    .filter(Boolean);
-}
-
-/** The step text(s) of one HowToSection / HowToStep-like object. */
-function stepTexts(obj: Record<string, unknown>): string[] {
-  if (hasType(obj, "HowToSection") && Array.isArray(obj.itemListElement)) {
-    const heading = typeof obj.name === "string" ? [`${obj.name}:`] : [];
-    return [...heading, ...extractInstructions(obj.itemListElement)];
-  }
-  const text = [obj.text, obj.name].find((v) => typeof v === "string") as string | undefined;
-  return text === undefined ? [] : [text.trim()];
-}
-
-function extractServings(value: unknown): number {
-  const candidates = toStringArray(value);
-  for (const c of candidates) {
-    const match = c.match(/\d+(?:[.,]\d+)?/);
-    if (match) return Number(match[0].replace(",", "."));
-  }
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  return 4; // reasonable default when the site doesn't say
-}
-
-// --- public API ------------------------------------------------------------
-
-export interface ImportedRecipe {
-  title: string;
-  servings: number;
-  instructions: string;
-  ingredients: ParsedIngredient[];
-  sourceUrl: string;
-  sourceSite: string;
-}
-
-/** Overridable seams (fetch, DNS resolver, limits) - the defaults are the
- * real ones; tests inject fakes so no network is touched. */
-export interface RecipeImportOptions {
-  fetchImpl?: FetchLike;
-  resolve?: HostResolver;
-  timeoutMs?: number;
-  maxBytes?: number;
-  maxRedirects?: number;
-}
-
-export async function importRecipeFromUrl(
+async function fetchHtml(
   rawUrl: string,
-  options: RecipeImportOptions = {},
-): Promise<ImportedRecipe> {
-  const url = assertSupportedUrl(rawUrl);
-  const deps: FetchDeps = {
-    fetchImpl: options.fetchImpl ?? pinnedFetch,
-    resolve: options.resolve ?? defaultResolve,
-    timeoutMs: options.timeoutMs ?? FETCH_TIMEOUT_MS,
-    maxBytes: options.maxBytes ?? MAX_RESPONSE_BYTES,
-    maxRedirects: options.maxRedirects ?? MAX_REDIRECTS,
-  };
-  return duringPhase(`importing a recipe from ${url.hostname}`, () =>
-    fetchAndParse(url, rawUrl, deps),
-  );
+  { fetchImpl = pinnedFetch, resolve = defaultResolve }: DownloadOptions,
+): Promise<string> {
+  let url = assertSupportedUrl(rawUrl);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetchImpl(url, await vettedAddress(url, resolve));
+    if (!REDIRECT_STATUSES.has(res.status)) return await readPage(res);
+    url = redirectTarget(res, url);
+  }
+  throw new RecipeImportError("That URL redirected too many times. Try the final link.", 502);
 }
 
-// rawUrl is carried through rather than re-derived from `url`: it's what
-// gets stored as sourceUrl, and URL parsing normalises things (trailing
-// slashes, default ports, escaping) that would otherwise silently change
-// what the recipe records as its source.
-async function fetchAndParse(url: URL, rawUrl: string, deps: FetchDeps): Promise<ImportedRecipe> {
-  const recipeNode = findRecipeNode(flattenLdJsonBlocks(await fetchHtml(rawUrl, deps)));
-  if (!recipeNode) {
-    throw new RecipeImportError(
-      "Could not find recipe data (schema.org/Recipe structured data) on that page. " +
-        "This site may not publish it, or the page may not actually be a single recipe. " +
-        "Try adding the recipe manually instead.",
-      422,
-    );
-  }
-
-  const title = typeof recipeNode.name === "string" ? recipeNode.name : "Imported recipe";
-  const ingredientLines = toStringArray(recipeNode.recipeIngredient ?? recipeNode.ingredients);
-  if (ingredientLines.length === 0) {
-    throw new RecipeImportError(
-      "Found a recipe on that page, but it has no ingredient list we could read.",
-      422,
-    );
-  }
-  const ingredients = ingredientLines.map(parseIngredientLine);
-  const instructions = extractInstructions(recipeNode.recipeInstructions).join("\n");
-  const servings = extractServings(recipeNode.recipeYield);
-
-  return {
-    title,
-    servings,
-    instructions,
-    ingredients,
-    sourceUrl: rawUrl,
-    sourceSite: url.hostname.replace(/^www\./, ""),
-  };
+/** Downloads a page and reads its recipe. `onPage` is called between the two. */
+export async function downloadRecipe(
+  rawUrl: string,
+  options: DownloadOptions = {},
+  onPage = () => {},
+): Promise<PageRecipe> {
+  const html = await fetchHtml(rawUrl, options).catch((err) => {
+    if (err instanceof RecipeImportError) throw err;
+    throw new RecipeImportError("Could not reach that URL. Check the link and your internet connection.", 502);
+  });
+  onPage();
+  return parseRecipePage(html);
 }
