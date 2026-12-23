@@ -36,6 +36,7 @@ const UNIT_CONVERSIONS: Record<string, UnitConversion> = {
   l: { family: "volume", base: "ml", factor: 1000 },
   msk: { family: "volume", base: "ml", factor: 15 },
   tsk: { family: "volume", base: "ml", factor: 5 },
+  krm: { family: "volume", base: "ml", factor: 1 },
 };
 
 interface Bucket {
@@ -58,7 +59,7 @@ interface Bucket {
  * Rules:
  *   - Rows are grouped by normalized ingredient name, then:
  *       - two rows of the same convertible unit family (g/kg, ml/cl/dl/l,
- *         msk/tsk) are converted to the family base unit and summed;
+ *         msk/tsk/krm) are converted to the family base unit and summed;
  *       - rows of any other unit only merge with the exact same unit;
  *       - rows with no readable quantity are kept one per distinct raw text,
  *         never summed (nothing is guessed).

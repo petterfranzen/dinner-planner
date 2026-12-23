@@ -7,6 +7,16 @@ export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
 }
 
+/** An answer that says no. The message is the server's own when it gave one. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -21,7 +31,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore - non-JSON error body
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -36,6 +46,18 @@ export interface AuthUser {
 export interface AuthProvider {
   id: string;
   name: string;
+}
+
+/** A recipe read from pasted text, to check in the form before it is saved. */
+export interface RecipeDraft {
+  title: string;
+  /** null when the text doesn't say. */
+  servings: number | null;
+  instructions: string;
+  ingredients: { quantity: number | null; unit: string | null; name: string }[];
+  shortenedIngredients: number;
+  /** Lines among the ingredients that weren't taken for one. */
+  leftOut: string[];
 }
 
 export const api = {
@@ -58,6 +80,9 @@ export const api = {
   ) => request<RecipeWithIngredients>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   importRecipe: (url: string) =>
     request<RecipeWithIngredients & { shortenedIngredients: number }>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
+  /** Reads a copied recipe into a draft for the form; saves nothing. */
+  draftRecipe: (text: string) =>
+    request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify({ text }) }),
   deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>

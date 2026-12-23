@@ -1,7 +1,7 @@
 # Dinner Planner
 
 A small weekly meal-planning app for two people sharing a household:
-add recipes (manually, or imported from a URL), assign them to a
+add recipes (manually, from a link, or from a copied page), assign them to a
 Mon–Sun plan together, and generate one consolidated, categorized
 shopping list for the week — plus a realistic (not fake) "export to ICA"
 option. See [Honest limitations](#honest-limitations--assumptions) below
@@ -10,9 +10,16 @@ before relying on this for anything more than a household MVP.
 ## What it does
 
 1. **Recipes** — add a recipe by hand (title, servings, ingredients with
-   quantity/unit, instructions), or import one from a URL on **BBC Good
-   Food**, **Arla Köket** (arla.se), **ICA** (ica.se), or **Apple News**. Import works by
-   reading the `schema.org/Recipe` JSON-LD block those pages already embed
+   quantity/unit, instructions), or import one:
+   - **From a link** on **Arla Köket** (arla.se), and with luck **Apple News**.
+   - **From a copied page**, for any site, such as **ICA** and **BBC Good Food**,
+     which don't let the app fetch their pages. Open the recipe in your own
+     browser, copy it (all of the page, or from the title to the end of the
+     method), and paste it under "Paste a copied recipe". The app fills in the
+     recipe form, which you check and save yourself. It reads Swedish and
+     English pages. A page's source or its JSON-LD works too.
+
+   Import from a link works by reading the `schema.org/Recipe` JSON-LD block those pages already embed
    for search engines and recipe apps (the same mechanism apps like
    Paprika/Mealie use) — it's a one-URL-at-a-time personal clipper, not a
    crawler: it fetches exactly the page you paste, reads only its
@@ -115,6 +122,8 @@ a non-Docker run).
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
   user may make per window (a signed-in request is counted per user, an
   anonymous one per client IP). Default `10`.
+  Reading a pasted recipe (`POST /api/recipes/draft`) has its own count, three
+  times as high.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
 - `SIGNIN_RATE_LIMIT_MAX` / `SIGNIN_RATE_LIMIT_WINDOW_MS` — the same cap on
@@ -284,7 +293,7 @@ The backend prints a one-line marker when what it's doing changes:
 
 ```
 [phase:ready] listening on :4000
-[phase:populating_data] importing a recipe from bbcgoodfood.com
+[phase:populating_data] importing a recipe from arla.se
 ```
 
 [docker-monitor](../docker-monitor) reads these out of the container log
@@ -312,6 +321,8 @@ ordinary log lines.
   own (`importProcessMain.ts`): the line, the time and memory limits.
 - `backend/src/services/recipeImport.ts` — URL allowlist, the
   fetch with its address checks. Runs in that process.
+- `backend/src/services/recipeText.ts` — copied recipe text (or page source) → a
+  draft for the form. Runs in that process.
 - `backend/src/services/recipePage.ts` — JSON-LD extraction/parsing, schema.org →
   internal recipe mapping. Runs in that process.
 - `backend/src/services/ingredientParser.ts` — free-text ingredient line →
@@ -349,10 +360,6 @@ Read this before trusting the app with real weekly planning:
   devices within moments of each other is last-save-wins, same as editing one
   spreadsheet cell. Different users' plans are independent.
 - **Recipe import sites actually tested:**
-  - **BBC Good Food** — tested against a real page
-    (`bbcgoodfood.com/recipes/easy-pancakes`); its `schema.org/Recipe`
-    JSON-LD parsed cleanly (name, yield, ingredients, step-by-step
-    `HowToStep` instructions).
   - **Arla Köket (arla.se)** — tested against a real page
     (`arla.se/recept/pannkaka/`); it *does* embed `schema.org/Recipe`,
     but its `<script type="application/ld+json">` tag is emitted with the
@@ -360,9 +367,9 @@ Read this before trusting the app with real weekly planning:
     literal-`+`-only regex silently finds nothing there. The parser
     tolerates that encoding (and a couple of equivalent entity forms);
     this was only caught by testing against the real site, not assumed.
-  - **ICA (ica.se)** — tested against a real page
-    (`ica.se/recept/ugnsbakad-falukorv-med-bostongurka-och-tomat-720168/`);
-    name, servings, ingredients and steps all parsed.
+  - **ICA (ica.se) and BBC Good Food** — not by link. Both answer the server with
+    a `403` from their bot protection (checked 23 December 2026). The app doesn't
+    try to get past that, or ask them at all: a link to them leads to pasting.
   - **Apple News** — **not actually verified against a live example.**
     Apple News+ Food recipes are proprietary in-app content (Apple News
     Format), not a fetchable public webpage in the general case, and I
@@ -375,8 +382,8 @@ Read this before trusting the app with real weekly planning:
     exclusive recipes, expect the graceful "no recipe data found" failure
     rather than a successful import. Treat Apple News support as
     best-effort/unverified until you've tried it with a real link.
-  - Only these four hosts are allowlisted; anything else is rejected
-    with a clear message before any fetch happens (also limits this to
+  - Only arla.se and apple.news are allowlisted; anything else is rejected
+    with a message that points to pasting, before any fetch happens (also limits this to
     being obviously a personal one-recipe clipper, not a general URL
     fetcher). The fetch itself is bounded: it refuses private, loopback
     and link-local addresses (checked on the pasted URL, after DNS
@@ -387,6 +394,15 @@ Read this before trusting the app with real weekly planning:
     server or leave anything behind. Two imports run at once, one per user. Each
     user may have two under way, and one that waits over 30 s for its turn (or
     finds 100 waiting) is told to try again with a `503`.
+  - Whatever goes wrong at the other site is a `422`. The app never answers `502` or
+    `504` itself: Cloudflare replaces the body of those, and with it the explanation.
+- **Reading a copied page is a best guess, so it is never saved unseen.** The text
+  is cut at headings such as "Ingredienser"/"Ingredients" and "Gör så här"/"Method".
+  Part headings among the ingredients ("Mos", "For the sauce") are left out and
+  listed above the form. When the text doesn't give a title or the servings, the form says
+  so. Pasted text is read in the same kind of process as a link (4 s, one per user at
+  a time), and only the saved recipe is stored. It was tried with an ICA page rendered in
+  Chromium; copying in Safari on an iPhone has not been tried on a real one.
 - **Ingredient parsing is regex/keyword based, not NLP.** Quantity/unit
   extraction on imported ingredient lines handles common patterns (whole
   numbers, decimals, simple and mixed fractions, unicode fractions like
@@ -399,7 +415,7 @@ Read this before trusting the app with real weekly planning:
 - **Shopping-list combining is best-effort, not exact.** Two ingredients
   combine into one line when their *normalized name* matches and their
   units are compatible: the same unit, or two units of the same **metric
-  family** that can be converted (g/kg for mass; ml/cl/dl/l/msk/tsk for
+  family** that can be converted (g/kg for mass; ml/cl/dl/l/msk/tsk/krm for
   volume). So "500 g flour" + "0.5 kg flour" sum to "1000 g flour", and
   "2 msk" + "1 dl" of the same thing sum to "130 ml". A bucket that uses
   more than one unit is reported in the family's base unit (g or ml); a

@@ -35,7 +35,7 @@ export function GettingStarted({ onAddRecipe, onChanged }: GettingStartedProps) 
       <p>Add a recipe to plan your first dinner. Pick whichever is easiest:</p>
       {error && <p className="error">{error}</p>}
       <div className="gs-actions">
-        <button onClick={onAddRecipe}>Paste a recipe link</button>
+        <button onClick={onAddRecipe}>Import a recipe</button>
         <button onClick={onAddRecipe}>Add one by hand</button>
         <button onClick={loadExamples} disabled={busy}>
           {busy ? "Adding…" : "Load 3 example recipes"}

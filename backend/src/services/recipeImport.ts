@@ -3,7 +3,7 @@ import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { BlockList, isIP } from "node:net";
-import { parseRecipePage, RecipeImportError, type PageRecipe } from "./recipePage.js";
+import { parseRecipePage, PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
 
 export { RecipeImportError };
 
@@ -29,11 +29,19 @@ export { RecipeImportError };
 //     domain), but it must still pass the scheme and private-address checks.
 //   - stores only the one recipe the person pasted, not the site's catalog
 //
+// Whatever goes wrong at the other site is a 422, never a 502 or 504: Cloudflare, in
+// front of the app, replaces the body of those with a page of its own.
+//
 // The server itself uses only assertSupportedUrl. The rest runs in the short-lived
 // process importProcess.ts starts, whose end is what bounds the time and frees
 // every socket, lookup and buffer, so nothing here has timeouts or cleans up.
 
-const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "ica.se", "apple.news"];
+const ALLOWED_HOSTS = ["arla.se", "apple.news"];
+
+// These answer the server with a 403 from their bot protection (checked 23 December
+// 2026). That is their choice to make, so they are never asked, not even by way of a
+// redirect: the person copies the recipe from their own browser instead.
+const REFUSING_HOSTS = ["ica.se", "bbcgoodfood.com"];
 
 /** Redirect hops followed before giving up. */
 const MAX_REDIRECTS = 5;
@@ -43,8 +51,7 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const REQUEST_HEADERS: Record<string, string> = {
-  // Says what it is. ica.se refuses a program that claims to be a browser, and
-  // it, arla.se and bbcgoodfood.com all serve this one (checked December 2026).
+  // Says what it is, so a site can choose to refuse it.
   "User-Agent": "recipe-importer/1.0",
   Accept: "text/html,application/xhtml+xml",
 };
@@ -53,7 +60,7 @@ const PRIVATE_ADDRESS_MESSAGE =
   "That URL points at a private or internal network address, which this importer won't fetch.";
 
 const TOO_LARGE_MESSAGE =
-  "That page is too large to import (the importer only reads pages up to 2 MB).";
+  `That page is too large to import (the importer only reads pages up to 2 MB). ${PASTE_INSTEAD}`;
 
 // --- target validation -----------------------------------------------------
 
@@ -173,9 +180,16 @@ export function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
-function isAllowedHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^www\./, "");
-  return ALLOWED_HOSTS.some((allowed) => h === allowed || h.endsWith(`.${allowed}`));
+function isOneOf(hosts: string[], hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/\.$/, "");
+  return hosts.some((host) => h === host || h.endsWith(`.${host}`));
+}
+
+/** Refuses a site that refuses this server, without asking it. */
+function assertNotRefusing(url: URL): void {
+  if (!isOneOf(REFUSING_HOSTS, url.hostname)) return;
+  const site = url.hostname.replace(/^www\./, "");
+  throw new RecipeImportError(`${site} doesn't let this app fetch its recipes. ${PASTE_INSTEAD}`);
 }
 
 function assertScheme(url: URL): void {
@@ -200,11 +214,10 @@ export function assertSupportedUrl(rawUrl: string): URL {
   if (isBlockedHost(url.hostname)) {
     throw new RecipeImportError(PRIVATE_ADDRESS_MESSAGE, 400);
   }
-  if (!isAllowedHost(url.hostname)) {
+  assertNotRefusing(url);
+  if (!isOneOf(ALLOWED_HOSTS, url.hostname)) {
     throw new RecipeImportError(
-      `Import only supports links from ${ALLOWED_HOSTS.join(", ")} for now. ` +
-        `Got: ${url.hostname}. Add the recipe manually instead.`,
-      400,
+      `Import only supports links from ${ALLOWED_HOSTS.join(" and ")}, not ${url.hostname}. ${PASTE_INSTEAD}`,
     );
   }
   return url;
@@ -224,6 +237,7 @@ export function assertSafeRedirectUrl(rawUrl: string): URL {
   if (isBlockedHost(url.hostname)) {
     throw new RecipeImportError(PRIVATE_ADDRESS_MESSAGE, 400);
   }
+  assertNotRefusing(url);
   return url;
 }
 
@@ -282,7 +296,7 @@ async function vettedAddress(url: URL, resolve: HostResolver): Promise<string> {
   const host = unbracket(url.hostname);
   if (isIP(host)) return host; // literal IP - already judged by the caller
   const addresses = await resolve(host).catch(() => {
-    throw new RecipeImportError("Could not look up that URL's host. Check the link and try again.", 502);
+    throw new RecipeImportError("Could not look up that URL's host. Check the link and try again.");
   });
   if (addresses.length === 0 || addresses.some((address) => isBlockedHost(address))) {
     throw new RecipeImportError(PRIVATE_ADDRESS_MESSAGE, 400);
@@ -304,10 +318,11 @@ function decode(page: Buffer, contentType: string | null): string {
 /** The final (non-redirect) response's page, if it is one and not too large. */
 async function readPage({ status, headers, body }: FetchResponse): Promise<string> {
   if (status < 200 || status > 299) {
-    throw new RecipeImportError(
-      `Could not fetch that page (HTTP ${status}). It may have moved or be blocking automated requests.`,
-      502,
-    );
+    const refused = status === 401 || status === 403 || status === 429;
+    const why = refused
+      ? `That site refused to let this app fetch the page (HTTP ${status}).`
+      : `Could not fetch that page (HTTP ${status}). The link may be old, or the site may have a problem.`;
+    throw new RecipeImportError(`${why} ${PASTE_INSTEAD}`);
   }
   const tooLarge = () => new RecipeImportError(TOO_LARGE_MESSAGE, 413);
   if (Number(headers.get("content-length")) > MAX_RESPONSE_BYTES) throw tooLarge();
@@ -326,13 +341,13 @@ async function readPage({ status, headers, body }: FetchResponse): Promise<strin
 function redirectTarget(res: FetchResponse, current: URL): URL {
   const location = res.headers.get("location");
   if (!location) {
-    throw new RecipeImportError("That URL redirected without a destination.", 502);
+    throw new RecipeImportError("That URL redirected without a destination.");
   }
   let next: URL;
   try {
     next = new URL(location, current);
   } catch {
-    throw new RecipeImportError("That URL redirected to something that isn't a valid link.", 502);
+    throw new RecipeImportError("That URL redirected to something that isn't a valid link.");
   }
   return assertSafeRedirectUrl(next.toString()); // scheme + private block on the hop
 }
@@ -358,7 +373,7 @@ async function fetchHtml(
     if (!REDIRECT_STATUSES.has(res.status)) return await readPage(res);
     url = redirectTarget(res, url);
   }
-  throw new RecipeImportError("That URL redirected too many times. Try the final link.", 502);
+  throw new RecipeImportError("That URL redirected too many times. Try the final link.");
 }
 
 /** Downloads a page and reads its recipe. `onPage` is called between the two. */
@@ -369,7 +384,7 @@ export async function downloadRecipe(
 ): Promise<PageRecipe> {
   const html = await fetchHtml(rawUrl, options).catch((err) => {
     if (err instanceof RecipeImportError) throw err;
-    throw new RecipeImportError("Could not reach that URL. Check the link and your internet connection.", 502);
+    throw new RecipeImportError("Could not reach that URL. Check the link, or try again later.");
   });
   onPage();
   return parseRecipePage(html);

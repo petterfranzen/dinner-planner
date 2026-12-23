@@ -76,14 +76,16 @@ export function createApp(): express.Express {
   // one place worth a cap. Other routes are cheap local reads/writes. A signed-in
   // request is keyed by user, so one person's imports cannot spend another's
   // allowance; an anonymous one falls back to the client IP.
-  app.use(
-    "/api/recipes/import",
+  const importLimiter = (perImport: number) =>
     createRateLimiter({
       windowMs: Number(process.env.IMPORT_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
-      max: Number(process.env.IMPORT_RATE_LIMIT_MAX ?? 10),
+      max: perImport * Number(process.env.IMPORT_RATE_LIMIT_MAX ?? 10),
       key: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`),
-    }),
-  );
+    });
+  app.use("/api/recipes/import", importLimiter(1));
+  // Reading a paste starts a process too, but asks no other site for anything, and
+  // copying the right part of a page can take a few tries.
+  app.use("/api/recipes/draft", importLimiter(3));
 
   app.use("/api/recipes", recipesRouter);
   app.use("/api/meal-plan", mealPlanRouter);

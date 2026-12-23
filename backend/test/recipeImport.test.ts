@@ -56,7 +56,7 @@ function pageWithLdJson(typeAttribute: string, json = RECIPE_JSON): string {
 
 describe("assertSupportedUrl - scheme checks", () => {
   it("accepts http and https", () => {
-    expect(assertSupportedUrl("https://www.bbcgoodfood.com/recipes/easy-pancakes").protocol).toBe(
+    expect(assertSupportedUrl("https://www.arla.se/recept/pannkaka/").protocol).toBe(
       "https:",
     );
     expect(assertSupportedUrl("http://arla.se/recept/pannkaka/").protocol).toBe("http:");
@@ -69,11 +69,12 @@ describe("assertSupportedUrl - scheme checks", () => {
     },
   );
 
-  it("accepts ica.se, but not a lookalike", () => {
-    expect(assertSupportedUrl("https://www.ica.se/recept/falukorv-720168/").hostname).toBe("www.ica.se");
-    expect(() => assertSupportedUrl("https://notica.se/recept/x")).toThrow(/only supports links/i);
-    expect(() => assertSupportedUrl("https://ica.se.example.com/recept/x")).toThrow(/only supports links/i);
-  });
+  it.each(["https://www.ica.se/recept/x-1/", "https://ica.se./x", "https://www.bbcgoodfood.com/recipes/x"])(
+    "sends %s, which refuses this server, on to pasting",
+    (url) => {
+      expect(() => assertSupportedUrl(url)).toThrow(/doesn't let this app fetch.*paste it under "Paste a copied recipe"/i);
+    },
+  );
 
   it("rejects something that is not a URL at all", () => {
     expect(() => assertSupportedUrl("not a url")).toThrow(RecipeImportError);
@@ -82,9 +83,8 @@ describe("assertSupportedUrl - scheme checks", () => {
 
 describe("assertSupportedUrl - host allowlist", () => {
   it.each([
-    "https://bbcgoodfood.com/recipes/x",
-    "https://www.bbcgoodfood.com/recipes/x",
     "https://arla.se/recept/x",
+    "https://www.arla.se/recept/x",
     "https://apple.news/abc",
   ])("accepts the allowlisted host %s", (url) => {
     expect(() => assertSupportedUrl(url)).not.toThrow();
@@ -92,8 +92,9 @@ describe("assertSupportedUrl - host allowlist", () => {
 
   it.each([
     "https://evil.com/recipes/x",
-    "https://bbcgoodfood.com.evil.com/x", // suffix spoof
-    "https://notbbcgoodfood.com/x", // substring spoof
+    "https://arla.se.evil.com/x", // suffix spoof
+    "https://notarla.se/x", // substring spoof
+    "https://notica.se/x",
     "https://apple.news.evil.com/x",
   ])("rejects the off-allowlist host %s", (url) => {
     expect(() => assertSupportedUrl(url)).toThrow(/only supports links from/i);
@@ -256,6 +257,18 @@ describe("downloadRecipe - redirects are re-checked", () => {
     expect(recipe.title).toBe("Pannkaka");
   });
 
+  it("never asks a site that refuses this server, also not after a redirect", async () => {
+    const asked: string[] = [];
+    const fetchImpl: FetchLike = async (url) => {
+      asked.push(url.hostname);
+      return redirect("https://www.bbcgoodfood.com/recipes/x");
+    };
+    await expect(
+      downloadRecipe("https://apple.news/abc", { fetchImpl, resolve: publicResolver }),
+    ).rejects.toMatchObject({ status: 422, message: expect.stringContaining("bbcgoodfood.com doesn't let this app") });
+    expect(asked).toEqual(["apple.news"]);
+  });
+
   it("gives up after too many redirects", async () => {
     const fetchImpl = queuedFetch(["a", "b", "c", "d", "e", "f"].map((path) => redirect(`https://apple.news/${path}`)));
     await expect(
@@ -272,13 +285,13 @@ describe("downloadRecipe - DNS resolution guard", () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
     const resolve: HostResolver = async () => ["10.0.0.5"];
     await expect(
-      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", { fetchImpl, resolve }),
+      downloadRecipe("https://www.arla.se/recept/x", { fetchImpl, resolve }),
     ).rejects.toThrow(/private or internal/i);
   });
 
   it("imports normally when the host resolves to a public address", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
-    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.arla.se/recept/x", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -323,7 +336,7 @@ describe("downloadRecipe - charsets", () => {
 describe("downloadRecipe - JSON-LD extraction", () => {
   it("reads a plain application/ld+json block", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
-    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.arla.se/recept/x", {
       fetchImpl,
       resolve: publicResolver,
     });
@@ -358,7 +371,7 @@ describe("downloadRecipe - JSON-LD extraction", () => {
   it("fails cleanly when the page has no recipe JSON-LD", async () => {
     const fetchImpl = queuedFetch([response("<html><body>no structured data here</body></html>")]);
     await expect(
-      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.arla.se/recept/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
@@ -366,27 +379,45 @@ describe("downloadRecipe - JSON-LD extraction", () => {
   });
 });
 
-describe("downloadRecipe - upstream failures map to 502", () => {
-  it("maps a non-ok response to a 502", async () => {
+describe("downloadRecipe - upstream failures are a 422", () => {
+  it.each([401, 403, 429, 500, 502, 504])("says so plainly when the site answers %i, and what to do instead", async (status) => {
+    const fetchImpl = queuedFetch([response("no", { status })]);
+    const error = await downloadRecipe("https://arla.se/x", { fetchImpl, resolve: publicResolver }).catch((err) => err);
+    expect(error.status).toBe(422);
+    expect(error.message).toContain(`HTTP ${status}`);
+    expect(error.message).toMatch(status < 500 ? /refused/ : /Could not fetch/);
+    expect(error.message).toContain('paste it under "Paste a copied recipe"');
+  });
+
+  it("maps a failed name lookup and a broken redirect to a 422", async () => {
+    const resolve: HostResolver = async () => {
+      throw new Error("ENOTFOUND");
+    };
+    await expect(downloadRecipe("https://arla.se/x", { fetchImpl: queuedFetch([]), resolve })).rejects.toMatchObject({ status: 422 });
+    const nowhere = queuedFetch([new Response(null, { status: 302 })]);
+    await expect(downloadRecipe("https://arla.se/x", { fetchImpl: nowhere, resolve: publicResolver })).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("maps a non-ok response to a 422", async () => {
     const fetchImpl = queuedFetch([response("nope", { status: 503 })]);
     await expect(
-      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.arla.se/recept/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
-    ).rejects.toMatchObject({ status: 502 });
+    ).rejects.toMatchObject({ status: 422 });
   });
 
-  it("maps a transport failure to a 502", async () => {
+  it("maps a transport failure to a 422", async () => {
     const fetchImpl: FetchLike = async () => {
       throw new Error("ECONNREFUSED");
     };
     await expect(
-      downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+      downloadRecipe("https://www.arla.se/recept/x", {
         fetchImpl,
         resolve: publicResolver,
       }),
-    ).rejects.toMatchObject({ status: 502 });
+    ).rejects.toMatchObject({ status: 422 });
   });
 });
 
@@ -402,7 +433,7 @@ describe("downloadRecipe - connects only to the vetted address (DNS rebinding)",
       return response(pageWithLdJson("application/ld+json"));
     };
 
-    const recipe = await downloadRecipe("https://www.bbcgoodfood.com/recipes/x", {
+    const recipe = await downloadRecipe("https://www.arla.se/recept/x", {
       fetchImpl,
       resolve,
     });

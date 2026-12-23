@@ -50,7 +50,7 @@ export function RecipeList({ recipes, onChanged, onEdit }: Props) {
   }
 
   if (recipes.length === 0) {
-    return <p>No recipes yet — add one manually or import from a URL below.</p>;
+    return <p>No recipes yet — add one below, from a link, a copied page or by hand.</p>;
   }
 
   return (

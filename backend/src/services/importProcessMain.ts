@@ -1,12 +1,19 @@
+import { text } from "node:stream/consumers";
 import { downloadRecipe, RecipeImportError } from "./recipeImport.js";
+import { parsePastedRecipe } from "./recipeText.js";
 import type { ImportAnswer } from "./importProcess.js";
 
-// The process importProcess.ts starts: a URL as its argument, and on stdout a
-// newline once the page is here, then one JSON answer. Any other error is a bug,
+// The process importProcess.ts starts: a URL as its argument, or without one what a
+// person pasted on stdin; and on stdout a newline once the page or the paste is here,
+// then one JSON answer. Any other error is a bug,
 // and ends the process with a non-zero code.
-async function answer(url: string): Promise<ImportAnswer> {
+async function answer(url: string | undefined): Promise<ImportAnswer> {
+  const onInput = () => void process.stdout.write("\n");
   try {
-    return { recipe: await downloadRecipe(url, {}, () => process.stdout.write("\n")) };
+    if (url !== undefined) return { recipe: await downloadRecipe(url, {}, onInput) };
+    const pasted = await text(process.stdin);
+    onInput();
+    return { recipe: parsePastedRecipe(pasted) };
   } catch (err) {
     if (err instanceof RecipeImportError) return { refused: err.message, status: err.status };
     throw err;

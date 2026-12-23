@@ -115,7 +115,7 @@ describe("an import that goes wrong in its process", () => {
 
   it("is stopped while it still downloads, and told so", async () => {
     await expect(importWith("silent", 1, { timeoutMs: 1000 })).rejects.toMatchObject({
-      status: 502,
+      status: 422, // not a 502 or 504: Cloudflare replaces their body
       message: expect.stringContaining("took too long to respond"),
     });
   }, 30_000);

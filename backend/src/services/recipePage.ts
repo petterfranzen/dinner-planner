@@ -21,6 +21,10 @@ export class RecipeImportError extends Error {
   }
 }
 
+/** What to do when a page can't be fetched or read here. Names the form's second way. */
+export const PASTE_INSTEAD =
+  'Open the recipe in your own browser, copy it, and paste it under "Paste a copied recipe".';
+
 /** What a page says about its recipe, within RECIPE_LIMITS. */
 export interface PageRecipe {
   title: string;
@@ -154,7 +158,7 @@ function servingsOf(value: unknown): number {
 }
 
 /** Text cut to `max` characters, between two words if there is a space late enough. */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   if (text.length <= max) return text;
   const kept = text.slice(0, max - 1);
   const space = kept.lastIndexOf(" ");
@@ -168,7 +172,7 @@ function cut(text: string, max: number): string {
  * shouldn't cost the whole recipe: the line, and the name taken from it, are cut
  * to what can be stored.
  */
-function ingredientOf(line: string): { ingredient: ParsedIngredient; shortened: boolean } {
+export function ingredientOf(line: string): { ingredient: ParsedIngredient; shortened: boolean } {
   const parsed = parseIngredientLine(line);
   const rawText = cut(parsed.rawText, RECIPE_LIMITS.ingredientTextMax);
   const name = cut(parsed.name, RECIPE_LIMITS.ingredientNameMax);
@@ -195,14 +199,14 @@ export function parseRecipePage(html: string): PageRecipe {
     throw new RecipeImportError(
       "Could not find recipe data (schema.org/Recipe structured data) on that page. " +
         "This site may not publish it, or the page may not actually be a single recipe. " +
-        "Try adding the recipe manually instead.",
+        PASTE_INSTEAD,
       422,
     );
   }
   const lines = ingredientLines(node.recipeIngredient ?? node.ingredients).map(ingredientOf);
   if (lines.length === 0) {
     throw new RecipeImportError(
-      "Found a recipe on that page, but it has no ingredient list we could read.",
+      "Found a recipe on that page, but it has no ingredient list we could read. " + PASTE_INSTEAD,
       422,
     );
   }

@@ -34,7 +34,7 @@ export function PrivacyPage() {
           <p>Your email address is never requested or stored.</p>
           <p>Everything you make in the app is stored against your account and no one else&rsquo;s:</p>
           <ul>
-            <li>the recipes you add by hand or import from a link;</li>
+            <li>the recipes you add by hand or import from a link or a copied page;</li>
             <li>your weekly meal plans;</li>
             <li>the pantry items you mark as &ldquo;have it&rdquo;.</li>
           </ul>
@@ -71,7 +71,8 @@ export function PrivacyPage() {
             to keep the app running and safe. They have a small fixed size, and new entries push out the oldest ones.
           </p>
           <p>
-            When you import a recipe, the server fetches the page itself, so that site sees the server and not you. Your
+            When you import a recipe from a link, the server fetches the page itself, so that site sees the server and not you. Text
+            you paste is read on this server and not kept; only the recipe you save is. Your
             data is not sold or given to anyone else.
           </p>
         </section>

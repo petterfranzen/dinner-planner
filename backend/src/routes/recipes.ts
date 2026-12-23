@@ -4,7 +4,7 @@ import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
-import { importRecipeFromUrl } from "../services/importProcess.js";
+import { importRecipeFromUrl, readPastedRecipe } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
 import {
   overStorageLimit,
@@ -294,6 +294,26 @@ recipesRouter.post("/import", async (req, res, next) => {
     res
       .status(201)
       .json({ ...getRecipeWithIngredients(id, owner), shortenedIngredients: imported.shortenedIngredients });
+  } catch (err) {
+    if (err instanceof RecipeImportError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
+// POST /api/recipes/draft
+// Reads a recipe the person copied from a page in their own browser. Answers with a
+// draft for the form and saves nothing: they check it, and save it with POST /.
+recipesRouter.post("/draft", async (req, res, next) => {
+  const text = (req.body as { text?: unknown }).text;
+  if (typeof text !== "string" || !text.trim()) {
+    return res.status(400).json({ error: "Paste the recipe first." });
+  }
+  const owner = ownerId(req);
+  if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
+  try {
+    res.json(await readPastedRecipe(text, owner));
   } catch (err) {
     if (err instanceof RecipeImportError) {
       return res.status(err.status).json({ error: err.message });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
+import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser, type RecipeDraft } from "./api/client";
 import { RecipeForm } from "./components/RecipeForm";
 import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
@@ -20,6 +20,10 @@ export default function App() {
   const [recipesError, setRecipesError] = useState<string | null>(null);
   // The recipe open in the form for editing, or null when adding a new one.
   const [editing, setEditing] = useState<RecipeWithIngredients | null>(null);
+  // A pasted recipe, in the form to be checked. Never set while `editing` is.
+  const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  // Whether the form holds typing that a draft would replace.
+  const formTouched = useRef(false);
   const editFormRef = useRef<HTMLElement | null>(null);
 
   // null = not known yet. No providers = the app runs without a login.
@@ -102,6 +106,13 @@ export default function App() {
   useEffect(() => {
     if (editing) editFormRef.current?.scrollIntoView({ block: "start" });
   }, [editing]);
+
+  /** Puts a recipe (or nothing) in the form, in place of what is there. */
+  const openInForm = (next: { editing?: RecipeWithIngredients; draft?: RecipeDraft }) => {
+    formTouched.current = false;
+    setEditing(next.editing ?? null);
+    setDraft(next.draft ?? null);
+  };
 
   if (providers === null || !ready) {
     return (
@@ -234,17 +245,28 @@ export default function App() {
           <section>
             <h2>Your recipes</h2>
             <ExamplesBar recipes={recipes} onChanged={loadRecipes} />
-            <RecipeList recipes={recipes} onChanged={loadRecipes} onEdit={setEditing} />
+            <RecipeList recipes={recipes} onChanged={loadRecipes} onEdit={(recipe) => openInForm({ editing: recipe })} />
           </section>
           <section className="add-recipe-section" ref={editFormRef}>
-            <RecipeImport onImported={loadRecipes} />
+            <RecipeImport
+              onImported={loadRecipes}
+              onDraft={(next) => {
+                if (formTouched.current && !confirm("Replace what is in the recipe form?")) return false;
+                openInForm({ draft: next });
+                return true;
+              }}
+            />
             <RecipeForm
               editing={editing}
+              draft={draft}
+              onTyped={() => {
+                formTouched.current = true;
+              }}
               onSaved={() => {
-                setEditing(null);
+                openInForm({});
                 loadRecipes();
               }}
-              onCancel={() => setEditing(null)}
+              onCancel={() => openInForm({})}
             />
           </section>
         </main>
