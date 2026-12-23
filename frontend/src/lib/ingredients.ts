@@ -124,6 +124,32 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
   return u ? `${shown}\u00a0${value > 1 ? (PLURAL[u] ?? u) : u}` : shown;
 }
 
+/** What can be compared: grams with kilos, spoons with decilitres. Anything else only with itself. */
+const SIZES: Record<string, ["weight" | "volume", number]> = {
+  g: ["weight", 1], kg: ["weight", 1000], oz: ["weight", 28.35], lb: ["weight", 453.6],
+  krm: ["volume", 1], ml: ["volume", 1], tsp: ["volume", 4.93], tsk: ["volume", 5], cl: ["volume", 10], tbsp: ["volume", 14.79], msk: ["volume", 15],
+  dl: ["volume", 100], cup: ["volume", 236.6], pint: ["volume", 473], quart: ["volume", 946], l: ["volume", 1000],
+};
+interface Amount {
+  quantity: number | null;
+  unit: string | null;
+}
+function totals(amounts: Amount[]): Map<string, number> {
+  const sums = new Map<string, number>();
+  for (const { quantity, unit: name } of amounts) {
+    if (quantity === null) continue;
+    const [kind, size] = SIZES[name ?? ""] ?? [name ?? "", 1];
+    sums.set(kind, (sums.get(kind) ?? 0) + quantity * size);
+  }
+  return sums;
+}
+
+/** Whether more is needed than there was. An amount nobody knew can't have grown. */
+export function needsMore(had: Amount[], need: Amount[]): boolean {
+  const before = totals(had);
+  return before.size > 0 && [...totals(need)].some(([kind, sum]) => sum > (before.get(kind) ?? 0) * 1.01);
+}
+
 /** Whether two decimals say it all: 0.05 l does, 0.033 l is better as 33 ml. */
 const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 

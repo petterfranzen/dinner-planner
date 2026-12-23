@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addDays, currentWeekStart, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
+import { addDays, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
 import { ideasFor, type Idea } from "../lib/ideas";
 import { count, langOf } from "../lib/text";
 import { finishSwap, loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
@@ -9,6 +9,7 @@ import { Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
 import { useCarry } from "../ui/useCarry";
+import { useThisWeek, useWeekOnShow } from "../ui/useWeekNow";
 import { useWide } from "../ui/useWide";
 import { Others } from "./Others";
 import { DaySheet } from "./DaySheet";
@@ -19,12 +20,10 @@ import { sizeOf } from "../ui/title";
 type Open = { sheet: "day" | "pick" | "plan"; day: number } | null;
 
 export function WeekScreen() {
-  const thisWeek = currentWeekStart();
-  const [week, setWeek] = useState(thisWeek);
+  const { thisWeek, week, setWeek } = useWeekOnShow();
   const [open, setOpen] = useState<Open>(null);
   const [shuffles, setShuffles] = useState<Record<number, number>>({});
   const [failed, setFailed] = useState(false);
-  const [, setLooked] = useState(0);
   const wide = useWide();
   const entries = useWeek(week);
   const kitchen = useKitchen();
@@ -39,12 +38,7 @@ export function WeekScreen() {
           () => setFailed(false),
           () => setFailed(true),
         );
-    // A phone keeps the page for days: when it is looked at again, tonight is another night.
-    const look = () => {
-      if (document.visibilityState !== "visible") return;
-      setLooked((n) => n + 1);
-      void load();
-    };
+    const look = () => document.visibilityState === "visible" && void load();
     void load();
     loadHistory(week).catch(() => {});
     document.addEventListener("visibilitychange", look);
@@ -54,6 +48,9 @@ export function WeekScreen() {
       window.removeEventListener("online", load);
     };
   }, [week]);
+
+  // A sheet left open on Sunday is about a day that is now last week.
+  useEffect(() => setOpen(null), [thisWeek]);
 
   const days = Array.from({ length: 7 }, (_, day) => viewOf(day, addDays(week, day), entries, kitchen));
   const taken = days.flatMap((d) => (d.dinner.kind === "recipe" ? [d.dinner.id] : []));
@@ -379,6 +376,7 @@ function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick
 
 function ToShop({ week }: { week: string }) {
   const { rows, ticked, home } = useShopping(week);
+  const thisWeek = useThisWeek();
   useEffect(() => {
     loadShopping(week).catch(() => {});
   }, [week]);
@@ -388,9 +386,10 @@ function ToShop({ week }: { week: string }) {
     if (entries) loadShopping(week).catch(() => {});
   }, [entries, week]);
   if (!rows || rows.length === 0) return null;
-  const left = rows.filter((row) => !ticked.includes(row.key) && !home(row));
+  const left = rows.filter((row) => !ticked(row) && !home(row));
+  // This week goes unnamed, so that the page opened again on Monday is about the new one.
   return (
-    <Link to={`/shopping?week=${week}`} className="to-shop">
+    <Link to={week === thisWeek ? "/shopping" : `/shopping?week=${week}`} className="to-shop">
       <Icon name="basket" size={28} />
       <span>
         <strong>{left.length === 0 ? "Everything is bought" : `${count(left.length, "thing")} to buy`}</strong>

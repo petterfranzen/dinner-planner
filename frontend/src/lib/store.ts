@@ -7,12 +7,15 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 const PREFIX = "dinner:";
 let scope = "home";
+/** Shut from the moment the page changes hands until someone has it again: nothing late is filed under the wrong name. */
+let shut = false;
 const listeners = new Set<() => void>();
 const cache = new Map<string, unknown>();
 
 const full = (key: string) => `${PREFIX}${scope}:${key}`;
 
 export function setScope(next: string): void {
+  shut = false;
   if (scope === next) return;
   scope = next;
   cache.clear();
@@ -35,6 +38,7 @@ export function read<T>(key: string, fallback: T): T {
 }
 
 export function write<T>(key: string, value: T | null): void {
+  if (shut) return;
   const id = full(key);
   cache.set(id, value ?? undefined);
   try {
@@ -46,8 +50,13 @@ export function write<T>(key: string, value: T | null): void {
   listeners.forEach((listener) => listener());
 }
 
-/** Forgets everything kept for the current user. */
+export function shutStore(): void {
+  shut = true;
+}
+
+/** Forgets everything kept for the current user, and keeps nothing more for them. */
 export function clearScope(): void {
+  shut = true;
   const mine = `${PREFIX}${scope}:`;
   for (const key of Object.keys(localStorage)) if (key.startsWith(mine)) localStorage.removeItem(key);
   cache.clear();
@@ -55,8 +64,10 @@ export function clearScope(): void {
 }
 
 window.addEventListener("storage", (event) => {
-  if (!event.key?.startsWith(PREFIX)) return;
-  cache.delete(event.key);
+  // No key: everything was removed at once.
+  if (event.key === null) cache.clear();
+  else if (event.key.startsWith(PREFIX)) cache.delete(event.key);
+  else return;
   listeners.forEach((listener) => listener());
 });
 

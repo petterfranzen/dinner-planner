@@ -40,6 +40,7 @@ export interface Row {
   key: string;
   name: string;
   amount: string;
+  parts: Part[];
   aisle: Aisle;
 }
 
@@ -49,16 +50,26 @@ function aisleOf(item: ShoppingListItem): Aisle {
   return AISLES.find((aisle) => aisle === item.category) ?? "Other";
 }
 
+/** One of the amounts a row is made of. */
+export interface Part {
+  quantity: number | null;
+  unit: string | null;
+}
+export const amountOf = (parts: Part[]) =>
+  parts
+    .map((part) => formatAmount(part.quantity, part.unit))
+    .filter(Boolean)
+    .join(" + ");
+
 /** One row per food, with its amounts added up or, when units differ, side by side. */
 export function toRows(items: ShoppingListItem[]): Row[] {
   const rows = new Map<string, Row>();
   for (const item of items) {
     if (FREE.test(item.name.trim())) continue;
     const key = stem(item.name);
-    const amount = formatAmount(item.quantity, item.unit);
-    const row = rows.get(key);
-    if (row) row.amount = [row.amount, amount].filter(Boolean).join(" + ");
-    else rows.set(key, { key, name: item.name, amount, aisle: aisleOf(item) });
+    const part = { quantity: item.quantity, unit: item.unit };
+    const parts = [...(rows.get(key)?.parts ?? []), part];
+    rows.set(key, { key, name: item.name, aisle: aisleOf(item), ...rows.get(key), parts, amount: amountOf(parts) });
   }
   return [...rows.values()];
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addDays, currentWeekStart, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
+import { addDays, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
 import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
 import { loadWeek, setDinner, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf } from "../kitchen/useKitchen";
@@ -12,6 +12,7 @@ import { cap, count, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
+import { useThisWeek } from "../ui/useWeekNow";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
 
@@ -268,7 +269,7 @@ function PhotoButton({ id, label, className }: { id: number; label: string; clas
 
 /** Picks a day for a recipe, this week or next. */
 function PlanIt({ recipe, servings, onClose }: { recipe: { id: number; title: string; servings: number }; servings: number; onClose: () => void }) {
-  const first = currentWeekStart();
+  const first = useThisWeek();
   return (
     <Sheet label="Plan this recipe" onClose={onClose}>
       <header className="sheet-head">

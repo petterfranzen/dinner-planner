@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadRecipe } from "../kitchen/recipes";
+import { startTimer, stopTimer, useTimers } from "../kitchen/timers";
 import { useKitchen } from "../kitchen/useKitchen";
 import { formatAmount } from "../lib/ingredients";
 import { back, go } from "../lib/router";
@@ -10,22 +11,15 @@ import type { Ingredient } from "../types";
 import { DishArt, groundOf, Icon, Loading, Sheet } from "../ui/bits";
 import { Timed } from "./RecipeScreen";
 
-interface Timer {
-  id: string;
-  step: number;
-  endsAt: number;
-  rang: boolean;
-}
-
 /** One step at a time, readable from across the worktop, with targets for an elbow. */
 export function CookScreen({ id }: { id: number }) {
   const { details, dish } = useKitchen();
   const recipe = details[id];
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get("step"))) - 1 || 0));
   const [list, setList] = useState(false);
   const [failed, setFailed] = useState(false);
   const awake = useWakeLock();
-  const { timers, now, start, stop } = useTimers();
+  const { timers, now } = useTimers();
   const leave = () => back(`/recipes/${id}`);
   const steps = useMemo(() => stepsOf(recipe?.instructions ?? ""), [recipe]);
 
@@ -42,6 +36,13 @@ export function CookScreen({ id }: { id: number }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [steps.length]);
+
+  // Kept in the address, so a phone that reloads the page opens it where you were.
+  useEffect(() => {
+    const url = new URL(location.href);
+    url.searchParams.set("step", String(step + 1));
+    history.replaceState(history.state, "", url);
+  }, [step]);
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [step]);
@@ -94,10 +95,10 @@ export function CookScreen({ id }: { id: number }) {
             <Timed text={text} />
           </p>
           {findTimes(text).map((time) => {
-            const key = `${step}:${time.start}`;
+            const key = `${id}:${step}:${time.start}`;
             const running = timers.some((t) => t.id === key);
             return running ? null : (
-              <button key={key} className="btn timer-btn" onClick={() => start({ id: key, step, endsAt: Date.now() + time.seconds * 1000, rang: false })}>
+              <button key={key} className="btn timer-btn" onClick={() => startTimer({ id: key, recipe: id, title: recipe.title, servings, step, endsAt: Date.now() + time.seconds * 1000 })}>
                 <Icon name="timer" /> Start {inWords(time.seconds)}
               </button>
             );
@@ -118,12 +119,14 @@ export function CookScreen({ id }: { id: number }) {
         <ul className="cook-timers" aria-label="Timers">
           {timers.map((timer) => {
             const left = (timer.endsAt - now) / 1000;
+            const other = timer.recipe !== id;
+            const name = `${other ? `${timer.title}, ` : ""}step ${timer.step + 1}`;
             return (
               <li key={timer.id} data-over={left <= 0 || undefined}>
-                <button onClick={() => setStep(timer.step)}>
-                  <strong>{left <= 0 ? "Time's up" : clock(left)}</strong> step {timer.step + 1}
+                <button onClick={() => (other ? go(`/recipes/${timer.recipe}/cook?for=${timer.servings}&step=${timer.step + 1}`) : setStep(timer.step))}>
+                  <strong>{left <= 0 ? "Time's up" : clock(left)}</strong> {name}
                 </button>
-                <button className="round" aria-label={`Stop the timer for step ${timer.step + 1}`} onClick={() => stop(timer.id)}>
+                <button className="round" aria-label={`Stop the timer for ${name}`} onClick={() => stopTimer(timer.id)}>
                   <Icon name="close" size={20} />
                 </button>
               </li>
@@ -191,51 +194,4 @@ function useWakeLock(): boolean {
     };
   }, []);
   return held;
-}
-
-function useTimers() {
-  const [timers, setTimers] = useState<Timer[]>([]);
-  const [now, setNow] = useState(Date.now());
-  const audio = useRef<AudioContext | null>(null);
-  const any = timers.length > 0;
-
-  useEffect(() => {
-    if (!any) return;
-    const tick = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(tick);
-  }, [any]);
-
-  useEffect(() => {
-    const due = timers.filter((t) => !t.rang && t.endsAt <= now);
-    if (due.length === 0) return;
-    setTimers((all) => all.map((t) => (due.some((d) => d.id === t.id) ? { ...t, rang: true } : t)));
-    navigator.vibrate?.([300, 150, 300, 150, 300]);
-    const sound = audio.current;
-    if (!sound) return;
-    for (let i = 0; i < 6; i++) {
-      const tone = sound.createOscillator();
-      const volume = sound.createGain();
-      const at = sound.currentTime + i * 0.45;
-      tone.frequency.value = i % 2 ? 660 : 880;
-      volume.gain.setValueAtTime(0.25, at);
-      volume.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
-      tone.connect(volume).connect(sound.destination);
-      tone.start(at);
-      tone.stop(at + 0.4);
-    }
-  }, [now, timers]);
-
-  useEffect(() => () => void audio.current?.close(), []);
-
-  return {
-    timers,
-    now,
-    start(timer: Timer) {
-      // A browser only allows sound from a page after a tap: this is that tap.
-      audio.current ??= new AudioContext();
-      setNow(Date.now());
-      setTimers((all) => [...all, timer]);
-    },
-    stop: (id: string) => setTimers((all) => all.filter((t) => t.id !== id)),
-  };
 }

@@ -22,7 +22,7 @@ test("a recipe scales, and cooking mode follows with its timers", async ({ page 
   await page.getByRole("link", { name: "Start cooking" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 1 of 2");
-  await expect(page.getByRole("list", { name: "For this step" })).toContainText("1,1 kg".replace(",", "."));
+  await expect(page.getByRole("list", { name: "For this step" })).toContainText("1.13 kg");
   await page.getByRole("button", { name: /^Start 20/ }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await page.clock.fastForward("19:00");

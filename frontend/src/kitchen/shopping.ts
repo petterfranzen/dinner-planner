@@ -1,11 +1,16 @@
 import { api } from "../api/client";
-import { AISLES, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
-import { parseLine, formatAmount, stem } from "../lib/ingredients";
+import { AISLES, amountOf, atHome, guessAisle, toRows, type Part, type Row } from "../lib/aisles";
+import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
 import { read, useStored, write } from "../lib/store";
 import { toast } from "../ui/toast";
 import type { ShoppingListItem } from "../types";
 
 const NO_NAMES: string[] = [];
+
+/** What was ticked, with the amounts at the time. Older versions kept only the names. */
+type Ticks = Record<string, Part[]>;
+const NO_TICKS: Ticks = {};
+const ticksOf = (kept: Ticks | string[]): Ticks => (Array.isArray(kept) ? Object.fromEntries(kept.map((key) => [key, []])) : kept);
 
 /**
  * The list and the pantry come from the server. Ticks and things added by hand
@@ -20,20 +25,26 @@ export async function loadShopping(week: string): Promise<void> {
 export function useShopping(week: string) {
   const [items] = useStored<ShoppingListItem[] | null>(`list:${week}`, null);
   const [added] = useStored<string[]>(`added:${week}`, NO_NAMES);
-  const [ticked] = useStored<string[]>(`ticked:${week}`, NO_NAMES);
+  const ticks = ticksOf(useStored<Ticks | string[]>(`ticked:${week}`, NO_TICKS)[0]);
   const [pantry] = useStored<string[]>("pantry", NO_NAMES);
   const extra: Row[] = added.map((line) => {
     const { quantity, unit, name } = parseLine(line);
     const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
-    return { ...(row ?? { name, aisle: "Other" as const }), key: `added ${line}`, amount: formatAmount(quantity, unit) };
+    return { ...(row ?? { name, aisle: "Other" as const, parts: [] }), key: `added ${line}`, amount: formatAmount(quantity, unit) };
   });
   const rows = items && [...toRows(items), ...extra].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name, "sv"));
-  return { rows, ticked, pantry, home: (row: Row) => !row.key.startsWith("added ") && atHome(pantry, row.name) };
+  const bought = (row: Row) => (Object.hasOwn(ticks, row.key) ? ticks[row.key] : null);
+  const ticked = (row: Row) => bought(row) !== null && !needsMore(bought(row)!, row.parts);
+  /** What is in the basket of something the plan now wants more of: "600 g". */
+  const partly = (row: Row) => (ticked(row) ? "" : amountOf(bought(row) ?? []));
+  return { rows, ticked, partly, pantry, home: (row: Row) => !row.key.startsWith("added ") && atHome(pantry, row.name) };
 }
 
-const toggled = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
-
-export const toggleTick = (week: string, key: string) => write(`ticked:${week}`, toggled(read(`ticked:${week}`, NO_NAMES), key));
+/** Puts a row in the basket with the amount it has now, or takes it out. */
+export function setTick(week: string, row: Row, on: boolean): void {
+  const { [row.key]: _, ...others } = ticksOf(read<Ticks | string[]>(`ticked:${week}`, NO_TICKS));
+  write(`ticked:${week}`, on ? { ...others, [row.key]: row.parts } : others);
+}
 
 export function addItem(week: string, line: string): void {
   const added = read(`added:${week}`, NO_NAMES);

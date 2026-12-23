@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, setUnauthorizedHandler, type AuthProvider, type AuthUser } from "./api/client";
-import { currentWeekStart } from "./dateUtils";
+import { api, ApiError, setUnauthorizedHandler, type AuthUser } from "./api/client";
 import { loadRecipes, useRecipes } from "./kitchen/recipes";
 import { loadWeek, useWeek } from "./kitchen/plan";
 import { loadShopping } from "./kitchen/shopping";
-import { usePath } from "./lib/router";
+import { go, usePath } from "./lib/router";
 import { useOnline } from "./lib/online";
-import { setScope, useStored } from "./lib/store";
+import { begin, end, remembered, scopeOf, setSwitchedHandler, type Who } from "./lib/session";
+import { setScope, shutStore, useStored } from "./lib/store";
 import { AccountSheet } from "./screens/AccountSheet";
 import { AddScreen } from "./screens/AddScreen";
 import { CookScreen } from "./screens/CookScreen";
@@ -21,22 +21,10 @@ import { Welcome } from "./screens/Welcome";
 import { Icon, Link, Loading, Unreachable } from "./ui/bits";
 import type { IconName } from "./ui/iconPaths";
 import type { Recipe } from "./types";
+import { Timers } from "./ui/Timers";
 import { Toaster } from "./ui/toast";
+import { useThisWeek } from "./ui/useWeekNow";
 import { Wordmark } from "./ui/Wordmark";
-
-/** Who used this browser last, so that the shopping list opens in a store without a connection. */
-const LAST_USER = "dinner:last-user";
-type Who = { providers: AuthProvider[]; user: AuthUser | null };
-
-const scopeOf = (user: AuthUser | null) => (user ? `u${user.id}` : "home");
-
-function remembered(): Who | null {
-  try {
-    return JSON.parse(localStorage.getItem(LAST_USER) ?? "null") as Who | null;
-  } catch {
-    return null;
-  }
-}
 
 export default function App() {
   const path = usePath();
@@ -52,9 +40,18 @@ function SignedIn({ path }: { path: string }) {
   // The backend sends a failed sign-in back here with this flag.
   const [signInFailed] = useState(() => location.search === "?signin=failed");
 
+  const last = useRef<string | null>(null);
+
   const enter = (next: Who) => {
-    setScope(scopeOf(next.user));
-    if (next.user || next.providers.length === 0) localStorage.setItem(LAST_USER, JSON.stringify(next));
+    const signedIn = next.user !== null || next.providers.length === 0;
+    if (signedIn) {
+      const scope = scopeOf(next.user);
+      // The page that was open belongs to whoever was here before.
+      if (last.current !== null && last.current !== scope) go("/", true);
+      last.current = scope;
+      begin(next);
+      setScope(scope);
+    } else end();
     setWho(next);
   };
 
@@ -65,14 +62,14 @@ function SignedIn({ path }: { path: string }) {
       enter({ providers, user: providers.length > 0 ? await api.me() : null });
     } catch (error) {
       // Without a connection the copy on this phone is shown. An answer that says no is not that.
-      const last = error instanceof ApiError && error.status < 500 ? null : remembered();
-      if (last) enter(last);
+      const before = error instanceof ApiError && error.status < 500 ? null : remembered();
+      if (before) enter(before);
       else setUnreachable(true);
     }
   }, []);
 
   const signedOut = () => {
-    localStorage.removeItem(LAST_USER);
+    end();
     setWho((now) => now && { ...now, user: null });
   };
 
@@ -80,6 +77,12 @@ function SignedIn({ path }: { path: string }) {
     // The session ran out. What this browser keeps stays filed under that user, so
     // an unsaved recipe is still there after signing in again; signing out removes it.
     setUnauthorizedHandler(signedOut);
+    // Another tab signed out, or in as someone else: ask the server whose page this is now.
+    setSwitchedHandler(() => {
+      shutStore();
+      setWho(null);
+      void load();
+    });
     // So that a reload or a bookmark doesn't repeat the message.
     if (location.search === "?signin=failed") history.replaceState(null, "", "/");
     void load();
@@ -112,7 +115,8 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
   const online = useOnline();
   // The first visit's page can be left without choosing anything, and never hides a week that has something in it.
   const [welcomed, setWelcomed] = useStored("welcomed", false);
-  const planned = useWeek(currentWeekStart())?.length;
+  const thisWeek = useThisWeek();
+  const planned = useWeek(thisWeek)?.length;
   // Stays on the welcome page while the first few recipes are being picked.
   const [welcoming, setWelcoming] = useState(false);
 
@@ -124,10 +128,10 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
       },
       () => setFailed(true),
     );
-    loadWeek(currentWeekStart()).catch(() => {});
+    loadWeek(thisWeek).catch(() => {});
     // Fetched at once, so that it is on the phone before the store's basement.
-    loadShopping(currentWeekStart()).catch(() => {});
-  }, []);
+    loadShopping(thisWeek).catch(() => {});
+  }, [thisWeek]);
   useEffect(load, [load]);
 
   // A new page is announced, and the keyboard starts at its top.
@@ -144,7 +148,13 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
   const cook = path.match(/^\/recipes\/(\d+)\/cook$/);
   const edit = path.match(/^\/recipes\/(\d+)\/edit$/);
   const one = path.match(/^\/recipes\/(\d+)$/);
-  if (cook) return <CookScreen id={Number(cook[1])} />;
+  if (cook)
+    return (
+      <>
+        <CookScreen key={cook[1]} id={Number(cook[1])} />
+        <Timers shown={false} />
+      </>
+    );
 
   const welcome = path === "/" && !welcomed && !planned && (recipes?.length === 0 || welcoming);
   const screen = edit ? (
@@ -193,6 +203,7 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
           <Icon name="user" />
         </button>
       </header>
+      <Timers shown />
       {failed && !recipes && (
         <p className="notice" role="alert">
           Your recipes couldn&rsquo;t be loaded. <button onClick={load}>Try again</button>

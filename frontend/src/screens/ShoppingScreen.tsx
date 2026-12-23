@@ -1,35 +1,37 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
-import { addItem, loadShopping, removeItem, toggleHome, toggleTick, useShopping } from "../kitchen/shopping";
+import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping } from "../kitchen/shopping";
 import { AISLE_NAME, AISLES, type Row } from "../lib/aisles";
 import { useFoodUses } from "../kitchen/uses";
 import { cap, count } from "../lib/text";
 import { Loose } from "../plate/Loose";
 import { Icon, Link, Sheet } from "../ui/bits";
 import { toast } from "../ui/toast";
+import { useWeekOnShow } from "../ui/useWeekNow";
 
 export function ShoppingScreen() {
-  const thisWeek = currentWeekStart();
-  const [week, setWeek] = useState(() => {
+  const { thisWeek, week, setWeek } = useWeekOnShow(() => {
     const asked = new URLSearchParams(location.search).get("week");
-    return asked && /^\d{4}-\d\d-\d\d$/.test(asked) ? asked : thisWeek;
+    return asked && /^\d{4}-\d\d-\d\d$/.test(asked) ? asked : currentWeekStart();
   });
   const [checking, setChecking] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const [trouble, setTrouble] = useState<"offline" | "failed" | null>(null);
+  const offline = trouble === "offline";
+  const [tries, setTries] = useState(0);
   const [sending, setSending] = useState(false);
   const [line, setLine] = useState("");
-  const { rows, ticked, home } = useShopping(week);
+  const { rows, ticked, partly, home } = useShopping(week);
   const uses = useFoodUses(week);
 
   useEffect(() => {
     const load = () =>
       loadShopping(week).then(
-        () => setOffline(false),
-        (error) => setOffline(!(error instanceof ApiError)),
+        () => setTrouble(null),
+        (error) => setTrouble(error instanceof ApiError ? "failed" : "offline"),
       );
     void load();
-    const lost = () => setOffline(true);
+    const lost = () => setTrouble("offline");
     const look = () => document.visibilityState === "visible" && void load();
     window.addEventListener("online", load);
     window.addEventListener("offline", lost);
@@ -39,12 +41,12 @@ export function ShoppingScreen() {
       window.removeEventListener("offline", lost);
       document.removeEventListener("visibilitychange", look);
     };
-  }, [week]);
+  }, [week, tries]);
 
   const all = rows ?? [];
   const inStore = all.filter((row) => !home(row));
-  const left = inStore.filter((row) => !ticked.includes(row.key));
-  const basket = inStore.filter((row) => ticked.includes(row.key));
+  const left = inStore.filter((row) => !ticked(row));
+  const basket = inStore.filter(ticked);
   const atHome = all.filter(home);
   const listed = checking ? all.filter((row) => !row.key.startsWith("added ")) : left;
 
@@ -54,6 +56,7 @@ export function ShoppingScreen() {
         <span className="item-name">
           {cap(item.name)}
           {!on && uses(item.name) && <small>{uses(item.name)}</small>}
+          {!on && partly(item) && <small>{partly(item)} already in the basket</small>}
         </span>
         <span className="item-amount">{item.amount}</span>
         <span className="tick">
@@ -97,7 +100,12 @@ export function ShoppingScreen() {
       </header>
 
       {!rows && offline && <p className="none">There&rsquo;s no copy of this week&rsquo;s list on this device yet. It is fetched when the connection is back.</p>}
-      {!rows && !offline && (
+      {trouble === "failed" && (
+        <p className="notice" role="alert">
+          {rows ? "The list couldn’t be updated. This is the last copy." : "The list couldn’t be loaded."} <button onClick={() => setTries(tries + 1)}>Try again</button>
+        </p>
+      )}
+      {!rows && !trouble && (
         <p className="none loading" role="status">
           Loading the list…
         </p>
@@ -139,7 +147,7 @@ export function ShoppingScreen() {
           return (
             <section key={aisle} data-aisle={aisle}>
               <h2>{AISLE_NAME[aisle]}</h2>
-              <ul className="items">{here.map((item) => (checking ? row(item, home(item), () => void toggleHome(item.name)) : row(item, false, () => toggleTick(week, item.key))))}</ul>
+              <ul className="items">{here.map((item) => (checking ? row(item, home(item), () => void toggleHome(item.name)) : row(item, false, () => setTick(week, item, true))))}</ul>
             </section>
           );
         })}
@@ -148,7 +156,7 @@ export function ShoppingScreen() {
       {!checking && basket.length > 0 && (
         <section className="basket">
           <h2>In the basket</h2>
-          <ul className="items">{basket.map((item) => row(item, true, () => toggleTick(week, item.key)))}</ul>
+          <ul className="items">{basket.map((item) => row(item, true, () => setTick(week, item, false)))}</ul>
         </section>
       )}
       {!checking && atHome.length > 0 && (
@@ -173,15 +181,15 @@ export function ShoppingScreen() {
         </form>
       )}
 
-      {sending && <ShareSheet week={week} rows={left} onClose={() => setSending(false)} />}
+      {sending && <ShareSheet week={week} rows={left} partly={partly} onClose={() => setSending(false)} />}
     </main>
   );
 }
 
-function ShareSheet({ week, rows, onClose }: { week: string; rows: Row[]; onClose: () => void }) {
+function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: Row[]; partly: (row: Row) => string; onClose: () => void }) {
   const text = AISLES.flatMap((aisle) => {
     const here = rows.filter((row) => row.aisle === aisle);
-    return here.length ? [AISLE_NAME[aisle], ...here.map((row) => `- ${row.name}${row.amount ? ` (${row.amount})` : ""}`), ""] : [];
+    return here.length ? [AISLE_NAME[aisle], ...here.map((row) => `- ${row.name}${row.amount ? ` (${row.amount}${partly(row) && `, ${partly(row)} already in the basket`})` : ""}`), ""] : [];
   })
     .join("\n")
     .trim();

@@ -1,5 +1,5 @@
 import { dayAndMonth, dayName, dayShort } from "../dateUtils";
-import { EATING_OUT, LEFTOVERS, setDinner, swapDinners } from "../kitchen/plan";
+import { EATING_OUT, LEFTOVERS, setDinner, setDinners, swapDinners } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
 import { cap, langOf } from "../lib/text";
 import { DishArt, Icon, Link, Sheet, Stepper } from "../ui/bits";
@@ -23,11 +23,17 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
     if (dinner.kind === "recipe") void setDinner(week, view.day, { recipeId: dinner.id, servingsOverride: servings, note: dinner.note });
   }
   /** Tomorrow eats what is left, so tonight cooks twice as much. */
-  async function cookDouble() {
+  function cookDouble() {
     if (dinner.kind !== "recipe" || !next) return;
     onClose();
-    const planned = await setDinner(week, next.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` });
-    if (planned) await setDinner(week, view.day, { recipeId: dinner.id, servingsOverride: dinner.servings * 2, note: dinner.note }, `Cooking for ${dinner.servings * 2} on ${day}. ${dayName(next.iso)} has leftovers.`);
+    void setDinners(
+      week,
+      [
+        [next.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` }],
+        [view.day, { recipeId: dinner.id, servingsOverride: dinner.servings * 2, note: dinner.note }],
+      ],
+      `Cooking for ${dinner.servings * 2} on ${day}. ${dayName(next.iso)} has leftovers.`,
+    );
   }
 
   return (

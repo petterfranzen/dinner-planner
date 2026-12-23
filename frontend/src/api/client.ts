@@ -1,3 +1,4 @@
+import { forOwner } from "../lib/session";
 import type { MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, Photo } from "../types";
 
 let onUnauthorized: () => void = () => {};
@@ -17,13 +18,20 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return forOwner(() => send<T>(path, init)).catch((error: unknown) => {
+    // Only now is it known that the answer is about the session this page has.
+    if (error instanceof ApiError && error.status === 401) onUnauthorized();
+    throw error;
+  });
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
   if (!res.ok) {
-    if (res.status === 401) onUnauthorized();
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -121,12 +129,13 @@ export const api = {
   /** The offered sign-in providers; empty means the app runs without a login. */
   providers: () => request<{ providers: AuthProvider[] }>("/auth/providers").then((body) => body.providers),
   /** The signed-in user, or null. Being signed out is an answer, not an error. */
-  me: async (): Promise<AuthUser | null> => {
-    const res = await fetch("/api/auth/me");
-    if (res.status === 401) return null;
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
-    return res.json() as Promise<AuthUser>;
-  },
+  me: () =>
+    forOwner(async (): Promise<AuthUser | null> => {
+      const res = await fetch("/api/auth/me");
+      if (res.status === 401) return null;
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      return res.json() as Promise<AuthUser>;
+    }),
   logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
   /** Deletes the signed-in account and every row it owns. */
   deleteAccount: () => request<{ ok: boolean }>("/auth/account", { method: "DELETE" }),

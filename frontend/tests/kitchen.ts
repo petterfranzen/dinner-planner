@@ -35,6 +35,9 @@ export interface Server {
   week: Entry[];
   pantry: string[];
   signedIn: boolean;
+  user: { id: number; provider: string; displayName: string };
+  /** Milliseconds before each answer. */
+  delay: number;
 }
 
 export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, width: 1500, height: 1000, credit });
@@ -43,22 +46,23 @@ const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
 const dinner = (day: number, recipe_id: number | null, note: string | null = null): Entry => ({ day_of_week: day, meal_type: "dinner", recipe_id, servings_override: null, note });
 
 /** Answers /api from memory, the way the real one does for these calls. */
-async function serve(page: Page): Promise<Server> {
-  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true };
+export async function serve(page: Page): Promise<Server> {
+  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, delay: 0 };
   const full = (week: string) => (e: Entry) => {
     const found = server.recipes.find((r) => r.id === e.recipe_id);
     return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null };
   };
-  await page.route("**/api/**", (route) => {
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const [method, path] = [request.method(), url.pathname];
     const body = /json/.test(request.headers()["content-type"] ?? "") ? request.postDataJSON() : null;
     if (method !== "GET") server.writes.push({ method, path, body });
+    if (server.delay) await new Promise((done) => setTimeout(done, server.delay));
     const instead = server.answers[`${method} ${path}`];
     if (instead) return route.fulfill(instead);
     if (path === "/api/auth/providers") return route.fulfill({ json: { providers: [{ id: "google", name: "Google" }, { id: "github", name: "GitHub" }] } });
-    if (path === "/api/auth/me") return route.fulfill(server.signedIn ? { json: { id: 1, provider: "google", displayName: "Kim Test" } } : { status: 401, json: { error: "Sign in" } });
+    if (path === "/api/auth/me") return route.fulfill(server.signedIn ? { json: server.user } : { status: 401, json: { error: "Sign in" } });
     if (path === "/api/recipes" && method === "GET") return route.fulfill({ json: server.recipes.map(({ ingredients, instructions, ...r }) => ({ ...r, ingredient_count: ingredients.length })) });
     if (path === "/api/recipes" && method === "POST") {
       const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions) };
@@ -99,7 +103,13 @@ async function serve(page: Page): Promise<Server> {
     if (path === "/api/shopping-list") {
       const week = url.searchParams.get("week")!;
       const planned = week === WEEK ? server.week.flatMap((e) => server.recipes.filter((r) => r.id === e.recipe_id)) : [];
-      return route.fulfill({ json: { weekStartDate: week, items: planned.flatMap((r) => r.ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit, category: /lök|potatis|citron/.test(name) ? "Produce" : "Other" }))) } });
+      const items = new Map<string, { name: string; quantity: number | null; unit: string | null; category: string }>();
+      for (const { name, quantity, unit } of planned.flatMap((r) => r.ingredients)) {
+        const same = items.get(`${name}/${unit}`);
+        if (same) same.quantity = same.quantity === null || quantity === null ? null : same.quantity + quantity;
+        else items.set(`${name}/${unit}`, { name, quantity, unit, category: /lök|potatis|citron/.test(name) ? "Produce" : "Other" });
+      }
+      return route.fulfill({ json: { weekStartDate: week, items: [...items.values()] } });
     }
     return route.fulfill({ status: 500, json: { error: `Unexpected: ${method} ${path}` } });
   });

@@ -91,6 +91,20 @@ export async function setDinner(week: string, day: number, slot: Slot | null, sa
   return true;
 }
 
+/** Changes several days as one thing: one message, and one undo for all of it. */
+export async function setDinners(week: string, wanted: [day: number, slot: Slot | null][], said: string): Promise<void> {
+  const before = wanted.map(([day]): [number, Slot | null] => [day, slotOf(entryOn(read(keyOf(week), NOTHING), day))]);
+  const putAll = async (days: typeof wanted) => {
+    for (const [day, slot] of days) await put(week, day, slot);
+  };
+  try {
+    await putAll(wanted);
+  } catch {
+    return failed(week);
+  }
+  toast(said, { label: "Undo", run: () => void putAll(before).catch(() => failed(week)) });
+}
+
 /**
  * The server swaps two days in two steps. What the second step still has to do
  * is written down first, so a connection lost in between, or a phone put away,
@@ -125,13 +139,17 @@ export async function swapDinners(week: string, a: number, b: number, said: stri
   // Shown at once: a drop that jumps back while the server answers feels broken.
   write(keyOf(week), [...entries.filter((e) => e !== first && e !== second), ...moved(first, b), ...moved(second, a)]);
   write(HALF, { week, a, b, first: slotOf(first), second: slotOf(second) } satisfies Half);
+  let begun = false;
   try {
     await put(week, b, slotOf(first));
+    begun = true;
     await put(week, a, slotOf(second));
     write(HALF, null);
   } catch {
     // Straight away if it was a hiccup, else the next time the week is opened.
     finishSwap().catch(() => {});
+    // Nothing reached the server, so nothing moved. After half of it the screen already shows how it ends.
+    if (!begun) write(keyOf(week), entries);
     return failed(week);
   }
   if (undoable) toast(said, { label: "Undo", run: () => void swapDinners(week, a, b, "", false) });
