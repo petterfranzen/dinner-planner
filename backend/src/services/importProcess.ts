@@ -58,6 +58,8 @@ const IMPORT_SCRIPT = new URL(`./importProcessMain.${fromSource ? "ts" : "js"}`,
 const NODE_FLAGS = [
   "--max-old-space-size=48",
   "--max-semi-space-size=4",
+  // Node's own SQLite ignores the file permissions below.
+  "--no-experimental-sqlite",
   ...(fromSource
     ? ["--import", "tsx"]
     : ["--permission", `--allow-fs-read=${fileURLToPath(new URL("..", import.meta.url))}`]),

@@ -35,4 +35,6 @@ RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 
 EXPOSE 4000
-CMD ["node", "dist/index.js"]
+# --disable-sigusr1: no other process here may open the debugger, which could
+# read the secrets.
+CMD ["node", "--disable-sigusr1", "dist/index.js"]
