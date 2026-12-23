@@ -69,6 +69,12 @@ describe("assertSupportedUrl - scheme checks", () => {
     },
   );
 
+  it("accepts ica.se, but not a lookalike", () => {
+    expect(assertSupportedUrl("https://www.ica.se/recept/falukorv-720168/").hostname).toBe("www.ica.se");
+    expect(() => assertSupportedUrl("https://notica.se/recept/x")).toThrow(/only supports links/i);
+    expect(() => assertSupportedUrl("https://ica.se.example.com/recept/x")).toThrow(/only supports links/i);
+  });
+
   it("rejects something that is not a URL at all", () => {
     expect(() => assertSupportedUrl("not a url")).toThrow(RecipeImportError);
   });

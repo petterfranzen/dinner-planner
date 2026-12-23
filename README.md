@@ -11,7 +11,7 @@ before relying on this for anything more than a household MVP.
 
 1. **Recipes** — add a recipe by hand (title, servings, ingredients with
    quantity/unit, instructions), or import one from a URL on **BBC Good
-   Food**, **Arla Köket** (arla.se), or **Apple News**. Import works by
+   Food**, **Arla Köket** (arla.se), **ICA** (ica.se), or **Apple News**. Import works by
    reading the `schema.org/Recipe` JSON-LD block those pages already embed
    for search engines and recipe apps (the same mechanism apps like
    Paprika/Mealie use) — it's a one-URL-at-a-time personal clipper, not a
@@ -360,6 +360,9 @@ Read this before trusting the app with real weekly planning:
     literal-`+`-only regex silently finds nothing there. The parser
     tolerates that encoding (and a couple of equivalent entity forms);
     this was only caught by testing against the real site, not assumed.
+  - **ICA (ica.se)** — tested against a real page
+    (`ica.se/recept/ugnsbakad-falukorv-med-bostongurka-och-tomat-720168/`);
+    name, servings, ingredients and steps all parsed.
   - **Apple News** — **not actually verified against a live example.**
     Apple News+ Food recipes are proprietary in-app content (Apple News
     Format), not a fetchable public webpage in the general case, and I
@@ -372,7 +375,7 @@ Read this before trusting the app with real weekly planning:
     exclusive recipes, expect the graceful "no recipe data found" failure
     rather than a successful import. Treat Apple News support as
     best-effort/unverified until you've tried it with a real link.
-  - Only these three hosts are allowlisted; anything else is rejected
+  - Only these four hosts are allowlisted; anything else is rejected
     with a clear message before any fetch happens (also limits this to
     being obviously a personal one-recipe clipper, not a general URL
     fetcher). The fetch itself is bounded: it refuses private, loopback

@@ -33,7 +33,7 @@ export { RecipeImportError };
 // process importProcess.ts starts, whose end is what bounds the time and frees
 // every socket, lookup and buffer, so nothing here has timeouts or cleans up.
 
-const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "apple.news"];
+const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "ica.se", "apple.news"];
 
 /** Redirect hops followed before giving up. */
 const MAX_REDIRECTS = 5;
