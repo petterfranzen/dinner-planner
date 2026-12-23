@@ -1,11 +1,11 @@
 # The redesign
 
-A working prototype on `major/redesign`: real front-end code on today's API. Nothing here is live.
+The interface of Dinner planner: what it is after, and what comes next.
 
 ## The idea
 
 1. **Tonight first.** The app opens on what you eat tonight. The rest of the week follows, and the past comes last.
-2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos, no grey placeholders, and your own photo can take its place.
+2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos and no grey placeholders. On the recipe's own page a real photograph takes over when there is one.
 3. **Atmosphere where you choose, calm where you work.** Loose ingredients and paint belong to tonight, recipe pages, sign-in and empty states. The week, cooking and shopping are plain, fast and large.
 4. **The app suggests, you decide.** Ideas come from your own recipes: not had lately, mostly at home, quick on weekdays. Nothing is saved before you say so.
 5. **One hand, messy hands, bad reception.** 44 px targets everywhere, one step at a time when cooking, and a list that works offline.
@@ -30,38 +30,41 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 | `--accent` | `#b5311a` | `#ff9b7f` | the handwritten word, times, progress |
 | `--g` | eight food colours | the same, thinner | the wash behind a plate, never under text |
 
-- **Type:** Hedvig Letters Serif for names and headings, Familjen Grotesk for everything you use, Covered By Your Grace for one handwritten phrase per page. All self-hosted, SIL Open Font License (texts in `src/fonts`).
+- **Type:** Hedvig Letters Serif for names and headings, Familjen Grotesk for everything you use, Covered By Your Grace for one handwritten phrase per page. All self-hosted, SIL Open Font License (licences in `src/fonts`).
 - **Icons:** Phosphor (MIT), as paths in `src/ui/iconPaths.ts`.
 - **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` lights it. They are SVG images in data URLs, so the CSP is unchanged.
 - **Motion:** a slow drift and a little parallax, off for people who ask for less motion.
 
-## What is real and what is not
+## Release 1: the new interface on today's API
 
-Real, on today's API: recipes, the week, servings, moves and swaps, leftovers and eating out (stored as notes), ideas, cooking, the list, what is at home, paste and link import, starter recipes.
+- **Dinners only.** New breakfasts and lunches can't be planned. The ones people already have stay on their day, still count on the shopping list, and have a button that removes them (with undo). `src/screens/Others.tsx` can go once none are left.
+- **No dinner is lost.** The server swaps two days in two requests. What remains to be done is written down first and finished later if the connection breaks (`src/kitchen/plan.ts`).
+- **No recipe is overwritten unseen.** Editing starts from the server's newest version, and says so if someone changed the recipe meanwhile. Unsaved recipes survive leaving the page and an ended session.
+- **Kept in this browser for now:** ticks, things added to the list by hand, unsaved recipes, and copies of the week, list and recipes for when there is no connection. Signing out removes them.
+- **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
+- **Hidden until the server can do it:** photos and sharing.
 
-Kept only in this browser, until the server can hold it: photos, ticks, things added to the list by hand, unsaved recipes. Signing out clears them.
+## The photograph
 
-A mock-up: "Invite someone", shown only in a build with `VITE_PREVIEW=1`.
+One large picture on the recipe's page, its edge brushed into the paper. Lists, the week and shopping keep the drawn plate. If a photo won't load, the plate comes back.
 
-## What the backend needs
+The page is built and tested, and follows one field on a single recipe:
 
-- **Photos.** One per recipe, owned like the recipe. Scale and re-encode on the server as well, which drops location data. Suggested limits: 5 MB upload, stored at 900 px (about 150 KB), 200 per user. Served only to the owner, deleted with the recipe and the account, and named on the privacy page and in the backup plan.
-- **Import as a draft.** A link is saved at once today; the app then opens it for checking, with "Don't keep it". It should return a draft, as pasting does.
-- **Household.** Invite, accept, leave; a shared week, recipes and list. This changes who owns a row, so it needs its own design and review.
-- **The list.** Ticks and added items per week, in step between phones.
-- **The week.** One call that swaps two days (it is two today, so a lost connection can leave half a swap), and a kind for leftovers and eating out instead of a note's first words.
-- **Recipes.** Ingredient names in the list answer (the app fetches each recipe once today), and cooking time as a field instead of read from the method.
-- **Aisles.** Move the corrections in `src/lib/aisles.ts` to the server and drop water there.
+| `photo` | The page shows |
+| --- | --- |
+| absent (today) | the plate |
+| `null` | the plate, and a quiet "Add a photo" |
+| `{ "url": "/api/recipes/7/photo", "credit": "arla.se" }` | the photograph, with "Photo: arla.se" when `credit` isn't `null` |
 
-Breakfast and lunch can no longer be planned. Those already planned are still shown.
+- `PUT /api/recipes/:id/photo` with the picture as the body (`image/jpeg`, longest side 1600 px, already without location data) answers with the recipe. `DELETE` on the same address removes it.
+- The `url` must be on this origin (the CSP allows no other) and should change when the picture does.
+- nginx's `client_max_body_size` is 1 MB. A photo is usually 200 to 600 KB, but the limit needs a look.
+- The server should scale and re-encode too, serve a photo only to those who may see the recipe, and delete it with the recipe or account. The privacy page and backup plan have to name photos.
 
-## The build, in PRs that can each be released
+## What comes next
 
-1. **Foundation.** Tokens, fonts, icons, plates, navigation, sign-in, privacy page. The old screens restyled.
-2. **Recipes.** List, page, cooking mode, starter recipes.
-3. **Adding.** One box, the editor, unsaved recipes kept; link import as a draft (backend).
-4. **The week.** Tonight, moves and swaps with the one-call swap (backend), ideas.
-5. **Shopping.** Aisles, ticks on the server, offline and install.
-6. **Photos.** Upload, limits, backup and the privacy text.
+1. **Release 2: photos.** The storage above, and import from a link as a draft, as pasting already is.
+2. **Release 3: one household.** Invitations, a shared plan and list, ticks and own items on the server. The app should then drop its copies in the browser for those.
+3. **Smaller server wishes:** one call that swaps two days; ingredient names in the recipe list (the app fetches each recipe once today); cooking time as a field; the corrections in `src/lib/aisles.ts`.
 
-The household comes after these, as a project of its own.
+Starter recipes live in `src/starters.ts` as plain data. Swedish, English and further-off ones can be added there without touching the interface.

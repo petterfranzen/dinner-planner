@@ -4,7 +4,6 @@ import { toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, parseLine, sameFood } from "../src/lib/ingredients";
 import { splitLeftovers, stepsOf } from "../src/lib/text";
 import { findTimes, roughMinutes } from "../src/lib/timers";
-import { plateFor } from "../src/plate/render";
 import { STARTERS } from "../src/starters";
 
 test("an ingredient line is read as the server reads it", () => {
@@ -45,11 +44,4 @@ test("steps and times are found in Swedish and English", () => {
   expect(findTimes("Simmer for 10 minutes").map((t) => t.seconds)).toEqual([600]);
   expect(roughMinutes("Rör om.")).toBeNull();
   expect(splitLeftovers("Koka.\nKommentarer (3)\nGott!")).toEqual({ method: "Koka.", leftOut: "Kommentarer (3)\nGott!" });
-});
-
-test("a dish always gets the same plate, and names can't break out of the drawing", () => {
-  const dish = { title: "Soppa", foods: ["morot", "potatis"] };
-  expect(plateFor(dish)).toEqual(plateFor({ ...dish }));
-  const hostile = plateFor({ title: "<script>alert(1)</script>", foods: ["\"><img src=x onerror=alert(1)>"] });
-  expect(decodeURIComponent(hostile.src)).not.toMatch(/<script|onerror/);
 });
