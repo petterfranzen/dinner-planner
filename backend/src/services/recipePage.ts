@@ -33,6 +33,8 @@ export interface PageRecipe {
   ingredients: ParsedIngredient[];
   /** How many ingredient lines were too long to keep whole. */
   shortenedIngredients: number;
+  /** The page's own picture of the dish, or null. Not checked: see downloadPicture. */
+  pictureUrl: string | null;
 }
 
 // --- finding the JSON-LD ---------------------------------------------------
@@ -192,8 +194,20 @@ function ingredientLines(value: unknown): string[] {
   return lines;
 }
 
+/** The first usable address in a schema.org `image`: a string, an ImageObject, or a list of those. */
+function pictureUrlOf(value: unknown, pageUrl: string | undefined): string | null {
+  for (const image of flatten(value)) {
+    const address = isObject(image) ? [image.url, image.contentUrl].find((v) => typeof v === "string") : image;
+    if (typeof address !== "string" || address.length > RECIPE_LIMITS.sourceUrlMax) continue;
+    if (!URL.canParse(address, pageUrl)) continue;
+    const url = new URL(address, pageUrl);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  }
+  return null;
+}
+
 /** The recipe a page publishes as JSON-LD. Throws a RecipeImportError without one. */
-export function parseRecipePage(html: string): PageRecipe {
+export function parseRecipePage(html: string, pageUrl?: string): PageRecipe {
   const node = findRecipe(html);
   if (!node) {
     throw new RecipeImportError(
@@ -216,6 +230,7 @@ export function parseRecipePage(html: string): PageRecipe {
     instructions: instructionLines(node.recipeInstructions).join("\n"),
     ingredients: lines.map((line) => line.ingredient),
     shortenedIngredients: lines.filter((line) => line.shortened).length,
+    pictureUrl: pictureUrlOf(node.image, pageUrl),
   };
   // The route checks again; here it keeps a huge result from being copied out.
   const error = recipeSizeError({ ...recipe, sourceUrl: null, sourceSite: null });

@@ -3,6 +3,8 @@ import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
+import { PHOTO_BYTES, PHOTO_COLUMNS, PHOTO_JOIN, photoOf, savePhoto, withPhoto, type PhotoRow } from "../photos.js";
+import { pictureFromPage } from "../services/pictureProcess.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, readPastedRecipe } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
@@ -115,14 +117,23 @@ function getRecipeWithIngredients(id: number, owner: number | null): RecipeWithI
   const ingredients = db
     .prepare(`SELECT * FROM recipe_ingredient WHERE recipe_id = ? ORDER BY position`)
     .all(id) as RecipeIngredientRow[];
-  return { ...recipe, ingredients, version: recipeVersion({ ...recipe, ingredients }) };
+  return { ...recipe, ingredients, version: recipeVersion({ ...recipe, ingredients }), photo: creditedPhoto(recipe) };
+}
+
+/** A page's own picture is credited to the page. */
+function creditedPhoto(recipe: RecipeRow): RecipeWithIngredients["photo"] {
+  const found = photoOf(recipe.id);
+  if (!found) return null;
+  const { fromPage, ...photo } = found;
+  const { source_url: url, source_site: site } = recipe;
+  return { ...photo, credit: fromPage && url && site ? { site, url } : null };
 }
 
 const roomForAll = memoryBudget.reserve((req) => {
   const { bytes } = db
     .prepare(
       `SELECT COALESCE(SUM(${sentBytes("title", RECIPE_LIMITS.titleMax)}
-                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES}), 0) AS bytes
+                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES + PHOTO_BYTES}), 0) AS bytes
        FROM recipe WHERE user_id IS ?`,
     )
     .get(ownerId(req)) as { bytes: number };
@@ -146,15 +157,16 @@ const roomForOne = memoryBudget.reserve((req) => {
 recipesRouter.get("/", roomForAll, (req, res) => {
   const recipes = db
     .prepare(
-      `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count
+      `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count, ${PHOTO_COLUMNS}
        FROM recipe r
+       ${PHOTO_JOIN}
        LEFT JOIN recipe_ingredient ri ON ri.recipe_id = r.id
        WHERE r.user_id IS ?
        GROUP BY r.id
        ORDER BY r.created_at DESC`,
     )
-    .all(ownerId(req));
-  res.json(recipes);
+    .all(ownerId(req)) as (PhotoRow & { id: number })[];
+  res.json(recipes.map(withPhoto));
 });
 
 recipesRouter.get("/:id", roomForOne, (req, res) => {
@@ -272,6 +284,16 @@ recipesRouter.put("/:id", roomForOne, (req, res) => {
   }
 });
 
+/** The picture a page names for its recipe. One that can't be had is no reason to refuse the recipe. */
+async function pagePicture(url: string, owner: number | null) {
+  try {
+    return await pictureFromPage(url, owner);
+  } catch (err) {
+    console.warn(`imported without its picture: ${(err as Error).message}`);
+    return null;
+  }
+}
+
 recipesRouter.post("/import", async (req, res, next) => {
   const url = (req.body as { url?: unknown }).url;
   if (typeof url !== "string" || !url.trim()) {
@@ -283,14 +305,17 @@ recipesRouter.post("/import", async (req, res, next) => {
   if (atRecipeLimit(ownerId(req))) return res.status(429).json(recipeLimitResponse);
   try {
     const imported = await importRecipeFromUrl(url.trim(), ownerId(req));
-    const owner = ownerId(req);
-    if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
     // Imported recipes obey the same size rules as typed-in ones, so a crafted
     // page cannot slip an over-large recipe past the caps.
     const sizeError = recipeSizeError(imported);
     if (sizeError) return res.status(400).json({ error: sizeError });
+    const { pictureUrl } = imported;
+    const picture = pictureUrl ? await pagePicture(pictureUrl, ownerId(req)) : null;
+    const owner = ownerId(req);
+    if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
     if (overStorageLimit(owner, imported)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
     const id = insertRecipe(imported, owner);
+    if (picture) savePhoto(id, owner, picture, pictureUrl);
     res
       .status(201)
       .json({ ...getRecipeWithIngredients(id, owner), shortenedIngredients: imported.shortenedIngredients });

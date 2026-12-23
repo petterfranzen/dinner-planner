@@ -41,7 +41,8 @@ const ALLOWED_HOSTS = ["arla.se", "apple.news"];
 // These answer the server with a 403 from their bot protection (checked 23 December
 // 2026). That is their choice to make, so they are never asked, not even by way of a
 // redirect: the person copies the recipe from their own browser instead.
-const REFUSING_HOSTS = ["ica.se", "bbcgoodfood.com"];
+// The last two hold their pictures.
+const REFUSING_HOSTS = ["ica.se", "bbcgoodfood.com", "icanet.se", "immediate.co.uk"];
 
 /** Redirect hops followed before giving up. */
 const MAX_REDIRECTS = 5;
@@ -50,11 +51,11 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-const REQUEST_HEADERS: Record<string, string> = {
-  // Says what it is, so a site can choose to refuse it.
-  "User-Agent": "recipe-importer/1.0",
-  Accept: "text/html,application/xhtml+xml",
-};
+/** Largest picture taken, from a page or from a person. */
+export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
+
+// Says what it is, so a site can choose to refuse it.
+const USER_AGENT = "recipe-importer/1.0";
 
 const PRIVATE_ADDRESS_MESSAGE =
   "That URL points at a private or internal network address, which this importer won't fetch.";
@@ -252,7 +253,7 @@ export interface FetchResponse {
 /** Makes one request to `address`, the vetted IP. The URL's hostname is still
  * used for the Host header and TLS (SNI and certificate check); only the connect
  * target is pinned, so the request never resolves the name a second time. */
-export type FetchLike = (url: URL, address: string) => Promise<FetchResponse>;
+export type FetchLike = (url: URL, address: string, accept?: string) => Promise<FetchResponse>;
 
 export type HostResolver = (hostname: string) => Promise<string[]>;
 
@@ -266,11 +267,11 @@ function pinnedLookup(address: string): LookupFunction {
 }
 
 /** The real transport: node:http(s), which can pin the address. No redirects. */
-export const pinnedFetch: FetchLike = (url, address) =>
+export const pinnedFetch: FetchLike = (url, address, accept = "text/html,application/xhtml+xml") =>
   new Promise((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     client
-      .get(url, { headers: REQUEST_HEADERS, agent: false, lookup: pinnedLookup(address) }, (res) => {
+      .get(url, { headers: { "User-Agent": USER_AGENT, Accept: accept }, agent: false, lookup: pinnedLookup(address) }, (res) => {
         const get = (name: string) => {
           const value = res.headers[name];
           return Array.isArray(value) ? value.join(", ") : (value ?? null);
@@ -324,17 +325,27 @@ async function readPage({ status, headers, body }: FetchResponse): Promise<strin
       : `Could not fetch that page (HTTP ${status}). The link may be old, or the site may have a problem.`;
     throw new RecipeImportError(`${why} ${PASTE_INSTEAD}`);
   }
-  const tooLarge = () => new RecipeImportError(TOO_LARGE_MESSAGE, 413);
-  if (Number(headers.get("content-length")) > MAX_RESPONSE_BYTES) throw tooLarge();
+  const page = await readBody(body, headers, MAX_RESPONSE_BYTES, TOO_LARGE_MESSAGE);
+  return decode(page, headers.get("content-type"));
+}
+
+/** A whole response body, refused once it is over `max` bytes. */
+async function readBody(
+  body: FetchResponse["body"],
+  headers: FetchResponse["headers"],
+  max: number,
+  tooLarge: string,
+): Promise<Buffer> {
+  if (Number(headers.get("content-length")) > max) throw new RecipeImportError(tooLarge, 413);
   // Copied into one buffer: a body can come in a million tiny pieces.
-  const page = Buffer.alloc(MAX_RESPONSE_BYTES);
+  const whole = Buffer.alloc(max);
   let size = 0;
   for await (const piece of body ?? []) {
-    if (size + piece.length > MAX_RESPONSE_BYTES) throw tooLarge();
-    page.set(piece, size);
+    if (size + piece.length > max) throw new RecipeImportError(tooLarge, 413);
+    whole.set(piece, size);
     size += piece.length;
   }
-  return decode(page.subarray(0, size), headers.get("content-type"));
+  return whole.subarray(0, size);
 }
 
 /** The next URL a redirect response points at, re-checked before it is used. */
@@ -359,18 +370,19 @@ export interface DownloadOptions {
 }
 
 /**
- * Fetches `rawUrl` following redirects *manually* so every hop is re-checked:
- * the scheme and the private/loopback/link-local block apply to each target,
- * not just the URL the user pasted.
+ * Fetches `first`, an address already checked, following redirects *manually* so
+ * every hop is re-checked: the scheme and the private/loopback/link-local block
+ * apply to each target, not just the first.
  */
-async function fetchHtml(
-  rawUrl: string,
+async function fetchFollowing(
+  first: URL,
   { fetchImpl = pinnedFetch, resolve = defaultResolve }: DownloadOptions,
-): Promise<string> {
-  let url = assertSupportedUrl(rawUrl);
+  accept?: string,
+): Promise<{ res: FetchResponse; url: URL }> {
+  let url = first;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetchImpl(url, await vettedAddress(url, resolve));
-    if (!REDIRECT_STATUSES.has(res.status)) return await readPage(res);
+    const res = await fetchImpl(url, await vettedAddress(url, resolve), accept);
+    if (!REDIRECT_STATUSES.has(res.status)) return { res, url };
     url = redirectTarget(res, url);
   }
   throw new RecipeImportError("That URL redirected too many times. Try the final link.");
@@ -382,10 +394,26 @@ export async function downloadRecipe(
   options: DownloadOptions = {},
   onPage = () => {},
 ): Promise<PageRecipe> {
-  const html = await fetchHtml(rawUrl, options).catch((err) => {
+  const download = async () => {
+    const { res, url } = await fetchFollowing(assertSupportedUrl(rawUrl), options);
+    return { html: await readPage(res), url };
+  };
+  const { html, url } = await download().catch((err) => {
     if (err instanceof RecipeImportError) throw err;
     throw new RecipeImportError("Could not reach that URL. Check the link, or try again later.");
   });
   onPage();
-  return parseRecipePage(html);
+  return parseRecipePage(html, url.href);
+}
+
+/**
+ * Downloads the picture a recipe page names. The page chose the address, and
+ * pictures usually have a host of their own, so any public host will do. It gets
+ * the same checks as a redirect: scheme, internal addresses, sites that refuse us.
+ */
+export async function downloadPicture(pictureUrl: string, options: DownloadOptions = {}): Promise<Buffer> {
+  const accept = "image/webp,image/jpeg,image/png";
+  const { res } = await fetchFollowing(assertSafeRedirectUrl(pictureUrl), options, accept);
+  if (res.status !== 200) throw new RecipeImportError(`The picture could not be fetched (HTTP ${res.status}).`);
+  return readBody(res.body, res.headers, MAX_PICTURE_BYTES, "The picture is too large.");
 }

@@ -219,6 +219,10 @@ function copyRecipes(from: number, to: number): { copied: number; doesNotFit: nu
     `INSERT INTO recipe_ingredient (recipe_id, ${lineColumns})
      SELECT ?, ${lineColumns} FROM recipe_ingredient WHERE recipe_id = ? ORDER BY id`,
   );
+  const photoColumns = copiedColumns("recipe_photo", ["recipe_id"]);
+  const copyPhoto = db.prepare(
+    `INSERT INTO recipe_photo (recipe_id, ${photoColumns}) SELECT ?, ${photoColumns} FROM recipe_photo WHERE recipe_id = ?`,
+  );
   let places = recipeCap() - present.length;
   let bytesLeft = storageBytesCap() - storedRecipeBytes(to);
   let copied = 0;
@@ -231,7 +235,9 @@ function copyRecipes(from: number, to: number): { copied: number; doesNotFit: nu
       doesNotFit += 1;
       continue;
     }
-    copyLines.run(copyRecipe.run(to, id).lastInsertRowid, id);
+    const copy = copyRecipe.run(to, id).lastInsertRowid;
+    copyLines.run(copy, id);
+    copyPhoto.run(copy, id); // the same file, so it takes no room
     places -= 1;
     bytesLeft -= bytes;
     copied += 1;

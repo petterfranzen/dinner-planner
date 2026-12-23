@@ -434,6 +434,7 @@ describe("reaching into another household", () => {
   // without one fails the test below.
   interface Ids {
     recipe: number;
+    photo: string;
     invite: number;
   }
   type Attempt = (stranger: Browser, ids: Ids) => Promise<unknown>;
@@ -453,6 +454,16 @@ describe("reaching into another household", () => {
     "DELETE /api/recipes/:id": async (who, ids) => {
       expect((await who.fetch(`/api/recipes/${ids.recipe}`, DELETE)).status).toBe(404);
       expect((await who.fetch(`/api/recipes/${ids.recipe}?version=x`, DELETE)).status).toBe(404);
+    },
+    "PUT /api/recipes/:id/photo": refused(
+      (ids) => `/api/recipes/${ids.recipe}/photo`,
+      { method: "PUT", headers: { "content-type": "image/png" }, body: "x" },
+      404,
+    ),
+    "DELETE /api/recipes/:id/photo": refused((ids) => `/api/recipes/${ids.recipe}/photo`, DELETE, 404),
+    "GET /api/recipes/:id/photo/:hash/:size": async (who, ids) => {
+      expect((await who.fetch(`/api/recipes/${ids.recipe}/photo/${ids.photo}/small`)).status).toBe(404);
+      expect((await who.fetch(`/api/recipes/${ids.recipe}/photo/${ids.photo}/large`)).status).toBe(404);
     },
     "POST /api/recipes/import": refused(() => "/api/recipes/import", post({ url: "nonsense" }), 400),
     "POST /api/recipes/draft": refused(() => "/api/recipes/draft", post({ text: "" }), 400),
@@ -509,6 +520,10 @@ describe("reaching into another household", () => {
     const secret = await add(anna, "secret stew");
     await bo.fetch(SLOT, put({ recipeId: secret.id, note: "secret note" }));
     await bo.fetch("/api/shopping-list/pantry", put({ name: "secret flour", have: true }));
+    const photo = "x".repeat(22);
+    db.prepare("INSERT INTO photo (id, hash, width, height, bytes, small, large) VALUES (1, ?, 1, 1, 2, 's', 'l')").run(photo);
+    db.prepare("INSERT INTO recipe_photo (recipe_id, photo_id) VALUES (?, 1)").run(secret.id);
+    expect((await bo.fetch(`/api/recipes/${secret.id}/photo/${photo}/small`)).status).toBe(200);
     const open = await invite(bo);
     const everything = async () => {
       const paths = ["/api/recipes", `/api/recipes/${secret.id}`, `/api/meal-plan?week=${WEEK}`,
@@ -519,7 +534,7 @@ describe("reaching into another household", () => {
     expect(JSON.stringify(before)).toContain("secret flour");
     for (const [route, attempt] of Object.entries(ATTEMPTS)) {
       try {
-        await attempt(outsider, { recipe: secret.id, invite: open.id });
+        await attempt(outsider, { recipe: secret.id, photo, invite: open.id });
       } catch (err) {
         throw new Error(`${route}: ${(err as Error).message}`);
       }

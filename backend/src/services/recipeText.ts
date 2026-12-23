@@ -10,7 +10,7 @@ import { RECIPE_LIMITS } from "./recipeSize.js";
 // line, each line a fixed number of times, and only short lines meet the patterns.
 // Like a fetched page, it is read in the import process (see importProcess.ts).
 
-export interface RecipeDraft extends Omit<PageRecipe, "servings"> {
+export interface RecipeDraft extends Omit<PageRecipe, "servings" | "pictureUrl"> {
   /** null when the text doesn't say. */
   servings: number | null;
   /** Lines among the ingredients that weren't taken for one, so the person can check. */
@@ -252,7 +252,8 @@ export function parsePastedRecipe(pasted: string): RecipeDraft {
   // "<\/" means the same in JSON, and can't end the script early.
   const page = isJson ? `<script type="application/ld+json">${text.replaceAll("</", "<\\/")}</script>` : text;
   try {
-    return { ...parseRecipePage(page), leftOut: [] };
+    const { pictureUrl: _pictureUrl, ...recipe } = parseRecipePage(page);
+    return { ...recipe, leftOut: [] };
   } catch (err) {
     // Found but too long, say: its own message is the better one.
     if (!(err instanceof RecipeImportError) || err.status !== 422) throw err;
