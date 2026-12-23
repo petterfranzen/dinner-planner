@@ -5,6 +5,9 @@ import { RecipeImport } from "./components/RecipeImport";
 import { RecipeList } from "./components/RecipeList";
 import { ShoppingList } from "./components/ShoppingList";
 import { WeekPlanner } from "./components/WeekPlanner";
+import { GettingStarted, ExamplesBar } from "./components/GettingStarted";
+import { PrivacyPage } from "./components/PrivacyPage";
+import { PlannedWeekPreview } from "./components/PlannedWeekPreview";
 import { addDays, currentWeekStart } from "./dateUtils";
 import type { Recipe } from "./types";
 
@@ -70,6 +73,10 @@ export default function App() {
     }
   };
 
+  // The privacy page is public: it renders whatever the sign-in state is, and
+  // needs no session (Google asks for one on the consent screen).
+  if (window.location.pathname === "/privacy") return <PrivacyPage />;
+
   const ready = providers !== null && (providers.length === 0 || user !== null);
 
   const loadRecipes = useCallback(() => {
@@ -96,8 +103,8 @@ export default function App() {
         <main className="landing">
           {providers !== null ? (
             <>
-              <p>Plan your weekly dinners, keep your recipes, and build a shared shopping list.</p>
-              <p>Sign in to get started.</p>
+              <p className="landing-intro">Plan your week's dinners and keep the recipes you cook.</p>
+              <PlannedWeekPreview />
               {signInFailed && (
                 <p className="error" role="alert">
                   Sign-in didn't work. Please try again.
@@ -110,6 +117,9 @@ export default function App() {
                   </a>
                 ))}
               </div>
+              <p className="landing-privacy">
+                <a href="/privacy">How your data is handled</a>
+              </p>
             </>
           ) : authError ? (
             <>
@@ -172,6 +182,10 @@ export default function App() {
 
       {tab === "plan" && (
         <main>
+          {user && recipes.length === 0 && (
+            <GettingStarted onAddRecipe={() => setTab("recipes")} onChanged={loadRecipes} />
+          )}
+
           <section className="week-nav">
             <button onClick={() => setWeekStart(addDays(weekStart, -7))}>← Previous week</button>
             <strong>
@@ -198,6 +212,7 @@ export default function App() {
         <main>
           <section>
             <h2>Your recipes</h2>
+            <ExamplesBar recipes={recipes} onChanged={loadRecipes} />
             <RecipeList recipes={recipes} onChanged={loadRecipes} />
           </section>
           <section className="add-recipe-section">
