@@ -10,6 +10,7 @@ household's LAN setup — and is untouched by this.
 deploy/
   compose.yml   the production stack (backend + nginx)
   backup.sh     consistent SQLite backups and restores
+  auto-update.sh  moves the server to each new build by itself
   README.md     this file
 ```
 
@@ -118,8 +119,28 @@ must append the visitor's address, as Cloudflare does.
 ## Update
 
 CI tests and builds `main` and pushes both images as `sha-<short>` (when several
-merges land in quick succession, only the newest may get an image). To move
-to a new build, edit `IMAGE_TAG` in `deploy/.env` and recreate:
+merges land in quick succession, only the newest may get an image).
+
+**Automatic.** Once, on the server:
+
+```bash
+cd /srv/dinner-planner && sudo git pull && sudo deploy/auto-update.sh install
+```
+
+From then on every merge to `main` is live within about 5 minutes of its images
+being published: the script backs up (to `backups/updates/`, the newest 5), starts
+the new version, waits until the app is healthy and then writes it to
+`IMAGE_TAG`. Otherwise it goes back to the version before and leaves that build
+alone. It also starts the app again if it finds it down. `/api/health` shows the running commit as `version`.
+
+- Log: `journalctl -u dinner-update`. Pause: `sudo touch deploy/auto-update.pause`
+  (do this before a manual roll back or stop, or the timer undoes it;
+  a check that is already running still finishes).
+- `compose.yml`, `backup.sh` and `auto-update.sh` run with root's rights on the
+  host, so they never update themselves. A build that changes them waits until
+  someone has read the change and run the command above.
+
+**By hand.** Edit `IMAGE_TAG` in `deploy/.env` and recreate:
 
 ```bash
 cd deploy
@@ -137,6 +158,7 @@ Point `IMAGE_TAG` at an earlier published tag and recreate the same way:
 
 ```bash
 cd deploy
+sudo touch auto-update.pause   # or the timer moves forward again
 # set IMAGE_TAG=sha-<earlier> in .env
 docker compose -f compose.yml pull
 docker compose -f compose.yml up -d
@@ -189,6 +211,9 @@ chosen backup back, and starts the backend again:
 cd deploy
 ./backup.sh restore backups/dinner-planner.sqlite3.<timestamp>.bak
 ```
+
+A restore waits for an automatic update that is running, and holds off the next
+one until it is done.
 
 The file must pass `integrity_check` and have this app's tables and columns, so
 backups made by this script work and databases from before per-user data (PR 19)
