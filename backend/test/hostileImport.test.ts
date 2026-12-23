@@ -76,6 +76,11 @@ describe("hostile pages take time in proportion to their size", () => {
 describe("an import that goes wrong in its process", () => {
   const TOO_COMPLEX = { status: 422, message: expect.stringContaining("too complicated to import") };
 
+  it("is refused when it answers with nonsense", async () => {
+    await expect(importWith("garbled", 1)).rejects.toThrow("no readable answer");
+    await expect(importWith("quick", 1)).resolves.toMatchObject({ title: "Quick" }); // its place is free again
+  });
+
   it("does not keep other requests waiting, and is stopped", async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-hostile-"));
     process.env.DATA_DIR = dataDir;

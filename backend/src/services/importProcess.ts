@@ -79,9 +79,14 @@ function runProcess(url: string, { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_M
         } else if (err) {
           reject(new Error(`the import process failed (${err.code})`));
         } else {
-          const answer = JSON.parse(stdout) as ImportAnswer;
-          if ("recipe" in answer) resolve(answer.recipe);
-          else reject(new RecipeImportError(answer.refused, answer.status));
+          // Thrown here, an error would take the server down: this is a callback.
+          try {
+            const answer = JSON.parse(stdout) as ImportAnswer;
+            if ("recipe" in answer) resolve(answer.recipe);
+            else reject(new RecipeImportError(answer.refused, answer.status));
+          } catch {
+            reject(new Error("the import process gave no readable answer"));
+          }
         }
       },
     );
