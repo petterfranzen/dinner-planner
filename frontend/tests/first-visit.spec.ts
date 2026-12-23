@@ -32,8 +32,12 @@ test("removing the examples keeps the user's own recipes", async ({ page }) => {
   expect(deleted).toEqual(["/api/recipes/1", "/api/recipes/3"]);
 });
 
-test("the privacy page says what is logged and who hosts it", async ({ page }) => {
+test("the privacy page says what is logged, who hosts it and who to write to", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.getByRole("heading", { name: "Hosting and server logs" })).toBeVisible();
   await expect(page.getByText("your IP address")).toBeVisible();
+  await expect(page.getByRole("link", { name: "privacy@marblehouse.tech" })).toHaveAttribute(
+    "href",
+    "mailto:privacy@marblehouse.tech",
+  );
 });
