@@ -33,7 +33,7 @@ export { RecipeImportError };
 // process importProcess.ts starts, whose end is what bounds the time and frees
 // every socket, lookup and buffer, so nothing here has timeouts or cleans up.
 
-const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "apple.news"];
+const ALLOWED_HOSTS = ["bbcgoodfood.com", "arla.se", "ica.se", "apple.news"];
 
 /** Redirect hops followed before giving up. */
 const MAX_REDIRECTS = 5;
@@ -42,11 +42,10 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MiB
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-const BROWSER_HEADERS: Record<string, string> = {
-  // A plain fetch UA gets blocked/soft-blocked by some sites; a normal
-  // browser UA is enough to get the same HTML a person's browser sees.
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+const REQUEST_HEADERS: Record<string, string> = {
+  // Says what it is. ica.se refuses a program that claims to be a browser, and
+  // it, arla.se and bbcgoodfood.com all serve this one (checked December 2026).
+  "User-Agent": "recipe-importer/1.0",
   Accept: "text/html,application/xhtml+xml",
 };
 
@@ -257,7 +256,7 @@ export const pinnedFetch: FetchLike = (url, address) =>
   new Promise((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     client
-      .get(url, { headers: BROWSER_HEADERS, agent: false, lookup: pinnedLookup(address) }, (res) => {
+      .get(url, { headers: REQUEST_HEADERS, agent: false, lookup: pinnedLookup(address) }, (res) => {
         const get = (name: string) => {
           const value = res.headers[name];
           return Array.isArray(value) ? value.join(", ") : (value ?? null);

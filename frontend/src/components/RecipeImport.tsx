@@ -43,9 +43,9 @@ export function RecipeImport({ onImported }: Props) {
     <form className="recipe-import" onSubmit={submit}>
       <h3>Import a recipe from a URL</h3>
       <p className="hint">
-        Paste a single recipe link from BBC Good Food, Arla Köket (arla.se), or Apple News. This reads the
-        structured recipe data the page already publishes for search engines — it only imports the one recipe you
-        paste, nothing else on the site.
+        Paste a single recipe link from BBC Good Food, Arla Köket (arla.se), ICA (ica.se), or Apple News. This
+        reads the structured recipe data the page already publishes for search engines — it only imports the one
+        recipe you paste, nothing else on the site.
       </p>
       <ErrorMessage error={error} />
       {status && <p className="success" role="status">{status}</p>}
