@@ -40,7 +40,10 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 - **Dinners only.** New breakfasts and lunches can't be planned. The ones people already have stay on their day, still count on the shopping list, and have a button that removes them (with undo). `src/screens/Others.tsx` can go once none are left.
 - **No dinner is lost.** The server swaps two days in two requests. What remains to be done is written down first and finished later if the connection breaks (`src/kitchen/plan.ts`).
 - **No recipe is overwritten unseen.** Editing starts from the server's newest version, and says so if someone changed the recipe meanwhile. Unsaved recipes survive leaving the page and an ended session.
-- **Kept in this browser for now:** ticks, things added to the list by hand, unsaved recipes, and copies of the week, list and recipes for when there is no connection. Signing out removes them.
+- **Kept in this browser for now:** ticks with the amount that was ticked, things added to the list by hand, running timers, unsaved recipes, and copies of the week, list and recipes for when there is no connection. Signing out removes them. Everything is kept per person: an answer that comes back after someone else has signed in, also in another tab, is dropped (`src/lib/session.ts`).
+- **A tick is for an amount.** If the plan grows and more is needed than was ticked, the item comes back to the list and says how much is already in the basket (`src/kitchen/shopping.ts`).
+- **Timers belong to the kitchen, not the page.** They run on outside cooking mode and through a reload, and are shown on every page (`src/kitchen/timers.ts`).
+- **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
 - **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
 - **Hidden until the server can do it:** photos and sharing.
 

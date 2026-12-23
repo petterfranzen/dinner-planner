@@ -31,15 +31,7 @@ export function RecipeScreen({ id }: { id: number }) {
   useEffect(load, [load]);
 
   if (failed === "missing" || (recipes && !recipe && !recipes.some((r) => r.id === id) && failed)) {
-    return (
-      <main className="page">
-        <h1>That recipe is gone</h1>
-        <p className="quiet">It may have been deleted on another device.</p>
-        <Link className="btn" to="/recipes">
-          All recipes
-        </Link>
-      </main>
-    );
+    return <Gone />;
   }
   if (!recipe) return failed ? <Unreachable title="The recipe can’t be opened" retry={load} /> : <Loading />;
 
@@ -94,10 +86,12 @@ export function RecipeScreen({ id }: { id: number }) {
             )}
           </p>
           <div className="hero-actions">
-            <Link className="btn" to={`/recipes/${id}/cook?for=${eating}`}>
-              <Icon name="pot" size={20} /> Start cooking
-            </Link>
-            <button className="btn soft" onClick={() => setSheet("plan")}>
+            {steps.length > 0 && (
+              <Link className="btn" to={`/recipes/${id}/cook?for=${eating}`}>
+                <Icon name="pot" size={20} /> Start cooking
+              </Link>
+            )}
+            <button className={steps.length > 0 ? "btn soft" : "btn"} onClick={() => setSheet("plan")}>
               <Icon name="calendar" size={20} /> Plan it
             </button>
           </div>
@@ -210,6 +204,19 @@ export function RecipeScreen({ id }: { id: number }) {
           </div>
         </Sheet>
       )}
+    </main>
+  );
+}
+
+/** Where a recipe that no longer exists would have been. */
+export function Gone() {
+  return (
+    <main className="page">
+      <h1>That recipe is gone</h1>
+      <p className="quiet">It may have been deleted on another device.</p>
+      <Link className="btn" to="/recipes">
+        All recipes
+      </Link>
     </main>
   );
 }

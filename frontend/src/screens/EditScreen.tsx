@@ -8,6 +8,7 @@ import { useStored } from "../lib/store";
 import { langOf, stepsOf } from "../lib/text";
 import { DishArt, groundOf, Icon, Stepper, Loading, Unreachable } from "../ui/bits";
 import { toast } from "../ui/toast";
+import { Gone } from "./RecipeScreen";
 
 const linesOf = (text: string) => text.split("\n").filter((line) => line.trim());
 
@@ -24,13 +25,13 @@ export function EditScreen({ id }: { id: number | null }) {
   const [error, setError] = useState<string | null>(null);
 
   // Always starts from what the server has now: a copy kept here may be older than a change made elsewhere.
-  const [fetched, setFetched] = useState<"yes" | "no" | null>(id === null ? "yes" : null);
+  const [fetched, setFetched] = useState<"yes" | "no" | "gone" | null>(id === null ? "yes" : null);
   const fetchIt = useCallback(() => {
     if (id === null) return;
     setFetched(null);
     loadRecipe(id).then(
       () => setFetched("yes"),
-      () => setFetched("no"),
+      (error) => setFetched(error instanceof ApiError && error.status === 404 ? "gone" : "no"),
     );
   }, [id]);
   useEffect(fetchIt, [fetchIt]);
@@ -71,9 +72,11 @@ export function EditScreen({ id }: { id: number | null }) {
 
   // Without an answer, only a change that was already under way can go on.
   if (fetched === null && !kept) return <Loading />;
+  if (fetched === "gone" && !(stored && kept)) return <Gone />;
   if (id !== null && !(stored && (fetched === "yes" || kept))) return <Unreachable title="The recipe can’t be opened" retry={fetchIt} />;
   return (
     <main className="edit">
+      <h1 className="hidden">{id === null ? "New recipe" : "Edit recipe"}</h1>
       <form
         onSubmit={(event) => {
           event.preventDefault();

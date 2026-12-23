@@ -1,0 +1,124 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./kitchen";
+
+/** Small screens, large text, a phone on its side, and pages with something missing. */
+
+const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add"];
+
+/** Controls and text past the screen's edges. The recipe filters scroll sideways on purpose. */
+const cutOff = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("a, button, input, textarea, h1, h2, h3, p, strong")]
+      .filter((e) => !e.closest(".loose, .art, .hidden, .filters"))
+      .filter((e) => {
+        const box = e.getBoundingClientRect();
+        return box.width > 0 && (box.right > innerWidth + 1 || box.left < -1);
+      })
+      .map((e) => `${e.tagName} ${e.textContent}`),
+  );
+
+for (const [name, width, height, text] of [["a 320 px phone", 320, 640, "100%"], ["double text size", 390, 844, "200%"], ["a phone on its side", 844, 390, "100%"]] as const)
+  test(`nothing is cut off with ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const path of PATHS) {
+      await page.goto(path);
+      await expect(page.locator("h1").first()).toBeAttached();
+      if (path.startsWith("/?") || path === "/") await expect(page.locator(".day").first()).toBeVisible();
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+      expect(await cutOff(page), path).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+    }
+  });
+
+test("on its side a phone shows the shopping list, not the box to add to it", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/shopping");
+  await expect(page.locator(".items li").first()).toBeVisible();
+  await expect(page.locator(".add-item")).toHaveCSS("position", "static");
+  expect((await page.locator(".top nav").boundingBox())!.height).toBeLessThan(50);
+  await page.getByLabel("Add something else").fill("2 l mjölk");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".items").getByText("mjölk")).toBeVisible();
+});
+
+for (const width of [320, 360, 390])
+  test(`the days to move to are thumb-sized at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/");
+    await page.locator(".day-open").first().click();
+    const boxes = await page.locator(".move-days button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map(({ width, height }) => Math.min(width, height)));
+    expect(boxes).toHaveLength(7);
+    expect(Math.min(...boxes)).toBeGreaterThanOrEqual(44);
+  });
+
+test("the initial fits its plate, large or small", async ({ page, server }) => {
+  server.recipes[1].title = "Steak tartare";
+  server.recipes[1].ingredients = server.recipes[1].ingredients.slice(0, 1);
+  server.recipes[1].ingredients[0].name = "råbiff";
+  server.week = [];
+  await page.goto("/");
+  await page.getByRole("button", { name: "Choose a dinner" }).click();
+  const small = page.locator("dialog .art", { has: page.locator(".initial") }).first();
+  await expect(small).toBeVisible();
+  const [plate, letter] = [await small.boundingBox(), await small.locator(".initial span").boundingBox()];
+  expect(letter!.height).toBeLessThan(plate!.height * 0.6);
+  expect(letter!.height).toBeGreaterThan(plate!.height * 0.25);
+});
+
+test("a recipe without steps doesn't offer cooking", async ({ page, server }) => {
+  server.recipes[0].instructions = "";
+  await page.goto("/");
+  await page.getByRole("link", { name: "See the recipe" }).click();
+  await expect(page.getByText("No steps written down.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start cooking" })).toHaveCount(0);
+  await page.goto("/recipes/1/cook");
+  await expect(page).toHaveURL(/\/recipes\/1$/);
+  await expect(page.getByText("No steps written down.")).toBeVisible();
+});
+
+test("editing a recipe that no longer exists says so", async ({ page }) => {
+  await page.goto("/recipes/99/edit");
+  await expect(page.getByRole("heading", { level: 1, name: "That recipe is gone" })).toBeVisible();
+});
+
+test("a name guessed from the text is pointed out, one from the page isn't", async ({ page, server }) => {
+  server.answers["POST /api/recipes/draft"] = { json: { title: "Meny", servings: 4, instructions: "Vispa.", ingredients: [{ name: "ägg", quantity: 3, unit: null }], shortenedIngredients: 0, leftOut: [] } };
+  await page.goto("/add");
+  await page.getByLabel(/Paste a link/).fill("Meny\nPannkakor\n3 ägg\nVispa.");
+  await page.getByRole("button", { name: "Read the recipe" }).click();
+  await expect(page.getByText("The name was taken from the text: Meny.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New recipe" })).toBeAttached();
+  await page.getByRole("button", { name: "Throw away" }).click();
+  await page.getByLabel(/Paste a link/).fill('<script type="application/ld+json">{"@type":"Recipe","name":"Meny"}</script>');
+  await page.getByRole("button", { name: "Read the recipe" }).click();
+  await expect(page.getByText("Not saved yet.")).toBeVisible();
+  await expect(page.getByText("The name was taken")).toHaveCount(0);
+});
+
+test("a message in a sheet leaves the last choice free", async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  server.answers["DELETE /api/recipes/1"] = { status: 500, json: { error: "No" } };
+  await page.goto("/recipes/1");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Delete recipe" }).click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  const message = page.locator("dialog .toast");
+  await expect(message).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.locator("dialog").evaluate((d) => d.scrollTo(0, d.scrollHeight));
+  const [choice, toast] = [await page.getByRole("button", { name: "Keep it" }).boundingBox(), await message.boundingBox()];
+  expect(choice!.y + choice!.height).toBeLessThanOrEqual(toast!.y);
+});
+
+test("the page doesn't jump when the week arrives", async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    (window as any).jumped = 0;
+    new PerformanceObserver((list) => list.getEntries().forEach((e: any) => ((window as any).jumped += e.value))).observe({ type: "layout-shift", buffered: true });
+  });
+  server.delay = 300;
+  await page.goto("/");
+  await expect(page.locator(".to-shop")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).jumped)).toBeLessThan(0.1);
+});

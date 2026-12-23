@@ -11,8 +11,9 @@
   /* The one handwritten word on a page. Never for anything that has to be read to use the app. */
   --hand: "Covered By Your Grace", cursive;
 
-  --t-hero: clamp(2.7rem, 12vw, 3.6rem);
-  --t-1: clamp(2.6rem, 10vw, 3.8rem);
+  /* Never so large that one long word no longer fits, however large the reader has set the text. */
+  --t-hero: min(15vw, clamp(2.7rem, 12vw, 3.6rem));
+  --t-1: min(15vw, clamp(2.6rem, 10vw, 3.8rem));
   --t-2: 1.8rem;
   --t-body: 1.0625rem;
   --t-small: 0.9375rem;

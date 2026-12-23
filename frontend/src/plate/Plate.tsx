@@ -17,7 +17,11 @@ export const DishArt = memo(function DishArt({ dish, className }: { dish: Dish; 
     <span className={`art ${className ?? ""}`} data-ground={plate.ground} aria-hidden="true">
       <span className="wash" data-stroke={strokeOf(dish.title)} />
       <img className="plate" src={plate.src} alt="" draggable={false} />
-      {plate.initial && <span className="initial">{plate.initial}</span>}
+      {plate.initial && (
+        <span className="initial">
+          <span>{plate.initial}</span>
+        </span>
+      )}
     </span>
   );
 });

@@ -47,12 +47,13 @@ export function CookScreen({ id }: { id: number }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), [step]);
 
-  // The recipe's own page says what is wrong, and can try again.
+  // The recipe's own page says what is wrong, and can try again. It also says so when there are no steps.
+  const nothing = recipe ? steps.length === 0 : failed;
   useEffect(() => {
-    if (failed && !recipe) go(`/recipes/${id}`, true);
-  }, [failed, recipe, id]);
+    if (nothing) go(`/recipes/${id}`, true);
+  }, [nothing, id]);
 
-  if (!recipe) return <Loading />;
+  if (!recipe || nothing) return <Loading />;
   const asked = Number(new URLSearchParams(location.search).get("for"));
   const servings = asked > 0 ? asked : recipe.servings;
   const amount = (i: Ingredient) => formatAmount(i.quantity === null ? null : (i.quantity * servings) / recipe.servings, i.unit);

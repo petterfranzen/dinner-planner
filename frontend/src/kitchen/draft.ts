@@ -36,11 +36,13 @@ export const fromRecipe = (recipe: RecipeWithIngredients): Draft => ({
   method: recipe.instructions,
 });
 
-export function fromPage(page: RecipeDraft, heading: string): Draft {
+/** `certain`: the page itself said what the recipe is called, so the name isn't a guess from its text. */
+export function fromPage(page: RecipeDraft, heading: string, certain: boolean): Draft {
   const { method, leftOut } = splitLeftovers(page.instructions);
   const title = heading || page.title;
   const checks = [
     !title && "The name wasn't clear from the text.",
+    title && !heading && !certain && `The name was taken from the text: ${title}.`,
     page.servings === null && "It didn't say how many it serves, so it is 4 for now.",
     !method && "No method was found.",
     page.shortenedIngredients > 0 && "A very long ingredient line was shortened.",

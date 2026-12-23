@@ -70,7 +70,8 @@ legend { padding: 0; }
 .wash[data-stroke="2"] { mask-image: url("../art/wash-2.webp"); -webkit-mask-image: url("../art/wash-2.webp"); }
 .wash[data-stroke="3"] { mask-image: url("../art/wash-3.webp"); -webkit-mask-image: url("../art/wash-3.webp"); }
 .plate { position: absolute; inset: 8%; width: 84%; height: 84%; display: block; }
-.initial { position: absolute; inset: 0; display: grid; place-items: center; font: 400 5rem/1 var(--serif); color: #6c4e55; container-type: size; }
+.initial { position: absolute; inset: 0; display: grid; place-items: center; color: #6c4e55; container-type: size; }
+.initial span { font: 400 40cqw/1 var(--serif); }
 [data-theme="dark"] .plate { filter: brightness(0.93); }
 
 /* Ingredients at three depths */
@@ -86,14 +87,14 @@ legend { padding: 0; }
 .wordmark { display: inline-flex; align-items: center; gap: 0.6rem; font: 400 1.25rem/1 var(--serif); letter-spacing: -0.01em; }
 .mark { width: 1.9rem; height: 1.9rem; }
 .top nav { position: fixed; z-index: 20; inset: auto 0 0; display: flex; background: var(--card); padding: 0 0.5rem env(safe-area-inset-bottom); }
-.top nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; height: var(--bar); font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.top nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-width: 0; height: var(--bar); font-size: min(0.8125rem, 4.2vw); font-weight: 600; color: var(--ink-2); text-decoration: none; }
 .top nav a[aria-current] { color: var(--ink); }
 .top nav a[aria-current] .icon { background: var(--action); color: var(--on-action); }
-.top nav .icon { width: 3.4rem; height: 1.9rem; padding: 0.22rem 0; border-radius: 2rem; }
+.top nav .icon { width: min(3.4rem, 100%); height: 1.9rem; padding: 0.22rem 0; border-radius: 2rem; }
 .nav-more { display: none; }
-.page { padding: 3rem var(--edge); display: grid; gap: 1.25rem; justify-items: start; }
+.page { padding: 3rem var(--edge); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; justify-items: start; }
 .page h1, .page-head h1 { font-size: var(--t-1); }
-.page-head { display: grid; gap: 1.1rem; justify-items: start; padding: 1.25rem var(--edge) 1.5rem; }
+.page-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; justify-items: start; padding: 1.25rem var(--edge) 1.5rem; }
 
 /* Sheets */
 .sheet { width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; padding: 0; border: 0; border-radius: 1.75rem 1.75rem 0 0; background: var(--paper); color: var(--ink); overflow: hidden auto; overscroll-behavior: contain; animation: rise 0.28s var(--ease); }
@@ -115,7 +116,7 @@ legend { padding: 0; }
 @media (hover: hover) { .actions button:hover, .actions a:hover, .picks button:hover { background: var(--card); } }
 .move, .theme { padding: 1rem var(--edge) 0.25rem; }
 .move legend, .theme legend { font-weight: 600; margin-bottom: 0.6rem; }
-.move-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; }
+.move-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); gap: 0.2rem; margin: 0 -0.6rem; }
 .move-days button { position: relative; height: 3.5rem; padding-bottom: 0.9rem; font-weight: 600; font-size: var(--t-small); border-radius: 0.9rem; background: var(--card); }
 .move-days button::after { content: ""; position: absolute; left: 50%; bottom: 0.65rem; width: 0.55rem; height: 0.55rem; margin-left: -0.275rem; border-radius: 50%; background: var(--g); }
 .move-days [data-ground="paper"]::after { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
@@ -144,9 +145,20 @@ legend { padding: 0; }
 [data-theme="dark"] .toast { background: #faeede; color: #35141f; }
 .toast button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
 .toast span { flex: 1; padding: 0.3rem 0.5rem 0.3rem 0; }
+/* In a sheet it takes its own room, so that the last choices can be scrolled clear of it. */
+.sheet .toaster { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
+.sheet:has(.toast) { padding-bottom: 0.75rem; }
+.sheet:has(.toast) .sheet-foot { bottom: calc(env(safe-area-inset-bottom) + 4.5rem); }
 
 @keyframes rise { from { transform: translateY(1.5rem); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *:not(.loading), *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* A phone on its side: little height, so the menu is one line. */
+@media (max-width: 899px) and (max-height: 500px) and (orientation: landscape) {
+  :root { --bar: 2.75rem; }
+  .top { height: 3rem; }
+  .top nav a { flex-direction: row; gap: 0.5rem; }
+}
 
 @media (min-width: 900px) {
   :root { --edge: 3rem; --bar: 0rem; }

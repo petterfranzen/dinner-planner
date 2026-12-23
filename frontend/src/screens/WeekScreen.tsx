@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDays, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
 import { ideasFor, type Idea } from "../lib/ideas";
-import { count, langOf } from "../lib/text";
+import { count, langOf, stepsOf } from "../lib/text";
 import { finishSwap, loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf, type DayView } from "../kitchen/useKitchen";
 import { loadShopping, useShopping } from "../kitchen/shopping";
@@ -153,15 +153,16 @@ export function WeekScreen() {
           onServings={(servings) => serve(days[today], servings)}
         />
       )}
-      {head}
       {!entries && !failed && (
-        <p className="none loading" role="status">
+        <p className={isThisWeek ? "none loading tonight-wait" : "none loading"} role="status">
           Loading the week…
         </p>
       )}
+      {head}
       {/* On a phone tonight has just been shown, and the days behind us come last. */}
       {entries && <ol className="days">{(wide ? days : days.filter((d) => d.day > today)).map(card)}</ol>}
-      <ToShop week={week} />
+      {/* Not before the days, which would push it down as they arrive. */}
+      {(entries || failed) && <ToShop week={week} />}
       {!wide && entries && isThisWeek && today > 0 && (
         <section className="earlier">
           <h2>Earlier this week</h2>
@@ -217,12 +218,14 @@ interface TonightProps {
 }
 
 function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: TonightProps) {
-  const { minutes, dish: dishFor } = useKitchen();
+  const { minutes, details, dish: dishFor } = useKitchen();
   const { dinner, iso } = view;
   const empty = dinner.kind === "none";
   const dish = view.dish ?? (empty && idea ? dishFor(idea.recipe) : null);
   const title = empty && idea ? `${idea.recipe.title}?` : view.title;
   const time = dinner.kind === "recipe" ? minutes(dinner.id) : null;
+  const recipe = dinner.kind === "recipe" ? details[dinner.id] : undefined;
+  const noSteps = recipe !== undefined && stepsOf(recipe.instructions).length === 0;
   return (
     <section className="tonight" data-ground={dish ? groundOf(dish) : view.ground} data-day={view.day}>
       <Loose foods={dish?.foods ?? NOTHING} />
@@ -254,8 +257,8 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
             <>
               {dinner.kind === "recipe" && (
                 <>
-                  <Link className="btn" to={`/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
-                    Start cooking
+                  <Link className="btn" to={noSteps ? `/recipes/${dinner.id}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
+                    {noSteps ? "See the recipe" : "Start cooking"}
                   </Link>
                   <Stepper value={dinner.servings} onChange={onServings} />
                 </>

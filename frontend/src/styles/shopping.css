@@ -29,6 +29,11 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .shopping { padding-bottom: 5.5rem; }
 .add-item { position: fixed; z-index: 10; inset: auto 0 calc(var(--bar) + env(safe-area-inset-bottom)); display: flex; gap: 0.6rem; padding: 0.6rem 1rem; background: var(--paper); }
 .add-item input { flex: 1; min-width: 0; height: 3rem; padding: 0 1.2rem; border: 0; border-radius: 3rem; background: var(--card); }
+/* On its side a phone shows few rows: the box waits at the end of the list instead of covering it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .shopping { padding-bottom: 1rem; }
+  .add-item { position: static; margin-top: 1rem; }
+}
 .empty { position: relative; overflow-x: clip; padding: 5rem var(--edge); display: grid; gap: 1rem; justify-items: center; text-align: center; }
 .empty h2 { font-size: 2.2rem; }
 .empty p { max-width: 24rem; }
@@ -39,7 +44,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .empty .loose [data-place="5"] { --w: 7rem; left: -4rem; bottom: 6rem; --soft: 4px; }
 .empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; --soft: 4px; }
 @media (min-width: 900px) {
-  .shopping { padding-bottom: 6rem; }
+  @media (min-height: 501px) { .shopping { padding-bottom: 6rem; } }
   .shopping .page-head { grid-template-columns: auto 1fr auto; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }
   .aisles { columns: 3 19rem; column-gap: 1.5rem; padding: 0 calc(var(--edge) - 1.25rem); --edge: 1.25rem; }
   .shopping > .aisles { padding: 0 1.75rem; }

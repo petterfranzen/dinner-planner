@@ -108,7 +108,7 @@
 @media (hover: hover) { .which-day button:hover { background: var(--card); } }
 
 /* Cooking: calm, large, nothing that moves. */
-.cook { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; min-height: 100dvh; background: var(--paper); }
+.cook { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; min-height: 100dvh; background: var(--paper); }
 .cook-bar { display: flex; align-items: center; gap: 0.9rem; padding: 0.75rem 1rem 0.5rem; }
 .cook-bar .round { background: var(--card); }
 .cook-progress { flex: 1; display: flex; gap: 0.3rem; }
@@ -121,15 +121,15 @@
 .cook-text[data-long] { font-size: clamp(1.65rem, 6.9vw, 2.8rem); line-height: 1.2; }
 .cook-text strong { font-weight: 400; color: var(--accent); }
 .timer-btn { min-height: 3.75rem; padding-inline: 1.6rem; font-size: 1.2rem; }
-.cook-foods { display: grid; font-size: 1.25rem; width: 100%; margin-top: auto; }
-.cook-foods li { display: grid; grid-template-columns: 6rem 1fr; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.cook-foods { display: grid; grid-template-columns: minmax(0, 1fr); font-size: 1.25rem; width: 100%; margin-top: auto; }
+.cook-foods li { display: grid; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); overflow-wrap: anywhere; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
 .cook-foods strong { font-variant-numeric: tabular-nums; text-align: right; }
 .cook-timers li { display: flex; align-items: center; background: var(--card); padding: 0.35rem 0.75rem 0.35rem var(--edge); }
 .cook-timers li + li { border-top: 1px solid var(--line); }
 .cook-timers button:first-child { flex: 1; text-align: left; min-height: 3.2rem; }
 .cook-timers strong { font: 400 2rem/1 var(--serif); font-variant-numeric: tabular-nums; margin-right: 0.5rem; }
 .cook-timers [data-over] { background: var(--accent); color: var(--paper); }
-.cook-nav { display: grid; grid-template-columns: 1fr 2.6fr; gap: 0.6rem; padding: 0.6rem 1rem 0; }
+.cook-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); gap: 0.6rem; padding: 0.6rem 1rem 0; }
 .cook-nav button { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 5.25rem; border-radius: 1.75rem; background: var(--card); font: 400 1.75rem/1 var(--serif); }
 .cook-nav button:disabled { opacity: 0.45; }
 .cook-nav .cook-next { background: var(--action); color: var(--on-action); }

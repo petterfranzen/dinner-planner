@@ -66,10 +66,10 @@ export function PrivacyPage() {
           <h2 id="device">Kept in your browser</h2>
           <p>
             So that the shopping list and your recipes work without a connection, this browser keeps a copy of them. It
-            also keeps what you tick or add on the shopping list, recipes you haven&rsquo;t saved yet, and your
-            choice of light or dark. What you tick and add there is not sent to the server. Signing out removes all of it
-            except the choice of light or dark. If you are signed out because a week has passed, it stays, so that an
-            unsaved recipe is still there when you sign in again.
+            also keeps what you tick or add on the shopping list and how much of it you had ticked, kitchen timers that
+            are running, recipes you haven&rsquo;t saved yet, and your choice of light or dark. What you tick and add there
+            is not sent to the server. Signing out removes all of it except the choice of light or dark. If you are signed
+            out because a week has passed, it stays, so that an unsaved recipe is still there when you sign in again.
           </p>
         </section>
 

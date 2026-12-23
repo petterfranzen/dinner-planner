@@ -29,8 +29,9 @@ export function AddScreen() {
         const saved = await importLink(text.trim());
         go(`/recipes/${saved.id}/edit?imported=1&shortened=${saved.shortenedIngredients ?? 0}`);
       } else {
-        const page = await api.draftRecipe(recipeSource(text));
-        keepDraft(null, fromPage(page, heading));
+        const source = recipeSource(text);
+        const page = await api.draftRecipe(source);
+        keepDraft(null, fromPage(page, heading, source !== text));
         go("/add/check");
       }
     } catch (e) {
