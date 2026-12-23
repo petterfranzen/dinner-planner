@@ -93,6 +93,14 @@ export function PrivacyPage() {
             step, and it cannot be undone. Signing out ends the session on this device.
           </p>
         </section>
+
+        <section aria-labelledby="contact">
+          <h3 id="contact">Contact</h3>
+          <p>
+            The app is a personal project by the maker of <a href="https://marblehouse.tech">marblehouse.tech</a>. For questions about your data, or a copy of it, write to{" "}
+            <a href="mailto:privacy@marblehouse.tech">privacy@marblehouse.tech</a>.
+          </p>
+        </section>
       </main>
     </div>
   );
