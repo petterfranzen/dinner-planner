@@ -258,3 +258,62 @@ test("icons grow with the text", async ({ page }) => {
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
   expect((await icon.boundingBox())!.height).toBeCloseTo(before * 2, 0);
 });
+
+/** What a hyphenation dictionary does, for browsers without one: it lets long words break here. */
+const softHyphens = (page: Page) =>
+  page.evaluate(() => {
+    for (const name of document.querySelectorAll(".item-name")) {
+      const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) (walker.currentNode as Text).data = (walker.currentNode as Text).data.replace(/\p{L}{3}(?=\p{L}{3})/gu, "$&\u00ad");
+    }
+  });
+
+for (const dictionary of ["the browser's own", "a", "no"])
+  for (const [width, size] of [[320, 100], [390, 100], [320, 200]])
+    test(`on the shopping list an amount moves down before a word is broken, at ${width} px and ${size}% with ${dictionary} dictionary`, async ({ page, server }) => {
+      longNames(server);
+      server.recipes[1].title = "Slow-roasted cauliflower";
+      server.pantry = [];
+      const long = width === 320 ? ["vetemjölstortillabröd", "körsbärstomatkonserver"] : ["västerbottensostsåsblandning"];
+      const names = [...long, "gul lök", "färska körsbärstomater på kvist", "salt"];
+      for (const recipe of server.recipes)
+        recipe.ingredients = names.map((name, n) => ({ ...server.recipes[0].ingredients[0], id: recipe.id * 100 + n, raw_text: name, name, quantity: name === "salt" ? null : 200, unit: name === "gul lök" ? null : "g" }));
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/shopping");
+      await expect(page.locator(".items li")).toHaveCount(names.length);
+      await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), size);
+      if (dictionary === "no") await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important }"));
+      if (dictionary === "a") await softHyphens(page);
+      await page.evaluate(() => document.fonts.ready);
+      const rows = await page.locator(".items li").evaluateAll((all) =>
+        all.map((li) => {
+          const [words, name, amount] = [".item-words", ".item-name", ".item-amount"].map((part) => li.querySelector<HTMLElement>(part)!);
+          return { text: name.textContent!.replace(/\u00ad/g, ""), room: words.clientWidth, below: amount.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 1 };
+        }),
+      );
+      const broken = await brokenWords(page);
+      // How wide each word is in one piece, to know which ones may break at all.
+      const tooWide = await page.locator(".item-name").evaluateAll((all) =>
+        all.flatMap((name) => {
+          const pen = document.createElement("canvas").getContext("2d")!;
+          return [...name.querySelectorAll<HTMLElement>("[lang], small")].flatMap((part) => {
+            const s = getComputedStyle(part);
+            pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+            pen.letterSpacing = s.letterSpacing;
+            return part.textContent!.replace(/\u00ad/g, "").split(/[^\p{L}\d]+/u).filter((word) => pen.measureText(word).width > name.closest<HTMLElement>(".item-words")!.clientWidth - 2);
+          });
+        }),
+      );
+      const needless = broken.map((word) => word.replace("|", "").replace(/\u00ad/g, "")).filter((word) => !tooWide.some((wide) => wide.includes(word)));
+      expect(needless).toEqual([]);
+      if (size === 100) {
+        expect(broken).toEqual([]);
+        for (const name of long) expect(rows.find((row) => row.text.toLowerCase().startsWith(name)), name).toMatchObject({ below: true });
+        expect(rows.find((row) => row.text.startsWith("Gul lök"))).toMatchObject({ below: false });
+      }
+      // The box to add to the list has its own placeholder, which is cut at the largest size.
+      expect((await badText(page)).filter((bad) => !bad.startsWith("cut: Add "))).toEqual([]);
+      // In the basket every word is struck through, the long ones too.
+      await page.locator(".items button", { hasText: /^V.*400/ }).first().click();
+      await expect(page.locator(".basket .whole").first()).toHaveCSS("text-decoration-line", "line-through");
+    });

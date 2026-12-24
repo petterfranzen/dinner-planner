@@ -26,6 +26,11 @@ test("roots, herbs, stock and such have the right aisle, also in recipes saved w
   }
 });
 
+test("ham, flour and burger things are where the server puts them", () => {
+  const foods = { ham: "Meat & Fish", parmaham: "Meat & Fish", serranoham: "Meat & Fish", hamburgare: "Meat & Fish", hamburgerost: "Dairy", hamburgerbröd: "Bakery", grahamsmjöl: "Bakery", vetemjöl: "Bakery", champagne: "Other", mjölk: "Dairy" };
+  for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+});
+
 test("what is fresh stays with the fresh things", () => {
   for (const [name, aisle] of Object.entries({ "färsk eller torkad basilika": "Produce", basilika: "Produce", svamp: "Produce", prawns: "Meat & Fish", kyckling: "Meat & Fish" }))
     for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
@@ -155,12 +160,22 @@ test("steps and times are found in Swedish and English", () => {
   expect(findTimes("Baka 20-25 minuter, vila i 1 timme.").map((t) => t.seconds)).toEqual([1500, 3600]);
   expect(findTimes("Simmer for 10 minutes").map((t) => t.seconds)).toEqual([600]);
   const seconds = (text: string) => findTimes(text).map((t) => t.seconds);
-  for (const text of ["1 h 30 min", "1 tim 30 min", "1 hour 30 minutes", "1h30min", "1 timme och 30 minuter", "1 hour and 30 minutes", "1 tim. 30 min.", "1,5 timmar", "1½ timme", "1 1/2 hours", "1–1½ h", "1\u00a0h 30\u00a0min"])
+  for (const text of ["1 h 30 min", "1 tim 30 min", "1 hour 30 minutes", "1h30min", "1 timme och 30 minuter", "1 hour and 30 minutes", "1 tim. 30 min.", "1,5 timmar", "1½ timme", "1 1/2 hours", "1–1½ h", "1\u00a0h 30\u00a0min", "1h30", "1 h 20–30 min", "1 h 20 till 30 minuter"])
     expect(seconds(`Baka ${text} i ugnen`), text).toEqual([5400]);
   expect(seconds("Koka i 2 min 30 sek, vila 1/2 timme.")).toEqual([150, 1800]);
+  expect(seconds("Baka 1 h 30–40 min.")).toEqual([6000]);
+  for (const text of ["Baka 1 h 30.", "Baka 1 h 30", "Baka 1 h 30, vänd sedan."]) expect(seconds(text), text).toEqual([5400]);
+  expect(seconds("Baka 1 h 30 g smör")).toEqual([3600]);
   // Two times, not one; and what only looks like a time.
   expect(seconds("Stek 5 minuter, sedan 1 h. Efter 30 min är det klart.")).toEqual([300, 3600, 1800]);
   expect(seconds("Tillsätt 2 hg smör, 1 hackad lök, 3 timjankvistar och 5 mintblad")).toEqual([]);
+  // A long run of digits is no time, and doesn't stop the page.
+  expect(seconds("Koka 123456 minuter")).toEqual([]);
+  for (const long of ["1", "1 ", "1 h ", "1/2 ", "1,", "1-", "1h", " "]) {
+    const start = performance.now();
+    findTimes(long.repeat(50_000 / long.length));
+    expect(performance.now() - start, `many "${long}"`).toBeLessThan(1000);
+  }
   const [time] = findTimes("Baka 1 h 30 min.");
   expect("Baka 1 h 30 min.".slice(time.start, time.end)).toBe("1 h 30 min");
   expect([45, 150, 1080, 3600, 4500, 5400].map(inWords)).toEqual(["45\u00a0sec", "2\u00a0min 30\u00a0sec", "18\u00a0min", "1\u00a0h", "1\u00a0h 15\u00a0min", "1\u00a0h 30\u00a0min"]);

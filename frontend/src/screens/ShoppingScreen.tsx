@@ -11,6 +11,9 @@ import { Icon, Link, Sheet } from "../ui/bits";
 import { toast } from "../ui/toast";
 import { useWeekOnShow } from "../ui/useWeekNow";
 
+/** Long words in boxes of their own: the amount goes below before one is broken, and a hyphen comes only when the word is wider than the row. */
+const wholeWords = (text: string) => text.split(/(\S{8,})/).map((part, i) => (i % 2 ? <span key={i} className="whole">{part}</span> : part));
+
 export function ShoppingScreen() {
   const { thisWeek, week, setWeek } = useWeekOnShow(() => {
     const asked = new URLSearchParams(location.search).get("week");
@@ -64,8 +67,8 @@ export function ShoppingScreen() {
       <button role="checkbox" aria-checked={on} onClick={press}>
         <span className="item-words">
           <span className="item-name">
-            <span lang={lang}>{cap(item.name)}</span>
-            {!on && uses(item.name) && <small>{uses(item.name)}</small>}
+            <span lang={lang}>{wholeWords(cap(item.name))}</span>
+            {!on && uses(item.name) && <small lang={langOf(uses(item.name))}>{wholeWords(uses(item.name))}</small>}
             {!on && partly(item) && <small>{partly(item)} already in the basket</small>}
           </span>
           <span className="item-amount">{item.amount}</span>

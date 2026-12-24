@@ -129,7 +129,7 @@ describe("categorize", () => {
 
   test("champinjoner are not ham", () => {
     for (const name of ["champinjoner", "champinjoner i skivor", "kantareller"]) expect(categorize(name)).toBe("Produce");
-    for (const name of ["ham", "smoked ham, sliced", "hamburgare"]) expect(categorize(name)).toBe("Meat & Fish");
+    for (const name of ["ham", "smoked ham, sliced", "hamburgare", "parmaham", "serranoham"]) expect(categorize(name)).toBe("Meat & Fish");
     for (const name of ["hamburgerbröd", "grahamsmjöl"]) expect(categorize(name)).toBe("Bakery");
   });
 

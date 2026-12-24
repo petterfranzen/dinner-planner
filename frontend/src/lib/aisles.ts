@@ -42,12 +42,12 @@ const LEARNED: [RegExp, Aisle][] = [
 const EVERYDAY: [RegExp, Aisle][] = [
   ...MADE_INTO,
   [/tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli/i, "Pantry"],
-  [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
-  [/bröd|fralla|knäcke|limpa|bread|buns?\b/i, "Bakery"],
-  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|\bham\b|hamburg|fish\b/i, "Meat & Fish"],
+  [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|hamburgerost|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
+  [/bröd|fralla|knäcke|limpa|mjöl|bread|buns?\b|flour/i, "Bakery"],
+  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|\b(?!graham\b)[a-zåäö]*ham\b|hamburg|fish\b/i, "Meat & Fish"],
   [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
   [/glass\b|ice cream/i, "Frozen"],
-  [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
+  [/kaffe|\bte\b|pasta|\bris\b|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
   ...LEARNED,
 ];
 export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";

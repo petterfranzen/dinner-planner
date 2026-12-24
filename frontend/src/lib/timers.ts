@@ -6,16 +6,25 @@ export interface FoundTime {
   seconds: number;
 }
 
-const NUMBER = "(?:\\d+\\s+[1-3]\\/[2348]\\b|\\b[1-3]\\/[2348]\\b|(?:\\d+\\s?)?[½¼¾⅓⅔]|\\d+(?:[.,]\\d+)?)";
+// Few digits, so that a long run of them takes no time; findTimes drops a match that starts inside one.
+const NUMBER = "(?:\\d{1,4}\\s+[1-3]\\/[2348]\\b|\\b[1-3]\\/[2348]\\b|(?:\\d{1,4}\\s?)?[½¼¾⅓⅔]|\\d{1,4}(?:[.,]\\d{1,4})?)";
 const SECONDS = "sekunder|sekund|sek|seconds?|secs?";
 const MINUTES = "minuters?|minut|minutes?|mins?";
 const HOURS = "timmars?|timme|tim|hours?|hrs?|h";
 const END = "(?![a-zåäö])";
 const AND = "\\.?\\s*(?:(?:och|and|&)\\s*)?";
+/** The start of "20–25": the longer time counts. */
+const RANGE = `(?:${NUMBER}\\s*(?:-|–|till|to)\\s*)?`;
 
-/** "1 h 30 min" and "2 min 30 sek" are one time each, "20–25 minuter" is the longer one. */
+/** "1 h 30 min", "1 h 30–40 min", "1h30" and "2 min 30 sek" are one time each. */
 const TIME = new RegExp(
-  `(${NUMBER})\\s*(?:(${HOURS})${AND}(${NUMBER})\\s*(?:${MINUTES})${END}|(${MINUTES})${AND}(${NUMBER})\\s*(?:${SECONDS})${END}|(?:(?:-|–|till|to)\\s*(${NUMBER})\\s*)?(${SECONDS}|${MINUTES}|${HOURS})${END})`,
+  [
+    `(?<h>${NUMBER})\\s*(?:${HOURS})${AND}${RANGE}(?<hm>${NUMBER})\\s*(?:${MINUTES})${END}`,
+    `(?<m>${NUMBER})\\s*(?:${MINUTES})${AND}${RANGE}(?<ms>${NUMBER})\\s*(?:${SECONDS})${END}`,
+    // Minutes without a word: written together, or last in the sentence. Not "1 h 30 g smör".
+    `(?<c>\\d{1,2})\\s?h(?<cm>[0-5]\\d(?!\\d)${END}|\\s[0-5]\\d(?=[.,;:)!]\\s|[.)!]?\\s*$))`,
+    `${RANGE}(?<n>${NUMBER})\\s*(?<unit>${SECONDS}|${MINUTES}|${HOURS})${END}`,
+  ].join("|"),
   "gi",
 );
 
@@ -28,12 +37,14 @@ function valueOf(number: string): number {
 }
 
 export function findTimes(text: string): FoundTime[] {
-  return [...text.matchAll(TIME)].map((match) => {
-    const [all, first, , minutes, , seconds, last, unit] = match;
-    const each = !unit ? 0 : /^s/i.test(unit) ? 1 : /^m/i.test(unit) ? 60 : 3600;
-    const total = minutes ? valueOf(first) * 3600 + valueOf(minutes) * 60 : seconds ? valueOf(first) * 60 + valueOf(seconds) : valueOf(last ?? first) * each;
-    return { start: match.index, end: match.index + all.length, seconds: Math.round(total) };
-  });
+  return [...text.matchAll(TIME)]
+    .filter((match) => !/\d/.test(text.charAt(match.index - 1)))
+    .map((match) => {
+      const { h, hm, m, ms, c, cm, n, unit } = match.groups!;
+      const each = !unit ? 0 : /^s/i.test(unit) ? 1 : /^m/i.test(unit) ? 60 : 3600;
+      const total = h ? valueOf(h) * 3600 + valueOf(hm) * 60 : m ? valueOf(m) * 60 + valueOf(ms) : c ? Number(c) * 3600 + Number(cm) * 60 : valueOf(n) * each;
+      return { start: match.index, end: match.index + match[0].length, seconds: Math.round(total) };
+    });
 }
 
 /** About how long a recipe takes: the times it mentions, plus a little for the rest. Null when it mentions none. */
