@@ -18,9 +18,8 @@
 # needs access to anything on the host.
 #
 # Exits non-zero on any failure, and a failed or corrupt copy is never left
-# behind as a backup. The newest KEEP copies are kept (14 by default), and what a
-# restore saved goes when it is older than all of those. Only files named by this
-# script are ever deleted.
+# behind as a backup. The newest KEEP copies are kept (14 by default); only files
+# named like the script's own backups are ever rotated.
 #
 # Requires: docker, sha256sum, and read access to the stack's deploy/.env
 # (compose interpolates deploy/compose.yml, whose PUBLIC_URL and SESSION_SECRET
@@ -169,33 +168,18 @@ save_copy() {
   return "$ok"
 }
 
-# Delete all but the newest KEEP scheduled backups, never $1 (the one just made),
-# and the pre-restore copies older than the oldest one kept, so that nothing a
-# person deleted lives on in those. While there are fewer than KEEP, all stay.
-# Only exact names match: copies renamed by hand stay. The glob's order is oldest
-# first.
+# Delete all but the newest KEEP scheduled backups, never $1 (the one just made).
+# Only exact timestamp names match: copies kept by hand and pre-restore copies
+# stay. The glob's order is oldest first.
 rotate() {
-  local just_made="$1" d='[0-9]' f i excess saved name
-  local time="$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d"
-  local others=() before_restore=()
+  local just_made="$1" d='[0-9]' f i
+  local others=()
   shopt -s nullglob
-  for f in "$BACKUP_DIR/$DB_NAME".$time.bak; do
+  for f in "$BACKUP_DIR/$DB_NAME".$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d.bak; do
     [ "$f" = "$just_made" ] || others+=("$f")
   done
-  before_restore=("$BACKUP_DIR/$DB_NAME".pre-restore-$time-$d*.bak)
   shopt -u nullglob
-  excess=$((${#others[@]} - (KEEP - 1)))
-  for ((i = 0; i < excess; i++)); do rm -f "${others[i]}"; done
-  [ "$excess" -ge 0 ] || return 0
-
-  local oldest="${others[excess]:-$just_made}"
-  oldest="${oldest##*/"$DB_NAME".}"
-  for f in ${before_restore[@]+"${before_restore[@]}"}; do
-    name="${f##*/"$DB_NAME".pre-restore-}"
-    [[ "$name" =~ ^([0-9T-]{17})-[0-9]+\.bak$ ]] || continue
-    saved="${BASH_REMATCH[1]}"
-    if [[ "$saved" < "${oldest%.bak}" ]]; then rm -f "$f"; fi
-  done
+  for ((i = 0; i < ${#others[@]} - (KEEP - 1); i++)); do rm -f "${others[i]}"; done
 }
 
 cmd_backup() {

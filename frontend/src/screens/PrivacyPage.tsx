@@ -131,10 +131,9 @@ export function PrivacyPage() {
           <h2 id="backups">Backups</h2>
           <p>
             The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. It also keeps the
-            copies it made before the last 5 updates of the app. If a backup ever has to be put back, the database it replaced is
-            kept as long as the daily ones from that time. So when you delete something, photos too, it disappears from the live
-            database at once, but a copy may still sit in a backup taken before that. It is gone from those made before an update
-            after 5 more updates, and from the others after about two weeks.
+            copies it made before the last 5 updates of the app. So when you delete something, photos too, it disappears from the
+            live database at once, but a copy may still sit in a backup taken before that. It is gone from the daily ones after about
+            two weeks, and from the others after 5 more updates.
           </p>
         </section>
 
