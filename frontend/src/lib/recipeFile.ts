@@ -12,8 +12,17 @@ export interface FileRecipe {
   method: string;
   sourceUrl: string | null;
   photo: Blob | null;
+  /** The part of the photo a round picture should show. Not used yet. */
+  crop: Crop | null;
   /** What to look at before saving. */
   notes: string[];
+}
+
+/** A circle: its centre as a part of the width and height, its radius as a part of the shorter side (0.5 is the largest). */
+export interface Crop {
+  x: number;
+  y: number;
+  radius: number;
 }
 
 export const FORMAT = "dinner-planner-recipes";
@@ -54,6 +63,12 @@ function photoOf(value: unknown): Blob | null {
   }
 }
 
+function cropOf(value: unknown): Crop | null {
+  const { x, y, radius } = isObject(value) ? value : {};
+  const within = (part: unknown, most: number): part is number => typeof part === "number" && part >= 0 && part <= most;
+  return within(x, 1) && within(y, 1) && within(radius, 0.5) && radius > 0 ? { x, y, radius } : null;
+}
+
 async function recipeOf(value: unknown): Promise<FileRecipe> {
   const from = isObject(value) ? value : {};
   const title = oneLine(from.title);
@@ -69,7 +84,7 @@ async function recipeOf(value: unknown): Promise<FileRecipe> {
     link && !sourceUrl && "The link to where it came from isn't a web address, so it was left out.",
     from.photo && !photo && "The photo in the file can't be used.",
   ].filter((note): note is string => Boolean(note));
-  return { key: await keyOf([title, link, lines, method]), title, servings: serves ? (from.servings as number) : 4, ingredients: lines.join("\n"), method, sourceUrl, photo, notes };
+  return { key: await keyOf([title, link, lines, method]), title, servings: serves ? (from.servings as number) : 4, ingredients: lines.join("\n"), method, sourceUrl, photo, crop: photo && isObject(from.photo) ? cropOf(from.photo.crop) : null, notes };
 }
 
 export async function readRecipeFile(file: Blob): Promise<FileRecipe[]> {

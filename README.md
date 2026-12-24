@@ -185,7 +185,7 @@ household. The file is JSON, at most 150 MB and 500 recipes:
       "ingredients": ["3 dl vatten", "2 morötter", "salt"],
       "instructions": ["Koka morötterna.", "Mixa och salta."],
       "sourceUrl": "https://example.com/exempelsoppa",
-      "photo": { "type": "image/jpeg", "data": "<base64>" }
+      "photo": { "type": "image/jpeg", "data": "<base64>", "crop": { "x": 0.5, "y": 0.45, "radius": 0.4 } }
     }
   ]
 }
@@ -193,6 +193,11 @@ household. The file is JSON, at most 150 MB and 500 recipes:
 
 `instructions` may also be one text. `sourceUrl` and `photo` can be left out. A
 photo is JPEG, PNG or WebP, and is scaled down before it is sent.
+
+`crop` can be left out. It is the circle a round picture of the dish should show:
+`x` and `y` are its centre as parts of the width and height (0 to 1), and `radius`
+is a part of the shorter side (at most 0.5). Without it, or with other numbers, it
+is the largest circle in the middle. The app reads it but doesn't use or save it yet.
 
 Recipes are saved one at a time. Each gets a key made from its title, link,
 ingredients and method as they stand in the file, and a household holds a key only
