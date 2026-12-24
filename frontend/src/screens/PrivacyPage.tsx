@@ -39,7 +39,11 @@ export function PrivacyPage() {
               the file, such as the place, the time and the model, is removed;
             </li>
             <li>your weekly meal plans;</li>
-            <li>the pantry items you mark as &ldquo;have it&rdquo;.</li>
+            <li>the pantry items you mark as &ldquo;have it&rdquo;;</li>
+            <li>
+              what you tick on the shopping list, with the amount and the time, and what you write on it yourself. It is deleted
+              about 8 weeks after the week the list was for.
+            </li>
           </ul>
           <p>If you share a household, the app also stores who is in it and since when.</p>
           <p>
@@ -53,7 +57,7 @@ export function PrivacyPage() {
           <p>Nobody sees what you make unless you invite them or join them. If you do:</p>
           <ul>
             <li>
-              everyone in the household sees, changes and deletes the same recipes with their photos, weekly plans and pantry marks. Nobody else can open the photos. They also
+              everyone in the household sees, changes and deletes the same recipes with their photos, weekly plans, pantry marks and shopping lists. Nobody else can open the photos. They also
               see your display name, whether you sign in with Google or GitHub, and when you joined;
             </li>
             <li>
@@ -95,9 +99,8 @@ export function PrivacyPage() {
           <h2 id="device">Kept in your browser</h2>
           <p>
             So that the shopping list and your recipes work without a connection, this browser keeps a copy of them. It
-            also keeps what you tick or add on the shopping list and how much of it you had ticked, kitchen timers that
-            are running, recipes you haven&rsquo;t saved yet, and your choice of light or dark. What you tick and add there
-            is not sent to the server. Signing out removes all of it except the choice of light or dark. If you are signed
+            also keeps what you tick or write on the shopping list until the server has it, kitchen timers that
+            are running, recipes you haven&rsquo;t saved yet, and your choice of light or dark. Signing out removes all of it except the choice of light or dark. If you are signed
             out because a week has passed, it stays, so that an unsaved recipe is still there when you sign in again.
           </p>
           <p>
@@ -138,11 +141,11 @@ export function PrivacyPage() {
           <h2 id="delete">Deleting everything</h2>
           <p>
             Sign in, open your settings (the person at the top), and press <strong>Delete my account</strong>. That removes your
-            account and everything it owns &mdash; your recipes and their photos, meal plans, pantry marks and sessions &mdash; in one
+            account and everything it owns &mdash; your recipes and their photos, meal plans, pantry marks, shopping lists and sessions &mdash; in one
             step, and it cannot be undone. Signing out ends the session on this device.
           </p>
           <p>
-            If you share a household, you leave it. The recipes, photos, plans and pantry marks you share stay with the others, also the
+            If you share a household, you leave it. The recipes, photos, plans, pantry marks and shopping lists you share stay with the others, also the
             ones you added. If you had something of your own before you joined, it is removed. To take a shared recipe away for everyone, delete it first.
           </p>
         </section>

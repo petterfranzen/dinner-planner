@@ -146,6 +146,22 @@ describe("a recipe's picture", () => {
     expect([count("photo"), count("recipe_photo")]).toEqual([0, 0]);
   });
 
+  it("is refused when the account is deleted while it is sent", async () => {
+    const anna = await person("Anna");
+    const { id } = await add(anna, "Soup");
+    const body = Readable.from(
+      (async function* () {
+        yield jpeg.subarray(0, 1000);
+        expect((await anna.fetch("/api/auth/account", { method: "DELETE" })).status).toBeLessThan(300);
+        yield jpeg.subarray(1000);
+      })(),
+    );
+    const headers = { "content-type": "image/jpeg" };
+    const res = await anna.fetch(`/api/recipes/${id}/photo`, { method: "PUT", headers, body: Readable.toWeb(body), duplex: "half" } as RequestInit);
+    expect([res.status, await res.json()]).toEqual([401, { error: "Unauthorized" }]);
+    expect([count("user"), count("household"), count("photo")]).toEqual([0, 0, 0]);
+  });
+
   it("is only for the household, and follows its copies", async () => {
     const [anna, bo, cy] = [await person("Anna"), await person("Bo"), await person("Cy")];
     const { id } = await add(anna, "Soup");
@@ -270,6 +286,25 @@ describe("a picture that is refused", () => {
     process.env.MAX_PHOTO_BYTES_TOTAL = String(stored + 10);
     expect((await upload(bo, other.id, await flat(500, 500).jpeg().toBuffer())).status).toBe(429);
     expect((await bo.json(`/api/recipes/${other.id}`)).photo).not.toBeNull(); // the old one stays
+  });
+
+  it("not when the server is full but the picture adds nothing", async () => {
+    const anna = await person("Anna");
+    const [soup, pie] = [await add(anna, "Soup"), await add(anna, "Pie")];
+    await upload(anna, soup.id, await noise(900, 900).jpeg().toBuffer());
+    const full = db.prepare("SELECT bytes FROM photo").pluck().get() as number;
+    process.env.MAX_PHOTO_BYTES_TOTAL = String(full - 10); // as after the limit was lowered
+    const another = await noise(1000, 1000).jpeg().toBuffer();
+    const refused = await upload(anna, pie.id, another);
+    expect([refused.status, await refused.json()]).toEqual([429, { error: "This server has no room for more pictures." }]);
+    expect((await upload(anna, soup.id, another)).status).toBe(429); // larger
+    expect(db.prepare("SELECT bytes FROM photo").pluck().get()).toBe(full);
+
+    expect((await upload(anna, soup.id, jpeg)).status).toBe(200); // smaller, in place of the old one
+    process.env.MAX_PHOTO_BYTES_TOTAL = "1";
+    expect((await upload(anna, soup.id, jpeg)).status).toBe(200); // the same again
+    expect((await upload(anna, pie.id, jpeg)).status).toBe(200); // the same on another recipe
+    expect([count("photo"), count("recipe_photo")]).toEqual([1, 2]);
   });
 
   it("keeps even noise within the size of a stored picture", async () => {

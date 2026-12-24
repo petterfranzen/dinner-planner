@@ -112,15 +112,19 @@ const UNIT_ALIASES: Record<string, string> = {
   dash: "dash",
 };
 
+// "färsk eller fryst lax" is with the fresh fish, and so is "ej fryst lax".
+const FROZEN =
+  /^(?!.*(?:\b(?:ej|inte|icke|not|never)[\s-]+|\bo|un)(?:fryst|frozen))(?!(?=.*(?:färsk|fresh))(?=.*(?:\/|\b(?:eller|el|or)\b)).*(?:fryst|frozen)).*(?:fryst|frozen)/i;
+
 // Keyword -> shopping-list category. Checked in this order; first match
 // wins. Keyword based on purpose (no external ingredient database) so it
 // will misclassify unusual ingredients into "Other" - documented in the
 // README as a known v1 limitation.
-const CATEGORY_KEYWORDS: [string, string[]][] = [
+const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   // What a food is made into decides its aisle, not what is in it: these come before the
   // foods below. "fryst mozzarella" is in the freezer, "cheddarkorv" with the sausages.
   ["Pantry", ["frystork"]],
-  ["Frozen", ["frozen", "fryst"]],
+  ["Frozen", [FROZEN]],
   ["Bakery", ["korvbröd"]],
   ["Meat & Fish", ["korv", "sausage"]],
   ["Pantry", ["ravioli", "tortellini"]],
@@ -131,7 +135,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
       "carrot", "morot", "apple", "äpple", "lemon", "citron", "lime", "pepper",
       "paprika", "spinach", "spenat", "lettuce", "sallad", "cucumber", "gurka",
       "broccoli", "mushroom", "svamp", "basil", "basilika", "parsley", "persilja",
-      "dill", "chili", "ginger", "ingefära", "banana", "banan", "berr", "bär",
+      "dill", "chili", "ginger", "ingefära", "banana", "banan", "berr", "bär", " hallon ", " hallon,",
       "avocado", "zucchini", "squash", "cabbage", "kål", "leek", "purjolök",
       "celery", "selleri", "fruit", "frukt", "grönsak", "citrus", "apelsin", "orange",
     ],
@@ -149,8 +153,8 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     "Meat & Fish",
     [
       "chicken", "kyckling", "beef", "nötkött", "pork", "fläsk", "bacon",
-      "mince", "färs", "fish", "fisk", "salmon", "lax",
-      "shrimp", "räka", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
+      "mince", /färs(?!k)/, "fish", "fisk", "salmon", "lax",
+      "shrimp", "prawn", "räka", "räkor", "torsk", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
       "lamb", "lamm",
     ],
   ],
@@ -181,7 +185,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
 export function categorize(name: string): string {
   const n = ` ${name.toLowerCase()} `;
   for (const [category, keywords] of CATEGORY_KEYWORDS) {
-    if (keywords.some((k) => n.includes(k))) return category;
+    if (keywords.some((k) => (typeof k === "string" ? n.includes(k) : k.test(n)))) return category;
   }
   return "Other";
 }

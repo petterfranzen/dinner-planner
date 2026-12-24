@@ -104,6 +104,11 @@ describe("categorize", () => {
     expect(categorize("ricottaravioli")).toBe("Pantry");
     expect(categorize("fryst mozzarella")).toBe("Frozen");
     expect(categorize("frysta ärtor")).toBe("Frozen");
+    expect(categorize("frysta räkor eller kräftstjärtar")).toBe("Frozen");
+    for (const name of ["färsk eller fryst lax", "ej fryst lax", "ofryst lax", "fresh or frozen salmon", "salmon, never frozen"]) expect(categorize(name)).toBe("Meat & Fish");
+    for (const name of ["hallon, färska eller frysta", "blåbär (frysta el. färska)", "fresh/frozen blueberries"]) expect(categorize(name)).toBe("Produce");
+    for (const name of ["Färska räkor", "färska eller frysta räkor", "färsk torsk"]) expect(categorize(name)).toBe("Meat & Fish");
+    for (const name of ["Färsk/fryst spenat", "frozen or fresh spinach"]) expect(categorize(name)).toBe("Produce");
     expect(categorize("frystorkad lök")).toBe("Pantry");
     expect(categorize("ricotta")).toBe("Dairy");
   });

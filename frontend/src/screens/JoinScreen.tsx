@@ -132,7 +132,7 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
         </div>
         <div>
           <dt>You will share</dt>
-          <dd>Every recipe ({recipeCount} there now), the week and what is at home, so your shopping lists match. Everyone can change and delete them. Ticks and things you add to the list yourself stay on your own phone.</dd>
+          <dd>Every recipe ({recipeCount} there now), the week, the shopping list and what is at home. Everyone can change and delete them.</dd>
         </div>
         <div>
           <dt>They will see</dt>

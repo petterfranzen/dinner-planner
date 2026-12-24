@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, type AuthUser } from "../api/client";
 import { unsaved } from "../kitchen/draft";
 import { dropInvitation } from "../lib/invitation";
+import { sendLast } from "../kitchen/ticks";
 import { clearScope } from "../lib/store";
 import { applyTheme, currentTheme, type Theme } from "../ui/theme";
 import { listNames, othersIn, useHousehold } from "../kitchen/household";
@@ -86,7 +87,7 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
         </li>
         {user && (
           <li>
-            <button onClick={() => leave(api.logout(), "Sign out failed, please try again.")}>
+            <button onClick={() => leave(sendLast().then(api.logout), "Sign out failed, please try again.")}>
               <Icon name="arrow" />
               <span>
                 Sign out

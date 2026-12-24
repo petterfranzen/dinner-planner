@@ -1,4 +1,5 @@
-import { expect, test } from "./kitchen";
+import type { Page } from "@playwright/test";
+import { expect, NOW, test, WEEK, type Server } from "./kitchen";
 
 test("things are ticked in the shop, also without a connection", async ({ page, context }) => {
   await page.goto("/shopping");
@@ -32,4 +33,172 @@ test("what is at home leaves the list, and a refused mark comes back", async ({ 
   await expect(page.getByRole("checkbox", { name: /^Potatis/ })).not.toBeChecked();
   await page.getByRole("button", { name: "Back to the list" }).click();
   await expect(page.getByText("At home already: citron, salt")).toBeVisible();
+});
+
+const WEEKS_STATE = "/api/shopping-list/state";
+const sent = (server: Server) => server.writes.filter((w) => w.path === WEEKS_STATE).flatMap((w) => w.body.ops);
+const basket = (page: Page) => page.locator(".basket");
+
+test("two people in the shop see each other's ticks and things", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await page.getByLabel("Add something else").fill("2 l mjölk");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => server.shop.items).toMatchObject([{ text: "2 l mjölk", ticked: false }]);
+  expect(server.shop).toMatchObject({ ticks: ["potatis"], bought: { potatis: [{ quantity: 900, unit: "g" }] } });
+
+  // The other one takes the milk, and thinks of something more.
+  server.shop.items[0].ticked = true;
+  server.shop.items.push({ id: "00000000-0000-4000-8000-000000000001", text: "Kaffe", ticked: false });
+  server.shop.ticks = ["citron"];
+  await page.clock.runFor(21_000);
+  await expect(basket(page)).toContainText("Mjölk");
+  await expect(basket(page)).toContainText("Citron");
+  await expect(basket(page)).not.toContainText("Potatis");
+  await page.getByRole("checkbox", { name: /^Kaffe/ }).click();
+  await page.getByRole("button", { name: "Remove Kaffe" }).click();
+  await expect(page.getByText("Kaffe")).toHaveCount(0);
+  await expect.poll(() => server.shop.items.map((item) => item.text)).toEqual(["2 l mjölk"]);
+});
+
+test("what was tapped without a connection is sent when it is back, also after a reload and on another page", async ({ page, server, context }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toBeVisible();
+  server.answers[`POST ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await page.getByRole("checkbox", { name: /^Citron/ }).click();
+  await basket(page).getByRole("checkbox", { name: /^Citron/ }).click();
+  await page.getByLabel("Add something else").fill("Kaffe");
+  await page.keyboard.press("Enter");
+  await page.goto("/recipes");
+  await expect.poll(() => server.writes.length).toBeGreaterThan(3);
+  expect(server.shop.ticks).toEqual([]);
+  await context.setOffline(true);
+  delete server.answers[`POST ${WEEKS_STATE}`];
+  server.writes.length = 0;
+  await context.setOffline(false);
+  await expect.poll(() => server.shop.ticks).toEqual(["potatis"]);
+  expect(server.shop.items.map((item) => item.text)).toEqual(["Kaffe"]);
+  // One tap for each thing, with the time of the tap.
+  expect(sent(server)).toHaveLength(3);
+  for (const op of sent(server)) expect(Math.abs(op.at - NOW.getTime())).toBeLessThan(60_000);
+  server.writes.length = 0;
+  await page.clock.runFor(41_000);
+  expect(server.writes).toEqual([]);
+});
+
+test("one thing the server refuses doesn't hold up the rest", async ({ page, server }) => {
+  await page.route(`**${WEEKS_STATE}*`, async (route) => {
+    const ops = route.request().postDataJSON()?.ops ?? [];
+    if (ops.some((op: { text?: string }) => op.text === "Kaffe")) await route.fulfill({ status: 429, json: { error: "The shopping list is full.", full: true } });
+    else await route.fallback();
+  });
+  await page.addInitScript((week) => {
+    if (sessionStorage.seeded) return;
+    sessionStorage.seeded = "1";
+    localStorage.setItem(`dinner:u1:added:${week}`, '["Te","Kaffe","Bröd"]');
+  }, WEEK);
+  await page.goto("/shopping");
+  await expect(page.getByText("The shopping list is full.")).toBeVisible();
+  await expect.poll(() => server.shop.items.map((item) => item.text)).toEqual(["Te", "Bröd"]);
+  await expect(page.getByRole("checkbox", { name: "Kaffe" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Bröd" })).toBeVisible();
+});
+
+test("what an older version kept in the browser moves to the server once", async ({ page, server }) => {
+  await page.addInitScript((week) => {
+    if (sessionStorage.seeded) return;
+    sessionStorage.seeded = "1";
+    localStorage.setItem(`dinner:u1:added:${week}`, '["2 l mjölk","Kaffe"]');
+    localStorage.setItem(`dinner:u1:ticked:${week}`, '{"potatis":[{"quantity":500,"unit":"g"}],"added Kaffe":[]}');
+    localStorage.setItem("dinner:u1:added:2026-10-26", '["Old"]');
+  }, WEEK);
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toContainText("500 g already in the basket");
+  await expect(basket(page)).toContainText("Kaffe");
+  await expect.poll(() => server.shop.items.length).toBe(2);
+  // The oldest time there is, so that nothing anybody tapped since is undone.
+  expect(sent(server).map((op) => op.at)).toEqual([1, 1, 1]);
+  await page.reload();
+  await expect(basket(page)).toContainText("Kaffe");
+  expect(sent(server)).toHaveLength(3);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /added:|ticked:/.test(key)))).toEqual([]);
+});
+
+test("the list comes also from a server that doesn't keep ticks yet", async ({ page, server }) => {
+  for (const method of ["GET", "POST"]) server.answers[`${method} ${WEEKS_STATE}`] = { status: 404, json: { error: "Not found" } };
+  await page.goto("/shopping");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await page.reload();
+  await expect(basket(page)).toContainText("Potatis");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("taps still waiting go to the household one is leaving, and before signing out", async ({ page, server }) => {
+  server.answers[`POST ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.goto("/shopping");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await expect(basket(page)).toContainText("Potatis");
+  await expect.poll(() => server.writes.length).toBe(1);
+  delete server.answers[`POST ${WEEKS_STATE}`];
+  server.answers["POST /api/auth/logout"] = { json: { ok: true } };
+  await page.getByRole("button", { name: /settings|account/i }).click();
+  await page.getByRole("button", { name: /^Sign out/ }).click();
+  await expect.poll(() => server.writes.map((w) => w.path)).toEqual([WEEKS_STATE, WEEKS_STATE, "/api/auth/logout"]);
+  expect(server.shop.ticks).toEqual(["potatis"]);
+});
+
+test("what waited on this phone while the person joined a household on another one is dropped, and it says so", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("dinner:u1:household"))).toBe('{"id":1}');
+  for (const method of ["GET", "POST"]) server.answers[`${method} ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.getByLabel("Add something else").fill("Hemligt");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("checkbox", { name: "Hemligt" })).toBeVisible();
+
+  server.shop = { household: 2, ticks: [], bought: {}, items: [{ id: "00000000-0000-4000-8000-000000000001", text: "Kaffe", ticked: false }] };
+  for (const method of ["GET", "POST"]) delete server.answers[`${method} ${WEEKS_STATE}`];
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("You are in another household now.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Kaffe" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Hemligt" })).toHaveCount(0);
+  expect(server.shop.items.map((item) => item.text)).toEqual(["Kaffe"]);
+
+  // From here on it is the new household's list.
+  await page.getByRole("checkbox", { name: "Kaffe" }).click();
+  await expect.poll(() => server.shop.items).toMatchObject([{ text: "Kaffe", ticked: true }]);
+  server.writes.length = 0;
+  await page.clock.runFor(41_000);
+  expect(server.writes).toEqual([]);
+});
+
+test("a tap that is still on its way when the person joins doesn't land in the new household", async ({ page, server }) => {
+  await page.goto("/shopping");
+  server.answers[`POST ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.getByLabel("Add something else").fill("Hemligt");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => server.writes.length).toBeGreaterThan(0);
+  delete server.answers[`POST ${WEEKS_STATE}`];
+
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  const arrived: { status: number; household: number }[] = [];
+  await page.route(`**${WEEKS_STATE}*`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.fallback();
+  });
+  await page.goto("/join#good-token");
+  page.on("response", (res) => {
+    if (res.request().method() === "POST" && res.url().includes(WEEKS_STATE)) arrived.push({ status: res.status(), household: res.request().postDataJSON().household });
+  });
+  await page.getByRole("button", { name: "Join the household" }).click();
+  await page.clock.runFor(4_500);
+  await expect(page.getByText("You now plan together with Alex Prov and Mika.")).toBeVisible();
+  letGo();
+  await expect.poll(() => arrived).toEqual([{ status: 409, household: 1 }]);
+  await page.goto("/shopping");
+  await expect(page.getByLabel("Add something else")).toBeVisible();
+  await expect(page.getByText("Hemligt")).toHaveCount(0);
+  expect(server.shop.items).toEqual([]);
 });

@@ -95,6 +95,8 @@ test("the settings say who shares, and nobody can take someone else out", async 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByText("You plan together with Alex Prov.")).toBeVisible();
   await expect(page.locator(".members")).toContainText("Alex Prov GitHub");
+  await expect(page.getByText("What one of you ticks or adds to the list, everyone sees.")).toBeVisible();
+  await expect(page.getByText(/each phone/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /remove/i })).toHaveCount(0);
   await page.getByRole("button", { name: "Delete my account" }).click();
   await expect(page.getByRole("alert")).toContainText("stay with Alex Prov");

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
-import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping } from "../kitchen/shopping";
-import { AISLE_NAME, AISLES, type Row } from "../lib/aisles";
+import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
+import { loadTicks } from "../kitchen/ticks";
+import { AISLE_NAME, AISLES } from "../lib/aisles";
 import { useFoodUses } from "../kitchen/uses";
 import { cap, count } from "../lib/text";
 import { Loose } from "../plate/Loose";
@@ -31,12 +32,17 @@ export function ShoppingScreen() {
         (error) => setTrouble(error instanceof ApiError ? "failed" : "offline"),
       );
     void load();
+    // Someone else in the household may be in the same shop.
+    const others = setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void loadTicks(week).catch(() => {});
+    }, 20_000);
     const lost = () => setTrouble("offline");
     const look = () => document.visibilityState === "visible" && void load();
     window.addEventListener("online", load);
     window.addEventListener("offline", lost);
     document.addEventListener("visibilitychange", look);
     return () => {
+      clearInterval(others);
       window.removeEventListener("online", load);
       window.removeEventListener("offline", lost);
       document.removeEventListener("visibilitychange", look);
@@ -48,9 +54,9 @@ export function ShoppingScreen() {
   const left = inStore.filter((row) => !ticked(row));
   const basket = inStore.filter(ticked);
   const atHome = all.filter(home);
-  const listed = checking ? all.filter((row) => !row.key.startsWith("added ")) : left;
+  const listed = checking ? all.filter((row) => !row.own) : left;
 
-  const row = (item: Row, on: boolean, press: () => void) => (
+  const row = (item: ShopRow, on: boolean, press: () => void) => (
     <li key={item.key} data-on={on || undefined}>
       <button role="checkbox" aria-checked={on} onClick={press}>
         <span className="item-name">
@@ -63,8 +69,8 @@ export function ShoppingScreen() {
           <Icon name={checking ? "home" : "check"} size={20} />
         </span>
       </button>
-      {item.key.startsWith("added ") && on && (
-        <button className="item-remove" aria-label={`Remove ${item.name}`} onClick={() => removeItem(week, item.key)}>
+      {item.own && on && (
+        <button className="item-remove" aria-label={`Remove ${item.name}`} onClick={() => removeItem(week, item.own!)}>
           <Icon name="close" size={18} />
         </button>
       )}
@@ -112,7 +118,7 @@ export function ShoppingScreen() {
       )}
       {rows && offline && (
         <p className="notice" role="status">
-          <Icon name="offline" size={20} /> No connection. The list still works, and ticks are kept on this phone.
+          <Icon name="offline" size={20} /> No connection. The list still works, and what you tick is sent when the connection is back.
         </p>
       )}
       {checking && <p className="lead">Tap what you already have. It leaves the list, this week and the next, until you tap it again.</p>}
@@ -186,7 +192,7 @@ export function ShoppingScreen() {
   );
 }
 
-function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: Row[]; partly: (row: Row) => string; onClose: () => void }) {
+function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: ShopRow[]; partly: (row: ShopRow) => string; onClose: () => void }) {
   const text = AISLES.flatMap((aisle) => {
     const here = rows.filter((row) => row.aisle === aisle);
     return here.length ? [AISLE_NAME[aisle], ...here.map((row) => `- ${row.name}${row.amount ? ` (${row.amount}${partly(row) && `, ${partly(row)} already in the basket`})` : ""}`), ""] : [];

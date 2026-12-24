@@ -82,6 +82,28 @@ export interface Invitation {
   alreadyMember: boolean;
 }
 
+/** An amount something had when it was ticked. */
+interface Bought {
+  quantity: number | null;
+  unit: string | null;
+}
+
+/** What is ticked and written on one week's list, for the whole household. */
+export interface ShoppingState {
+  /** Whose list it is; null when there is no login. */
+  household: number | null;
+  weekStartDate: string;
+  ticks: string[];
+  bought?: Record<string, Bought[]>;
+  items: { id: string; text: string; ticked: boolean }[];
+}
+
+/** One tap on the list. `at` is when, in milliseconds. */
+export type ShoppingOp =
+  | { type: "tick"; key: string; ticked: boolean; bought?: Bought[]; at: number }
+  | { type: "item"; id: string; text: string; ticked: boolean; at: number }
+  | { type: "removeItem"; id: string; at: number };
+
 export interface ShoppingListItem {
   name: string;
   quantity: number | null;

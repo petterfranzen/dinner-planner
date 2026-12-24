@@ -12,6 +12,7 @@ import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
 import { pantryRouter } from "./routes/pantryRoute.js";
+import { removeOldShopping } from "./services/shoppingState.js";
 import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 import { requestBodyLimit } from "./bodyLimit.js";
 
@@ -57,6 +58,8 @@ export function createApp(): express.Express {
 
   // Open: they do their own authentication.
   app.use(authRouter(login));
+
+  removeOldShopping();
 
   // Every other /api route. With a login: a session or the API_TOKEN. Without:
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.
@@ -120,7 +123,8 @@ export function createApp(): express.Express {
     const status = (err as { status?: number; statusCode?: number })?.status ??
       (err as { statusCode?: number })?.statusCode;
     if (typeof status === "number" && status >= 400 && status < 500) {
-      res.status(status).json({ error: status === 413 ? "Request body too large" : "Bad request" });
+      const messages: Record<number, string> = { 401: "Unauthorized", 413: "Request body too large" };
+      res.status(status).json({ error: messages[status] ?? "Bad request" });
       return;
     }
     console.error(err);

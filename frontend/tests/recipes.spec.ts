@@ -176,6 +176,14 @@ test("where the server keeps photos, one is added and removed", async ({ page, s
   expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/3/photo", "DELETE /api/recipes/3/photo"]);
 });
 
+test("a photo that a server in front finds too large gets a readable answer", async ({ page, server }) => {
+  server.recipes[2].photo = null;
+  await page.goto("/recipes/3");
+  await page.route("**/api/recipes/3/photo", (route) => route.fulfill({ status: 413, contentType: "text/html", body: "<h1>413</h1>" }));
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await expect(page.getByText("That is too large to send.")).toBeVisible();
+});
+
 test("a change starts from the newest version, and says when someone else changed it meanwhile", async ({ page, server }) => {
   await page.goto("/recipes/3"); // now there is a copy on this device
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pannkakor");

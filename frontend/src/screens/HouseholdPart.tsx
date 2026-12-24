@@ -100,8 +100,8 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
         <>
           <p className="quiet small">
             {others.length > 0
-              ? "You share recipes, the week and what is at home, so your shopping lists match. Ticks and things you add to the list yourself stay on each phone."
-              : "Plan with someone: you then share recipes, the week and what is at home."}
+              ? "You share recipes, the week, what is at home and the shopping list. What one of you ticks or adds to the list, everyone sees."
+              : "Plan with someone: you then share recipes, the week, what is at home and the shopping list."}
           </p>
           <button className="btn soft" disabled={busy} onClick={() => void invite()}>
             <Icon name="people" size={20} /> Invite someone
@@ -132,7 +132,7 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
               </p>
             ) : (
               <p>
-                <strong>Leave the household?</strong> You get copies of the shared recipes. The week and what is at home stay with {listNames(others)}. If you
+                <strong>Leave the household?</strong> You get copies of the shared recipes. The week, the shopping list and what is at home stay with {listNames(others)}. If you
                 came here by invitation, what you had before comes back. To return you need a new invitation.
               </p>
             )}

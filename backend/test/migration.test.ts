@@ -195,6 +195,8 @@ describe("rolling back from households to the version before", () => {
       INSERT INTO recipe (id, user_id, title) VALUES (101, 1, 'Shared soup'), (102, 2, 'Bo alone');
       INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, recipe_id) VALUES (1, '2026-11-02', 1, 101), (2, '2026-11-02', 1, 102);
       INSERT INTO user_pantry_have (user_id, name) VALUES (1, 'salt'), (2, 'salt');
+      INSERT INTO shopping_tick (user_id, week_start_date, key, ticked, at) VALUES (1, '2026-11-02', 'salt', 1, 1);
+      INSERT INTO shopping_item (user_id, week_start_date, item_id, text, ticked, at) VALUES (1, '2026-11-02', 'x', 'Coffee', 0, 1);
     `);
     return db;
   }
@@ -225,6 +227,9 @@ describe("rolling back from households to the version before", () => {
       { user_id: 2, recipe_id: 102 },
     ]);
     expect(db.prepare("SELECT COUNT(*) FROM user_pantry_have").pluck().get()).toBe(2);
+    for (const table of ["shopping_tick", "shopping_item"]) {
+      expect(db.prepare(`SELECT user_id FROM ${table}`).pluck().all()).toEqual([owner]);
+    }
     // Nobody else is in the other one, so it goes with its person.
     db.prepare("DELETE FROM user WHERE id = ?").run(2);
     expect(titles(db, 2)).toEqual([]);

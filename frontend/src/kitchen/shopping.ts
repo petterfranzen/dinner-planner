@@ -1,58 +1,65 @@
 import { api } from "../api/client";
-import { AISLES, amountOf, atHome, guessAisle, toRows, type Part, type Row } from "../lib/aisles";
+import { AISLES, amountOf, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
 import { read, useStored, write } from "../lib/store";
+import { loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
 import { toast } from "../ui/toast";
 import type { ShoppingListItem } from "../types";
 
 const NO_NAMES: string[] = [];
 
-/** What was ticked, with the amounts at the time. Older versions kept only the names. */
-type Ticks = Record<string, Part[]>;
-const NO_TICKS: Ticks = {};
-const ticksOf = (kept: Ticks | string[]): Ticks => (Array.isArray(kept) ? Object.fromEntries(kept.map((key) => [key, []])) : kept);
+/** A row of the list. What someone wrote themselves has `own`. */
+export type ShopRow = Row & { own?: OwnItem };
 
-/**
- * The list and the pantry come from the server. Ticks and things added by hand
- * have no place there yet, so they stay in this browser (docs/redesign.md).
- */
+/** The list, what is at home, and what is ticked. The list itself comes also when the ticks don't. */
 export async function loadShopping(week: string): Promise<void> {
-  const [{ items }, { names }] = await Promise.all([api.getShoppingList(week), api.getPantry()]);
+  const ticks = loadTicks(week).catch(() => {});
+  const [{ items }, { names }] = await Promise.all([api.getShoppingList(week), api.getPantry(), ticks]);
   write(`list:${week}`, items);
   write("pantry", names);
 }
 
+const keyOf = (row: Row) => row.key.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
+
+function ownRow(own: OwnItem): ShopRow {
+  const { quantity, unit, name } = parseLine(own.text);
+  const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
+  return { ...(row ?? { name, aisle: "Other" as const, parts: [] }), key: `own ${own.id}`, amount: formatAmount(quantity, unit), own };
+}
+
 export function useShopping(week: string) {
   const [items] = useStored<ShoppingListItem[] | null>(`list:${week}`, null);
-  const [added] = useStored<string[]>(`added:${week}`, NO_NAMES);
-  const ticks = ticksOf(useStored<Ticks | string[]>(`ticked:${week}`, NO_TICKS)[0]);
   const [pantry] = useStored<string[]>("pantry", NO_NAMES);
-  const extra: Row[] = added.map((line) => {
-    const { quantity, unit, name } = parseLine(line);
-    const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
-    return { ...(row ?? { name, aisle: "Other" as const, parts: [] }), key: `added ${line}`, amount: formatAmount(quantity, unit) };
-  });
-  const rows = items && [...toRows(items), ...extra].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name, "sv"));
-  const bought = (row: Row) => (Object.hasOwn(ticks, row.key) ? ticks[row.key] : null);
-  const ticked = (row: Row) => bought(row) !== null && !needsMore(bought(row)!, row.parts);
+  const { ticks, items: written } = useTicks(week);
+  const all: ShopRow[] | null = items && [...toRows(items), ...written.map(ownRow)];
+  const rows = all && all.sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name, "sv"));
+  const bought = (row: ShopRow) => (row.own ? null : ticks.get(keyOf(row)));
+  const ticked = (row: ShopRow) => {
+    if (row.own) return row.own.ticked;
+    const had = bought(row);
+    return had !== undefined && had !== null && !needsMore(had, row.parts);
+  };
   /** What is in the basket of something the plan now wants more of: "600 g". */
-  const partly = (row: Row) => (ticked(row) ? "" : amountOf(bought(row) ?? []));
-  return { rows, ticked, partly, pantry, home: (row: Row) => !row.key.startsWith("added ") && atHome(pantry, row.name) };
+  const partly = (row: ShopRow) => (ticked(row) ? "" : amountOf(bought(row) ?? []));
+  return { rows, ticked, partly, pantry, home: (row: ShopRow) => !row.own && atHome(pantry, row.name) };
 }
 
 /** Puts a row in the basket with the amount it has now, or takes it out. */
-export function setTick(week: string, row: Row, on: boolean): void {
-  const { [row.key]: _, ...others } = ticksOf(read<Ticks | string[]>(`ticked:${week}`, NO_TICKS));
-  write(`ticked:${week}`, on ? { ...others, [row.key]: row.parts } : others);
+export function setTick(week: string, row: ShopRow, ticked: boolean): void {
+  const at = Date.now();
+  if (row.own) tapped(week, { type: "item", id: row.own.id, text: row.own.text, ticked, at });
+  else tapped(week, { type: "tick", key: keyOf(row), ticked, ...(ticked && { bought: row.parts.slice(0, 20) }), at });
 }
 
 export function addItem(week: string, line: string): void {
-  const added = read(`added:${week}`, NO_NAMES);
-  if (line.trim() && !added.includes(line.trim())) write(`added:${week}`, [...added, line.trim()]);
+  const text = line.trim();
+  if (!text) return;
+  // Written again: it is needed again, not twice.
+  const same = ownItems(week).find((item) => item.text === text);
+  if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text, ticked: false, at: Date.now() });
 }
 
-export const removeItem = (week: string, key: string) =>
-  write(`added:${week}`, read(`added:${week}`, NO_NAMES).filter((line) => `added ${line}` !== key));
+export const removeItem = (week: string, own: OwnItem) => tapped(week, { type: "removeItem", id: own.id, at: Date.now() });
 
 /** Marks a food as at home, or takes the mark back. */
 export async function toggleHome(name: string): Promise<void> {

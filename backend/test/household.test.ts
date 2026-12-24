@@ -480,6 +480,182 @@ describe("two people at once", () => {
   });
 });
 
+describe("the shopping list's ticks and own items", () => {
+  const monday = (weeks = 0) => {
+    const day = new Date(Date.now() + weeks * 7 * 86_400_000);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    return day.toISOString().slice(0, 10);
+  };
+  const url = (week = monday()) => `/api/shopping-list/state?week=${week}`;
+  const householdOf = async (who: Browser): Promise<number | null> => (await who.json(url())).household;
+  const send = async (who: Browser, ops: unknown, week?: string, household?: unknown) =>
+    who.fetch(url(week), post({ household: household === undefined ? await householdOf(who) : household, ops }));
+  const tick = (key: string, at: number, ticked = true, extra: object = {}) => ({ type: "tick", key, ticked, at, ...extra });
+  const item = (id: string, text: string, at: number, ticked = false) => ({ type: "item", id, text, ticked, at });
+  const remove = (id: string, at: number) => ({ type: "removeItem", id, at });
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const EMPTY = { household: expect.any(Number), weekStartDate: monday(), ticks: [], bought: {}, items: [] };
+
+  it("are the same for everyone in the household, week by week", async () => {
+    const { anna, bo } = await shared();
+    expect(await anna.json(url())).toEqual(EMPTY);
+    const bought = [{ quantity: 2, unit: "dl" }, { quantity: null, unit: null }];
+    const after = await (await send(anna, [
+      tick("mjölk", 5, true, { bought }), tick("__proto__", 5), item(uuid(2), " Toapapper ", 6), item(uuid(1), "Kaffe", 7, true),
+    ])).json();
+    expect(after).toEqual({
+      household: expect.any(Number),
+      weekStartDate: monday(),
+      ticks: ["mjölk", "__proto__"],
+      bought: { mjölk: bought },
+      items: [{ id: uuid(2), text: "Toapapper", ticked: false }, { id: uuid(1), text: "Kaffe", ticked: true }],
+    });
+    expect(await bo.json(url())).toEqual(after);
+    expect(await bo.json(url(monday(1)))).toEqual({ ...EMPTY, weekStartDate: monday(1) });
+    expect(await (await person("Cy")).json(url())).toEqual(EMPTY);
+  });
+
+  it("end up the same in whatever order the taps arrive, and however often", async () => {
+    const ops = [
+      tick("salt", 10), tick("salt", 20, false), tick("ris", 10, false), tick("ris", 20),
+      item(uuid(1), "Kaf", 10), item(uuid(1), "Kaffe", 30, true), item(uuid(1), "Kaff", 20),
+      item(uuid(2), "Te", 10), remove(uuid(2), 20), item(uuid(2), "Te igen", 30),
+    ];
+    const expected = { ...EMPTY, ticks: ["ris"], items: [{ id: uuid(1), text: "Kaffe", ticked: true }] };
+    const anna = await person("Anna");
+    const bo = await person("Bo");
+    for (const op of ops) await send(anna, [op]);
+    expect(await anna.json(url())).toEqual(expected);
+    expect((await send(bo, [...ops].reverse())).status).toBe(200);
+    expect(await (await send(bo, ops)).json()).toEqual(expected);
+    // Nothing is kept of what a removed item said.
+    expect(db.prepare("SELECT DISTINCT text FROM shopping_item WHERE removed = 1").pluck().all()).toEqual([""]);
+  });
+
+  it("treat a time in the future as now, so that a wrong clock doesn't win for ever", async () => {
+    const anna = await person("Anna");
+    await send(anna, [tick("salt", Date.now() + 86_400_000)]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await send(anna, [tick("salt", Date.now(), false)]);
+    expect(await anna.json(url())).toEqual(EMPTY);
+  });
+
+  it("refuse what isn't right, and then store nothing of it", async () => {
+    const anna = await person("Anna");
+    const good = tick("salt", 1);
+    const bad: unknown[] = [
+      undefined, {}, "x", Array(201).fill(good), [null], [{ type: "other", at: 1 }],
+      [tick("", 1)], [tick("  ", 1)], [tick("x".repeat(201), 1)], [tick("a\0b", 1)], [tick("salt", -1)], [tick("salt", 1.5)],
+      [{ ...good, at: "1" }], [{ ...good, ticked: 1 }], [{ ...good, bought: {} }], [{ ...good, bought: [{ quantity: "1", unit: null }] }],
+      [{ ...good, bought: [{ quantity: 1, unit: "x".repeat(1000) }] }], [{ ...good, bought: Array(21).fill({ quantity: 1, unit: null }) }],
+      [item("1", "Kaffe", 1)], [item(uuid(1), " ", 1)], [item(uuid(1), "x".repeat(201), 1)], [remove("1", 1)],
+    ];
+    for (const ops of bad) {
+      const mixed = Array.isArray(ops) && ops.length < 200 ? [good, ...ops] : ops;
+      const res = await send(anna, mixed);
+      expect({ ops, status: res.status }).toEqual({ ops, status: 400 });
+      expect(await res.json()).toEqual({ error: expect.any(String) });
+    }
+    expect((await send(anna, [good], "2026-02-31")).status).toBe(400);
+    expect((await send(anna, [good], monday(-9))).status).toBe(400);
+    expect(count("shopping_tick") + count("shopping_item")).toBe(0);
+    expect((await send(anna, [])).status).toBe(200);
+  });
+
+  it("have limits, and a full list can still be made shorter", async () => {
+    const anna = await person("Anna");
+    const many = (length: number, make: (n: number) => object) => Array.from({ length }, (_, n) => make(n));
+    expect((await send(anna, many(200, (n) => item(uuid(n), `Thing ${n}`, 1)))).status).toBe(200);
+    const full = await send(anna, [tick("salt", 1), item(uuid(200), "One more", 1)]);
+    expect(full.status).toBe(429);
+    expect(await full.json()).toEqual({ error: expect.stringContaining("full"), full: true });
+    expect((await anna.json(url())).ticks).toEqual([]); // all or nothing
+    expect((await send(anna, [remove(uuid(0), 2), item(uuid(200), "One more", 2)])).status).toBe(200);
+
+    for (let from = 0; from < 500; from += 100) await send(anna, many(100, (n) => tick(`key ${from + n}`, 1)));
+    expect((await send(anna, [tick("one more", 1)])).status).toBe(429);
+    expect((await send(anna, [tick("key 0", 2, false)])).status).toBe(200);
+    expect((await send(anna, [tick("one more", 2)])).status).toBe(200);
+
+    // What was taken back leaves a trace, and there is a limit to those too.
+    let status = 200;
+    for (let from = 0; status === 200 && from < 4000; from += 200) {
+      ({ status } = await send(anna, many(200, (n) => tick(`gone ${from + n}`, 1, false))));
+    }
+    expect(status).toBe(429);
+    expect(count("shopping_tick") + count("shopping_item")).toBeLessThanOrEqual(2000);
+    expect((await send(anna, [remove(uuid(1), 3)])).status).toBe(200);
+  }, 20_000);
+
+  it("stay with the household, and go with the last one in it", async () => {
+    const { anna, bo } = await shared();
+    await send(anna, [tick("salt", 1), item(uuid(1), "Kaffe", 1)]);
+    const before = await anna.json(url());
+    await leave(anna);
+    expect(await anna.json(url())).toEqual(EMPTY);
+    expect(await bo.json(url())).toEqual(before);
+    expect((await bo.fetch("/api/auth/account", DELETE)).status).toBe(200);
+    expect(count("shopping_tick") + count("shopping_item")).toBe(0);
+  });
+
+  it("are refused when they were made in another household", async () => {
+    const { anna, bo } = await shared();
+    const cy = await person("Cy");
+    const [ours, cys] = [await householdOf(anna), await householdOf(cy)];
+    expect(await householdOf(bo)).toBe(ours);
+    expect(cys).not.toBe(ours);
+    const secret = [item(uuid(1), "Hemligt", 1), tick("salt", 1)];
+    const refusedAs = async (who: Browser, household: unknown) => {
+      const res = await send(who, secret, undefined, household);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: expect.any(String), moved: true });
+    };
+
+    // Joined on another device while these waited on the phone.
+    expect((await join(cy, (await invite(anna)).token)).status).toBe(200);
+    await refusedAs(cy, cys);
+    await refusedAs(cy, null);
+    expect(await anna.json(url())).toEqual({ ...EMPTY, household: ours });
+    for (const household of ["1", 1.5, {}, false]) expect((await send(cy, secret, undefined, household)).status).toBe(400);
+    expect((await cy.fetch(url(), post({ ops: secret }))).status).toBe(400);
+    expect((await send(cy, [tick("ris", 1)], undefined, ours)).status).toBe(200);
+
+    // The owner leaves: the rows move to a stand-in, but it is the same household to the others.
+    await leave(anna);
+    await refusedAs(anna, ours);
+    expect((await send(bo, [tick("te", 1)], undefined, ours)).status).toBe(200);
+    expect(await cy.json(url())).toEqual({ ...EMPTY, household: ours, ticks: ["ris", "te"] });
+    // Back in the one from before, what was tapped there is welcome again.
+    await leave(cy);
+    expect((await send(cy, secret, undefined, cys)).status).toBe(200);
+    expect(await bo.json(url())).toEqual({ ...EMPTY, household: ours, ticks: ["ris", "te"] });
+    // Whoever is last takes the list along, and a household's id is never used again.
+    expect((await bo.fetch("/api/auth/account", DELETE)).status).toBe(200);
+    expect(await householdOf(await person("Di"))).toBeGreaterThan(Math.max(ours!, cys!));
+  });
+
+  it("move with the legacy data when it is claimed", async () => {
+    const bearer = new Browser(base, { authorization: `Bearer ${BEARER}` });
+    await send(bearer, [tick("salt", 1), tick("ris", 1), item(uuid(1), "Kaffe", 1)]);
+    const anna = await person("Anna");
+    await send(anna, [tick("salt", 1, false)]);
+    process.env.CLAIM_LEGACY_DATA_FOR = "google:sub-Anna";
+    await person("Anna");
+    expect(await anna.json(url())).toMatchObject({ ticks: ["ris"], items: [{ text: "Kaffe" }] });
+    expect(await bearer.json(url())).toEqual({ ...EMPTY, household: null });
+  });
+
+  it("go about two months after their week", async () => {
+    const anna = await person("Anna");
+    await send(anna, [tick("salt", 1), item(uuid(1), "Kaffe", 1)], monday(-8));
+    expect(count("shopping_tick")).toBe(1);
+    db.prepare("UPDATE shopping_tick SET week_start_date = ?").run(monday(-9));
+    db.prepare("UPDATE shopping_item SET week_start_date = ?").run(monday(-9));
+    build();
+    expect(count("shopping_tick") + count("shopping_item")).toBe(0);
+  });
+});
+
 describe("reaching into another household", () => {
   // One attempt for every route, by a stranger who knows every id. A route
   // without one fails the test below.
@@ -487,7 +663,10 @@ describe("reaching into another household", () => {
     recipe: number;
     photo: string;
     invite: number;
+    household: number;
   }
+  const SOON = "2099-01-05";
+  const SECRET_ITEM = "00000000-0000-4000-8000-000000000001";
   type Attempt = (stranger: Browser, ids: Ids) => Promise<unknown>;
   const refused = (path: (ids: Ids) => string, init: RequestInit, status: number): Attempt => async (who, ids) =>
     expect((await who.fetch(path(ids), init)).status).toBe(status);
@@ -530,6 +709,13 @@ describe("reaching into another household", () => {
     ),
     "DELETE /api/meal-plan/:week/:day/:mealType": refused(() => SLOT, DELETE, 204),
     "GET /api/shopping-list": nothing(`/api/shopping-list?week=${WEEK}`),
+    "GET /api/shopping-list/state": nothing(`/api/shopping-list/state?week=${SOON}`),
+    "POST /api/shopping-list/state": async (who, ids) => {
+      const path = `/api/shopping-list/state?week=${SOON}`;
+      const ops = [{ type: "removeItem", id: SECRET_ITEM, at: Date.now() }, { type: "tick", key: "theirs", ticked: false, at: Date.now() }];
+      await refused(() => path, post({ household: ids.household, ops }), 409)(who, ids);
+      await nothing(path, post({ household: (await who.json(path)).household, ops }))(who, ids);
+    },
     "GET /api/shopping-list/export": nothing(`/api/shopping-list/export?week=${WEEK}`),
     "GET /api/shopping-list/pantry": nothing("/api/shopping-list/pantry"),
     "PUT /api/shopping-list/pantry": nothing("/api/shopping-list/pantry", put({ name: "secret flour", have: false })),
@@ -575,6 +761,11 @@ describe("reaching into another household", () => {
     const secret = await add(anna, "secret stew");
     await bo.fetch(SLOT, put({ recipeId: secret.id, note: "secret note" }));
     await bo.fetch("/api/shopping-list/pantry", put({ name: "secret flour", have: true }));
+    const { household } = await bo.json(`/api/shopping-list/state?week=${SOON}`);
+    await bo.fetch(`/api/shopping-list/state?week=${SOON}`, post({
+      household,
+      ops: [{ type: "item", id: SECRET_ITEM, text: "secret gift", ticked: false, at: 1 }, { type: "tick", key: "theirs", ticked: true, at: 1 }],
+    }));
     const photo = "x".repeat(22);
     db.prepare("INSERT INTO photo (id, hash, width, height, bytes, small, large) VALUES (1, ?, 1, 1, 2, 's', 'l')").run(photo);
     db.prepare("INSERT INTO recipe_photo (recipe_id, photo_id) VALUES (?, 1)").run(secret.id);
@@ -582,14 +773,15 @@ describe("reaching into another household", () => {
     const open = await invite(bo);
     const everything = async () => {
       const paths = ["/api/recipes", `/api/recipes/${secret.id}`, `/api/meal-plan?week=${WEEK}`,
-        `/api/shopping-list?week=${WEEK}`, "/api/shopping-list/pantry", "/api/household"];
+        `/api/shopping-list?week=${WEEK}`, "/api/shopping-list/pantry", `/api/shopping-list/state?week=${SOON}`, "/api/household"];
       return Promise.all(paths.map((path) => anna.json(path)));
     };
     const before = await everything();
     expect(JSON.stringify(before)).toContain("secret flour");
+    expect(JSON.stringify(before)).toContain("secret gift");
     for (const [route, attempt] of Object.entries(ATTEMPTS)) {
       try {
-        await attempt(outsider, { recipe: secret.id, photo, invite: open.id });
+        await attempt(outsider, { recipe: secret.id, photo, invite: open.id, household });
       } catch (err) {
         throw new Error(`${route}: ${(err as Error).message}`);
       }

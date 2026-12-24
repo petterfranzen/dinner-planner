@@ -182,7 +182,8 @@ export function readLines(lines: string[], stored: { raw_text: string; quantity:
     // Two lines can read the same and have been written differently: each takes its own.
     const alike = before.get(line.trim());
     const same = alike && alike.length > 1 ? alike.shift() : alike?.[0];
-    if (same) return { rawText: same.raw_text || read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
+    // Older recipes can hold a longer original than the server now takes.
+    if (same) return { rawText: same.raw_text && same.raw_text.length <= 500 ? same.raw_text : read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
     const kept = read.unit === null && own.find((u) => read.name.toLowerCase().startsWith(`${u.toLowerCase()} `));
     return kept ? { ...read, unit: kept, name: read.name.slice(kept.length).trim() } : read;
   });

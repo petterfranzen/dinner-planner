@@ -3,6 +3,7 @@ import { api, ApiError, setUnauthorizedHandler, type AuthUser } from "./api/clie
 import { loadRecipes, useRecipes } from "./kitchen/recipes";
 import { loadWeek, useWeek } from "./kitchen/plan";
 import { loadShopping } from "./kitchen/shopping";
+import { useSending } from "./kitchen/ticks";
 import { go, usePath } from "./lib/router";
 import { waitingInvitation, useInvitation } from "./lib/invitation";
 import { useReturn } from "./lib/useReturn";
@@ -127,6 +128,7 @@ function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: Aut
   const [settings, setSettings] = useState(false);
   const [failed, setFailed] = useState(false);
   const online = useOnline();
+  useSending();
   // The first visit's page can be left without choosing anything, and never hides a week that has something in it.
   const [welcomed, setWelcomed] = useStored("welcomed", false);
   const thisWeek = useThisWeek();

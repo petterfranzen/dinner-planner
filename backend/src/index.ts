@@ -3,8 +3,11 @@ import { Phase, setPhase } from "./phase.js";
 setPhase(Phase.StartingUp, "applying schema");
 import "./db.js"; // ensures schema is applied before routes touch it
 import { createApp } from "./app.js";
+import { removeOldShopping } from "./services/shoppingState.js";
 
 const app = createApp();
+// createApp does it at start; this is for a server that is never restarted.
+setInterval(removeOldShopping, 24 * 60 * 60 * 1000).unref();
 
 const port = Number(process.env.PORT ?? 4000);
 const server = app.listen(port, () => {
