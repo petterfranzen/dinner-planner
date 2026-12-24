@@ -102,6 +102,9 @@ export function AddScreen() {
           </div>
         )}
         <p className="quiet small">Links work with Arla, and with some others. ICA and BBC Good Food don&rsquo;t let us read their pages: copy the page there, and paste it here.</p>
+        <p className="small">
+          <Link to="/add/file">Add many from a file</Link>
+        </p>
       </form>
       {recipes && STARTERS.some((s) => !recipes.some((r) => r.title === s.title)) && (
         <section>

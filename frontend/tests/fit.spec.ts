@@ -4,7 +4,7 @@ import { badText, brokenWords, longNames } from "./longNames";
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
-const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/privacy"];
+const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/file", "/privacy"];
 
 /** Controls and text past the screen's edges. The recipe filters scroll sideways on purpose. */
 const cutOff = (page: Page) =>
