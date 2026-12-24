@@ -3,6 +3,7 @@ import { api, ApiError } from "../api/client";
 import { changeHousehold } from "../lib/session";
 import { forgetCopies } from "../lib/store";
 import { useReturn } from "../lib/useReturn";
+import { sendLast } from "./ticks";
 import type { Household } from "../types";
 
 const PROVIDERS: Record<string, string> = { google: "Google", github: "GitHub" };
@@ -40,8 +41,9 @@ function moved<T>(answer: T): T {
   return answer;
 }
 
-export const join = (token: string, bringRecipes: boolean) => api.join(token, bringRecipes).then(moved);
-export const leave = (leaveBehind: boolean) => api.leave(leaveBehind).then(moved);
+// What was ticked on the way here belongs to the list of the household one is still in.
+export const join = (token: string, bringRecipes: boolean) => sendLast().then(() => api.join(token, bringRecipes)).then(moved);
+export const leave = (leaveBehind: boolean) => sendLast().then(() => api.leave(leaveBehind)).then(moved);
 
 /** How many recipes there is no room for, when that is why the answer was no. */
 export const doesNotFit = (error: unknown): number =>

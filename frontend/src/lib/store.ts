@@ -50,6 +50,16 @@ export function write<T>(key: string, value: T | null): void {
   listeners.forEach((listener) => listener());
 }
 
+/** The names of everything kept for this person that begins like this. */
+export function keysLike(start: string): string[] {
+  try {
+    const found = Object.keys(localStorage).filter((id) => id.startsWith(full(start)));
+    return found.map((id) => id.slice(full("").length));
+  } catch {
+    return []; // Storage is off.
+  }
+}
+
 export function shutStore(): void {
   shut = true;
 }
@@ -64,7 +74,7 @@ export function clearScope(): void {
 }
 
 /** What the person made here themselves. Everything else is a copy of what the server has, or marks on such a copy. */
-const OWN = /^(?:draft:|added:|timers|welcomed)/;
+const OWN = /^(?:draft:|timers|welcomed)/;
 
 /** After moving to another household: the copies here are of the one before. */
 export function forgetCopies(): void {

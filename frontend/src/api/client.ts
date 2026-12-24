@@ -1,5 +1,5 @@
 import { forOwner } from "../lib/session";
-import type { Household, Invitation, MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, Photo } from "../types";
+import type { Household, Invitation, MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, ShoppingOp, ShoppingState, Photo } from "../types";
 
 let onUnauthorized: () => void = () => {};
 
@@ -22,6 +22,9 @@ export class ApiError extends Error {
 
 /** Someone else changed it first. */
 export const isConflict = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409;
+
+/** In a shop a request can hang for minutes. The next one, with better reception, shouldn't wait for it. */
+const SHOP_WAIT = 15_000;
 
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return forOwner(() => send<T>(path, init)).catch((error: unknown) => {
@@ -134,6 +137,10 @@ export const api = {
 
   getShoppingList: (week: string) =>
     request<{ weekStartDate: string; items: ShoppingListItem[] }>(`/shopping-list?week=${week}`),
+
+  getShoppingState: (week: string) => request<ShoppingState>(`/shopping-list/state?week=${week}`, { signal: AbortSignal.timeout(SHOP_WAIT) }),
+  sendShopping: (week: string, ops: ShoppingOp[]) =>
+    request<ShoppingState>(`/shopping-list/state?week=${week}`, { method: "POST", body: JSON.stringify({ ops }), signal: AbortSignal.timeout(SHOP_WAIT) }),
 
   getPantry: () =>
     request<{ names: string[] }>("/shopping-list/pantry"),
