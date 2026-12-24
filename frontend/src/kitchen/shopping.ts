@@ -59,10 +59,11 @@ export async function toggleHome(name: string): Promise<void> {
   const pantry = read("pantry", NO_NAMES);
   // The server keeps marks by their exact text: take back the one that covers this food.
   const marks = pantry.filter((mark) => atHome([mark], name));
-  const changed = marks.length > 0 ? marks : [stem(name)];
-  write("pantry", marks.length > 0 ? pantry.filter((mark) => !marks.includes(mark)) : [...pantry, ...changed]);
+  const have = marks.length === 0;
+  const changed = have ? [stem(name)] : marks;
+  write("pantry", have ? [...pantry, ...changed] : pantry.filter((mark) => !marks.includes(mark)));
   try {
-    for (const mark of changed) await api.setPantry(mark);
+    for (const mark of changed) await api.setPantry(mark, have);
   } catch {
     write("pantry", pantry);
     toast("That wasn't saved. Check the connection and try again.");

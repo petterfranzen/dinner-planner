@@ -240,3 +240,38 @@
 .privacy h1 { font-size: var(--t-1); }
 .privacy section { display: grid; gap: 0.75rem; }
 .privacy main ul { list-style: disc; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
+
+/* The household: in the settings, and where an invitation leads */
+.household { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.75rem; padding: 0.5rem var(--edge) 0.75rem; }
+.household h3 { font: inherit; font-weight: 600; }
+.household > ul { width: 100%; display: grid; gap: 0.15rem; }
+.household li { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+.household li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.household small { color: var(--ink-2); font-size: var(--t-small); margin-left: 0.25rem; }
+.household .notice { margin: 0; }
+.household .leave { margin-left: -0.4rem; }
+.invitation { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; width: 100%; }
+.invitation label { font-weight: 600; }
+.invitation input { width: 100%; height: 3rem; padding: 0 1.1rem; border: 0; border-radius: 3rem; background: var(--card); text-overflow: ellipsis; }
+.invitation .sheet-row { padding: 0.25rem 0; }
+.join { position: relative; min-height: 100dvh; display: grid; align-content: center; justify-items: center; overflow: clip; }
+.join section { position: relative; z-index: 2; width: 100%; max-width: 38rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; justify-items: start; padding: 2rem var(--edge); }
+.join h1 { font-size: var(--t-1); margin-top: 0.8rem; overflow-wrap: anywhere; }
+.join-facts { margin: 0; display: grid; gap: 0.8rem; }
+.join-facts dt { font-weight: 600; }
+.join-facts dd { margin: 0; max-width: 34rem; overflow-wrap: anywhere; }
+.check { display: flex; align-items: center; gap: 0.8rem; min-height: 2.75rem; font-weight: 600; cursor: pointer; }
+.check input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--action); }
+.join-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.join .loose [data-place="1"] { --w: 5rem; right: -1.4rem; top: 1rem; }
+.join .loose [data-place="2"] { --w: 4.4rem; right: 4.4rem; top: -1rem; --turn: 28deg; }
+.join .loose [data-place="3"] { --w: 4.6rem; right: -1.2rem; bottom: -0.6rem; --soft: 1px; }
+.join .loose [data-place="4"], .join .loose [data-place="5"], .join .loose [data-place="6"] { display: none; }
+@media (min-width: 900px) {
+  .join .loose [data-place="1"] { --w: 11rem; right: 9%; top: 12%; }
+  .join .loose [data-place="2"] { --w: 9rem; right: auto; left: 10%; top: 8%; }
+  .join .loose [data-place="3"] { --w: 9rem; right: 14%; bottom: 12%; }
+  .join .loose [data-place="4"] { display: block; --w: 4rem; left: 17%; bottom: 40%; --soft: 1px; }
+  .join .loose [data-place="5"] { display: block; --w: 15rem; left: -4rem; bottom: 4%; --soft: 6px; }
+  .join .loose [data-place="6"] { display: block; --w: 6rem; right: 5%; bottom: 45%; --turn: -40deg; }
+}

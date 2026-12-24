@@ -73,6 +73,14 @@ window.addEventListener("storage", (event) => {
   }
 });
 
+/** Changes whenever the page changes hands. */
+export const currentTurn = () => turn;
+
+/** The same person, but another household: answers still on their way are about the one before. */
+export function changeHousehold(): void {
+  turn++;
+}
+
 const never = <T,>() => new Promise<T>(() => {});
 
 /** Runs a request for whoever has the page now. If it changes hands before the answer, the answer never comes. */

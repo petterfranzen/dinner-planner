@@ -63,6 +63,17 @@ export function clearScope(): void {
   listeners.forEach((listener) => listener());
 }
 
+/** What the person made here themselves. Everything else is a copy of what the server has, or marks on such a copy. */
+const OWN = /^(?:draft:|added:|timers|welcomed)/;
+
+/** After moving to another household: the copies here are of the one before. */
+export function forgetCopies(): void {
+  const mine = `${PREFIX}${scope}:`;
+  for (const key of Object.keys(localStorage)) if (key.startsWith(mine) && !OWN.test(key.slice(mine.length))) localStorage.removeItem(key);
+  for (const id of [...cache.keys()]) if (!OWN.test(id.slice(mine.length))) cache.delete(id);
+  listeners.forEach((listener) => listener());
+}
+
 window.addEventListener("storage", (event) => {
   // No key: everything was removed at once.
   if (event.key === null) cache.clear();

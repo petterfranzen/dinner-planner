@@ -4,6 +4,8 @@ import { loadRecipes, useRecipes } from "./kitchen/recipes";
 import { loadWeek, useWeek } from "./kitchen/plan";
 import { loadShopping } from "./kitchen/shopping";
 import { go, usePath } from "./lib/router";
+import { waitingInvitation, useInvitation } from "./lib/invitation";
+import { useReturn } from "./lib/useReturn";
 import { useOnline } from "./lib/online";
 import { begin, end, remembered, scopeOf, setSwitchedHandler, type Who } from "./lib/session";
 import { setScope, shutStore, useStored } from "./lib/store";
@@ -11,6 +13,7 @@ import { AccountSheet } from "./screens/AccountSheet";
 import { AddScreen } from "./screens/AddScreen";
 import { CookScreen } from "./screens/CookScreen";
 import { EditScreen } from "./screens/EditScreen";
+import { JoinScreen } from "./screens/JoinScreen";
 import { PrivacyPage } from "./screens/PrivacyPage";
 import { RecipeScreen } from "./screens/RecipeScreen";
 import { RecipesScreen } from "./screens/RecipesScreen";
@@ -40,6 +43,14 @@ function SignedIn({ path }: { path: string }) {
   // The backend sends a failed sign-in back here with this flag.
   const [signInFailed] = useState(() => location.search === "?signin=failed");
 
+  const invited = useInvitation() !== null;
+  // Goes up when the person joins or leaves a household: everything on the page starts over.
+  const [moves, setMoves] = useState(0);
+  const onMoved = () => {
+    go("/", true);
+    setMoves((n) => n + 1);
+  };
+
   const last = useRef<string | null>(null);
 
   const enter = (next: Who) => {
@@ -51,6 +62,8 @@ function SignedIn({ path }: { path: string }) {
       last.current = scope;
       begin(next);
       setScope(scope);
+      // Signing in leaves the page the invitation was opened on, and comes back to the start.
+      if (waitingInvitation() && location.pathname === "/") go("/join", true);
     } else end();
     setWho(next);
   };
@@ -92,8 +105,9 @@ function SignedIn({ path }: { path: string }) {
     return <Unreachable title="The kitchen is closed" retry={() => void load()} />;
   }
   if (!who) return <Loading />;
-  if (who.providers.length > 0 && !who.user) return <SignIn providers={who.providers} failed={signInFailed} />;
-  return <Kitchen path={path} user={who.user} onSignedOut={signedOut} />;
+  if (who.providers.length > 0 && !who.user) return <SignIn providers={who.providers} failed={signInFailed} invited={invited} />;
+  if (path === "/join") return <JoinScreen onJoined={onMoved} />;
+  return <Kitchen key={moves} onMoved={onMoved} path={path} user={who.user} onSignedOut={signedOut} />;
 }
 
 const TABS: [string, string, IconName][] = [
@@ -108,7 +122,7 @@ function titleOf(path: string, recipes: Recipe[] | null): string {
   return page ? `${page} · Dinner planner` : "Dinner planner";
 }
 
-function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | null; onSignedOut: () => void }) {
+function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: AuthUser | null; onSignedOut: () => void; onMoved: () => void }) {
   const recipes = useRecipes();
   const [settings, setSettings] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -133,6 +147,7 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
     loadShopping(thisWeek).catch(() => {});
   }, [thisWeek]);
   useEffect(load, [load]);
+  useReturn(useCallback(() => void loadRecipes().catch(() => {}), []));
 
   // A new page is announced, and the keyboard starts at its top.
   const main = useRef<HTMLDivElement>(null);
@@ -217,7 +232,7 @@ function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | n
       <div id="main" tabIndex={-1} ref={main}>
         {screen}
       </div>
-      {settings && <AccountSheet user={user} onClose={() => setSettings(false)} onSignedOut={onSignedOut} />}
+      {settings && <AccountSheet user={user} onClose={() => setSettings(false)} onSignedOut={onSignedOut} onLeft={onMoved} />}
       <Toaster />
     </div>
   );

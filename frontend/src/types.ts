@@ -37,6 +37,8 @@ export interface Photo {
 export interface RecipeWithIngredients extends Recipe {
   instructions: string;
   ingredients: Ingredient[];
+  /** Changes with the content; sent back with a change, so that nobody's is overwritten unseen. */
+  version?: string;
 }
 
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner"] as const;
@@ -54,6 +56,30 @@ export interface MealPlanEntry {
   recipe_servings: number | null;
   servings_override: number | null;
   note: string | null;
+  version?: string;
+}
+
+export interface Member {
+  name: string;
+  /** Where they sign in: google or github. */
+  provider: string;
+  joinedAt: string;
+  you: boolean;
+}
+
+export interface Household {
+  /** The one who has been in it longest first. */
+  members: Member[];
+  invites: { id: number; createdBy: string; createdAt: string; expiresAt: string }[];
+  canLeave: boolean;
+}
+
+export interface Invitation {
+  invitedBy: { name: string; provider: string };
+  members: string[];
+  recipeCount: number;
+  expiresAt: string;
+  alreadyMember: boolean;
 }
 
 export interface ShoppingListItem {

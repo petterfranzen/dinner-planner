@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError } from "../api/client";
+import { ApiError, isConflict } from "../api/client";
 import { BLANK, draftKey, fromRecipe, keepDraft, type Draft } from "../kitchen/draft";
 import { deleteRecipe, loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
 import { formatAmount, readLines } from "../lib/ingredients";
@@ -57,6 +57,8 @@ export function EditScreen({ id }: { id: number | null }) {
       go(`/recipes/${saved.id}`, true);
       toast(id === null ? "Saved to your recipes." : "Changes saved.");
     } catch (e) {
+      // The new version is kept now, so the page says that it changed, and saving once more is a choice.
+      if (isConflict(e)) setFetched("yes");
       setError(e instanceof ApiError ? e.message : "There's no connection right now. The recipe is kept here until you save it.");
       setSaving(false);
     }

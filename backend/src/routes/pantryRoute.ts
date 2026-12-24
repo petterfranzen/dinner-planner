@@ -56,24 +56,29 @@ pantryRouter.get("/pantry", roomForMarks, (req, res) => {
   res.json({ names: rows.map((r) => r.name) });
 });
 
-// PUT /api/shopping-list/pantry   { name: string }
-// Toggles whether the ingredient is marked "have it".
+// PUT /api/shopping-list/pantry   { name: string, have?: boolean }
+// Marks the ingredient as at home, or not. Without `have` it toggles, which is
+// wrong when two people do it at once.
 pantryRouter.put("/pantry", (req, res) => {
-  const { name } = req.body;
+  const { name, have } = req.body;
   if (typeof name !== "string" || name.trim().length === 0) {
     return res.status(400).json({ error: "body.name must be a non-empty string" });
   }
   const nameError = textError("Ingredient name", name, NAME_MAX);
   if (nameError) return res.status(400).json({ error: nameError });
+  if (have !== undefined && typeof have !== "boolean") {
+    return res.status(400).json({ error: "body.have must be true or false" });
+  }
 
   const { sql, who } = scope(ownerId(req));
   const existing = db.prepare(sql.get).get(name, ...who) as { have: number } | undefined;
 
   if (existing) {
-    const newHave = existing.have ? 0 : 1;
-    db.prepare(sql.update).run(newHave, name, ...who);
-    return res.json({ have: newHave === 1 });
+    const newHave = have ?? !existing.have;
+    db.prepare(sql.update).run(newHave ? 1 : 0, name, ...who);
+    return res.json({ have: newHave });
   }
+  if (have === false) return res.json({ have }); // nothing to take back
 
   // The household's marks are listed all at once too, so they have the same cap.
   const { n } = db.prepare(sql.count).get(...who) as { n: number };

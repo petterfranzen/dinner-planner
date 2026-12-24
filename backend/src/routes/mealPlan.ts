@@ -6,6 +6,7 @@ import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits.js";
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
+import { entryVersion, isStale } from "../services/version.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
 
 export const mealPlanRouter = Router();
@@ -79,6 +80,19 @@ function weekParam(req: { query: { week?: unknown } }): string | null {
   return typeof req.query.week === "string" ? mondayOrNull(req.query.week) : null;
 }
 
+const withVersion = (entry: MealPlanEntryRow) => ({ ...entry, version: entryVersion(entry) });
+
+/** What is planned in a slot now, or null. */
+function entryIn(owner: number | null, week: string, day: number, mealType: string) {
+  const { sql, who } = scope(owner);
+  const entry = db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) as
+    | MealPlanEntryRow
+    | undefined;
+  return entry ? withVersion(entry) : null;
+}
+
+const SLOT_CHANGED = "Someone changed this day while you had it open.";
+
 const roomForWeek = memoryBudget.reserve((req) => {
   const week = weekParam(req);
   if (!week) return 0; // refused below
@@ -94,8 +108,8 @@ mealPlanRouter.get("/", roomForWeek, (req, res) => {
   const week = weekParam(req);
   if (!week) return res.status(400).json({ error: WEEK_ERROR });
   const { sql, who } = scope(ownerId(req));
-  const entries = db.prepare(`${sql.entries}week_start_date = ?${sql.andOwner}`).all(week, ...who);
-  res.json({ weekStartDate: week, entries });
+  const entries = db.prepare(`${sql.entries}week_start_date = ?${sql.andOwner}`).all(week, ...who) as MealPlanEntryRow[];
+  res.json({ weekStartDate: week, entries: entries.map(withVersion) });
 });
 
 interface SlotParams {
@@ -126,6 +140,8 @@ interface UpsertBody {
   recipeId?: unknown;
   servingsOverride?: unknown;
   note?: unknown;
+  /** The version being replaced (see version.ts); null when the slot was empty. */
+  version?: unknown;
 }
 
 function upsertError(body: UpsertBody): string | null {
@@ -144,11 +160,15 @@ interface MoveBody {
   fromMealType?: unknown;
   toDay?: unknown;
   toMealType?: unknown;
+  /** The versions seen in the two slots (see version.ts); null for an empty one. */
+  fromVersion?: unknown;
+  toVersion?: unknown;
 }
 
 // POST /api/meal-plan/move
 // Two slots of a week trade places, in one transaction: a dinner is never lost
-// halfway. Moving to an empty slot is a trade with nothing.
+// halfway. Moving to an empty slot is a trade with nothing. With versions, a slot
+// someone else has changed since gives a 409 and nothing moves.
 mealPlanRouter.post("/move", (req, res) => {
   const body = (req.body ?? {}) as MoveBody;
   const week = typeof body.week === "string" ? mondayOrNull(body.week) : null;
@@ -164,6 +184,12 @@ mealPlanRouter.post("/move", (req, res) => {
 
   const owner = ownerId(req);
   const { sql, who } = scope(owner);
+  const shown = ({ day, mealType }: typeof from) => entryIn(owner, week, day, mealType);
+  const now = { from: shown(from), to: shown(to) };
+  if (isStale(body.fromVersion, now.from?.version ?? null) || isStale(body.toVersion, now.to?.version ?? null)) {
+    return res.status(409).json({ error: SLOT_CHANGED, current: now });
+  }
+
   type Stored = Pick<MealPlanEntryRow, "recipe_id" | "servings_override" | "note">;
   // As stored, not as shown: an older over-long note moves whole.
   const stored = ({ day, mealType }: typeof from) =>
@@ -187,15 +213,12 @@ mealPlanRouter.post("/move", (req, res) => {
     write(from, arriving);
   })();
 
-  const shown = ({ day, mealType }: typeof from) =>
-    db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) ?? null;
   res.json({ from: shown(from), to: shown(to) });
 });
 
 // PUT /api/meal-plan/:week/:day/:mealType
-// Upserts a single day+meal slot. A signed-in user has their own plan. The
-// household's (no login) is shared on purpose: whoever saves last wins, same as
-// editing a shared doc; see README.
+// Upserts a single day+meal slot. Two people can plan the same slot: with a
+// `version` the second is told so, without one whoever saves last wins; see README.
 mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const { week, day, mealType } = slotOf(req.params);
   const error = slotError(week, day, mealType);
@@ -212,11 +235,10 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     if (!exists) return res.status(400).json({ error: "recipeId does not exist" });
   }
 
-  const findEntry = () =>
-    db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) as
-      | MealPlanEntryRow
-      | undefined;
-  const existing = findEntry();
+  const existing = entryIn(owner, week, day, mealType);
+  if (isStale(body.version, existing?.version ?? null)) {
+    return res.status(409).json({ error: SLOT_CHANGED, current: existing });
+  }
   if (atRowLimit("user_meal_plan_entry", owner) && !existing) {
     return res.status(429).json({ error: "Meal plan limit reached - clear some slots to add more." });
   }
@@ -239,7 +261,7 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     keepNote: keepNote ? 1 : 0,
   });
 
-  res.json(findEntry());
+  res.json(entryIn(owner, week, day, mealType));
 });
 
 mealPlanRouter.delete("/:week/:day/:mealType", (req, res) => {
@@ -247,7 +269,14 @@ mealPlanRouter.delete("/:week/:day/:mealType", (req, res) => {
   const error = slotError(week, day, mealType);
   if (error || !week) return res.status(400).json({ error });
 
-  const { sql, who } = scope(ownerId(req));
+  const owner = ownerId(req);
+  const { sql, who } = scope(owner);
+  if (req.query.version !== undefined) {
+    const current = entryIn(owner, week, day, mealType);
+    if (current && isStale(req.query.version, current.version)) {
+      return res.status(409).json({ error: SLOT_CHANGED, current });
+    }
+  }
   db.prepare(sql.remove).run(week, day, mealType, ...who);
 
   res.status(204).send();

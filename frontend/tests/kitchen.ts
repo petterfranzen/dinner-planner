@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Photo } from "../src/types";
+import type { Household, Photo } from "../src/types";
 import { expect, test as base, type Page } from "@playwright/test";
 
 /** Wednesday, so there are days both behind and ahead in the week of 2 November 2026. */
@@ -36,6 +36,8 @@ export interface Server {
   pantry: string[];
   signedIn: boolean;
   user: { id: number; provider: string; displayName: string };
+  /** Who this person shares with, and what the invitation "good-token" says. */
+  household: Household;
   /** Milliseconds before each answer. */
   delay: number;
 }
@@ -43,14 +45,21 @@ export interface Server {
 export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, width: 1500, height: 1000, credit });
 const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
 
+export const memberOf = (name: string, provider: string, you = false) => ({ name, provider, joinedAt: "2026-10-01T10:00:00.000Z", you });
+/** Changes with the content, as the server's does. */
+export const versionOf = (content: object) => {
+  const { version: _, ...rest } = content as { version?: string };
+  return `v${[...JSON.stringify(rest)].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+};
+
 const dinner = (day: number, recipe_id: number | null, note: string | null = null): Entry => ({ day_of_week: day, meal_type: "dinner", recipe_id, servings_override: null, note });
 
 /** Answers /api from memory, the way the real one does for these calls. */
 export async function serve(page: Page): Promise<Server> {
-  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, delay: 0 };
+  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, household: { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false }, delay: 0 };
   const full = (week: string) => (e: Entry) => {
     const found = server.recipes.find((r) => r.id === e.recipe_id);
-    return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null };
+    return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null, version: versionOf(e) };
   };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -72,9 +81,13 @@ export async function serve(page: Page): Promise<Server> {
     const one = path.match(/^\/api\/recipes\/(\d+)$/);
     if (one) {
       const found = server.recipes.find((r) => r.id === Number(one[1]));
+      const seen = method === "PUT" ? body.version : url.searchParams.get("version");
+      if (found && method !== "GET" && seen && seen !== versionOf(found))
+        return route.fulfill({ status: 409, json: { error: "Someone changed this recipe while you had it open.", current: { ...found, version: versionOf(found) } } });
+      if (method === "PUT") delete body.version;
       if (method === "DELETE") server.recipes = server.recipes.filter((r) => r !== found);
       if (method === "PUT" && found) Object.assign(found, body);
-      return method === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill(found ? { json: found } : { status: 404, json: { error: "Not found" } });
+      return method === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill(found ? { json: { ...found, version: versionOf(found) } } : { status: 404, json: { error: "Not found" } });
     }
     const photo = path.match(/^\/api\/recipes\/(\d+)\/photo$/);
     if (photo) {
@@ -86,6 +99,9 @@ export async function serve(page: Page): Promise<Server> {
     if (path === "/api/meal-plan/move") {
       const on = (day: number) => (e: Entry) => e.day_of_week === day && e.meal_type === "dinner";
       const [from, to] = [server.week.find(on(body.fromDay)), server.week.find(on(body.toDay))];
+      const stale = (seen: unknown, now?: Entry) => seen !== undefined && seen !== (now ? versionOf(now) : null);
+      if (stale(body.fromVersion, from) || stale(body.toVersion, to))
+        return route.fulfill({ status: 409, json: { error: "Someone changed this day while you had it open.", current: { from: from ? full(body.week)(from) : null, to: to ? full(body.week)(to) : null } } });
       if (from) from.day_of_week = body.toDay;
       if (to) to.day_of_week = body.fromDay;
       return route.fulfill({ json: { from: to ? full(body.week)(to) : null, to: from ? full(body.week)(from) : null } });
@@ -93,6 +109,10 @@ export async function serve(page: Page): Promise<Server> {
     const slot = path.match(/^\/api\/meal-plan\/([\d-]+)\/(\d)\/(\w+)$/);
     if (slot) {
       const [, week, day, meal] = slot;
+      const now = server.week.find((e) => e.day_of_week === Number(day) && e.meal_type === meal);
+      const seen = method === "PUT" ? body.version : (url.searchParams.get("version") ?? undefined);
+      if (seen !== undefined && seen !== (now ? versionOf(now) : null) && (now || method === "PUT"))
+        return route.fulfill({ status: 409, json: { error: "Someone changed this day while you had it open.", current: now ? full(week)(now) : null } });
       server.week = server.week.filter((e) => !(e.day_of_week === Number(day) && e.meal_type === meal));
       if (method === "DELETE") return route.fulfill({ status: 204 });
       const entry = { day_of_week: Number(day), meal_type: meal, recipe_id: body.recipeId, servings_override: body.servingsOverride, note: body.note };
@@ -104,8 +124,8 @@ export async function serve(page: Page): Promise<Server> {
       return route.fulfill({ json: { weekStartDate: week, entries: week === WEEK ? server.week.map(full(week)) : [] } });
     }
     if (path === "/api/shopping-list/pantry") {
-      if (method === "PUT") server.pantry = server.pantry.includes(body.name) ? server.pantry.filter((n) => n !== body.name) : [...server.pantry, body.name];
-      return route.fulfill({ json: method === "PUT" ? { have: true } : { names: server.pantry } });
+      if (method === "PUT") server.pantry = [...server.pantry.filter((n) => n !== body.name), ...(body.have ? [body.name] : [])];
+      return route.fulfill({ json: method === "PUT" ? { have: body.have } : { names: server.pantry } });
     }
     if (path === "/api/shopping-list") {
       const week = url.searchParams.get("week")!;
@@ -117,6 +137,33 @@ export async function serve(page: Page): Promise<Server> {
         else items.set(`${name}/${unit}`, { name, quantity, unit, category: /lök|potatis|citron/.test(name) ? "Produce" : "Other" });
       }
       return route.fulfill({ json: { weekStartDate: week, items: [...items.values()] } });
+    }
+    if (path === "/api/household") return route.fulfill({ json: server.household });
+    if (path === "/api/household/invites") {
+      const invite = { id: server.household.invites.length + 1, createdBy: server.user.displayName, createdAt: NOW.toISOString(), expiresAt: "2026-11-11T17:00:00.000Z" };
+      server.household.invites.push(invite);
+      return route.fulfill({ status: 201, json: { id: invite.id, token: `token-${invite.id}`, expiresAt: invite.expiresAt } });
+    }
+    const invite = path.match(/^\/api\/household\/invites\/(\d+)$/);
+    if (invite) {
+      server.household.invites = server.household.invites.filter((i) => i.id !== Number(invite[1]));
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/api/household/invites/lookup" || path === "/api/household/join") {
+      if (body.token !== "good-token") return route.fulfill({ status: 404, json: { error: "This invitation is no longer valid. Ask for a new link." } });
+      if (path.endsWith("lookup"))
+        return route.fulfill({ json: { invitedBy: { name: "Alex Prov", provider: "github" }, members: ["Alex Prov", "Mika"], recipeCount: 1, expiresAt: "2026-11-11T17:00:00.000Z", alreadyMember: false } });
+      server.household = { members: [memberOf("Alex Prov", "github"), memberOf("Mika", "google"), memberOf("Kim Test", "google", true)], invites: [], canLeave: true };
+      server.recipes = [recipe(90, "Alex gryta", 4, [line(400, "g", "nötkött")], "Koka i 90 minuter.")];
+      server.week = [dinner(2, 90)];
+      server.pantry = [];
+      return route.fulfill({ json: { household: server.household, recipesCopied: body.bringRecipes ? 3 : 0 } });
+    }
+    if (path === "/api/household/leave") {
+      server.household = { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false };
+      server.recipes = recipes();
+      server.week = [dinner(2, 2)];
+      return route.fulfill({ json: { household: server.household, recipesCopied: 1, recipesLeftBehind: 0 } });
     }
     return route.fulfill({ status: 500, json: { error: `Unexpected: ${method} ${path}` } });
   });
@@ -152,7 +199,8 @@ export async function expectThumbSized(page: Page) {
     [...document.querySelectorAll<HTMLElement>("button, a, input, textarea, summary")]
       // A day's button covers the whole day, with ::after.
       .filter((el) => !el.closest("p") && !el.matches(".skip, .day-open"))
-      .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent, box: el.getBoundingClientRect() }))
+      // A checkbox is tapped anywhere on its label.
+      .map((el) => ({ name: el.getAttribute("aria-label") ?? el.textContent, box: ((el.matches("[type=checkbox]") && el.closest("label")) || el).getBoundingClientRect() }))
       .filter(({ box }) => box.width > 2 && (box.height < 43.5 || box.width < 43.5))
       .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
   );

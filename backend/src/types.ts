@@ -29,6 +29,7 @@ export interface RecipeRow {
 
 export interface RecipeWithIngredients extends RecipeRow {
   ingredients: RecipeIngredientRow[];
+  version: string;
 }
 
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner"] as const;
