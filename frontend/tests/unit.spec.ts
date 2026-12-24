@@ -1,10 +1,21 @@
 import { expect, test } from "@playwright/test";
-import { parseIngredientLine } from "../../backend/src/services/ingredientParser";
-import { toRows } from "../src/lib/aisles";
+import { categorize, parseIngredientLine } from "../../backend/src/services/ingredientParser";
+import type { ShoppingListItem } from "../src/types";
+import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { splitLeftovers, stepsOf } from "../src/lib/text";
 import { findTimes, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "../src/starters";
+
+test("a food made of others is in its own aisle, in recipes, on saved lists and written by hand", () => {
+  const foods = { cheddarkorv: "Meat & Fish", "korv med cheddar": "Meat & Fish", falukorv: "Meat & Fish", korvbröd: "Bakery", ricottaravioli: "Pantry", "fryst mozzarella": "Frozen", "frysta ärtor": "Frozen", mozzarella: "Dairy" };
+  for (const [name, aisle] of Object.entries(foods)) {
+    expect(categorize(name), name).toBe(aisle);
+    expect(guessAisle(name), name).toBe(aisle);
+    // Whatever was stored when the recipe was saved.
+    for (const category of ["Dairy", "Meat & Fish", "Other"]) expect(toRows([{ name, category, quantity: 1, unit: null } satisfies ShoppingListItem])[0].aisle, name).toBe(aisle);
+  }
+});
 
 test("an ingredient line is read as the server reads it", () => {
   const lines = ["2 dl mjölk", "1 1/2 tsp salt", "1½ msk olja", "2-3 morötter", "2,5 dl vetemjöl", "3 klyftor vitlök", "salt", "1 burk krossade tomater", "400 g laxfilé, i bitar", "½ knippe dill", "1⅜ tsk salt", "⅞ dl grädde"];
@@ -73,7 +84,7 @@ test("a recipe's own units stay units", () => {
     { quantity: 1 / 3, unit: "dl", name: "mjölk" },
     { quantity: 2, unit: null, name: "stora lökar" },
   ];
-  const read = (lines: string[]) => readLines(lines, stored).map(({ quantity, unit, name }) => ({ quantity, unit, name }));
+  const read = (lines: string[]) => readLines(lines, stored.map((i) => ({ ...i, raw_text: "" }))).map(({ quantity, unit, name }) => ({ quantity, unit, name }));
   expect(read(stored.map(lineOf))).toEqual(stored);
   expect(read(["2 stor burk tomater", "nypa flingsalt", "4 dl mjölk", "3 stora lökar"])).toEqual([
     { quantity: 2, unit: "stor burk", name: "tomater" },
@@ -81,6 +92,18 @@ test("a recipe's own units stay units", () => {
     { quantity: 4, unit: "dl", name: "mjölk" },
     { quantity: 3, unit: null, name: "stora lökar" },
   ]);
+});
+
+test("a line nobody changed keeps the words it was written in", () => {
+  const stored = [
+    { raw_text: "1/3 dl mjölk", quantity: 1 / 3, unit: "dl", name: "mjölk" },
+    { raw_text: "ca 998 g potatis", quantity: 998, unit: "g", name: "potatis" },
+    { raw_text: "2 msk smör", quantity: 2, unit: "msk", name: "smör" },
+    { raw_text: "2 matskedar smör", quantity: 2, unit: "msk", name: "smör" },
+  ];
+  const texts = (lines: string[]) => readLines(lines, stored).map((i) => i.rawText);
+  expect(texts(stored.map(lineOf))).toEqual(stored.map((i) => i.raw_text));
+  expect(texts(["900 g potatis", "0.333 dl mjölk", "2 msk smör"])).toEqual(["900 g potatis", "1/3 dl mjölk", "2 msk smör"]);
 });
 
 test("what is at home covers the same food and no other", () => {

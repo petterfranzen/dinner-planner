@@ -3,7 +3,7 @@ import { expect, test } from "./kitchen";
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
-const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add"];
+const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/privacy"];
 
 /** Controls and text past the screen's edges. The recipe filters scroll sideways on purpose. */
 const cutOff = (page: Page) =>
@@ -17,19 +17,34 @@ const cutOff = (page: Page) =>
       .map((e) => `${e.tagName} ${e.textContent}`),
   );
 
-for (const [name, width, height, text] of [["a 320 px phone", 320, 640, "100%"], ["double text size", 390, 844, "200%"], ["a phone on its side", 844, 390, "100%"]] as const)
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["double text size", 390, 844, 200], ["double text size at 320 px", 320, 640, 200], ["a phone on its side", 844, 390, 100]] as const)
   test(`nothing is cut off with ${name}`, async ({ page, server }) => {
     server.recipes[0].ingredients[0].name = "vetemjölstortillabröd";
+    server.recipes[0].instructions = "Rör i Västerbottensost, låt sjuda.\nBaka i 12 minuter.";
+    server.recipes[1].title = "Citronpastasallad";
     server.pantry = ["salt", "potatis", "vetemjölstortillabröd"];
     await page.setViewportSize({ width, height });
+    // As a reader sets it in the browser, so that it is there from the first drawing.
+    await page.addInitScript((size) => document.documentElement?.style.setProperty("font-size", `${size}%`), text);
     for (const path of PATHS) {
       await page.goto(path);
       await expect(page.locator("h1").first()).toBeAttached();
       if (path.startsWith("/?") || path === "/") await expect(page.locator(".day").first()).toBeVisible();
-      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
-      expect(await cutOff(page), path).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+      if (path === "/shopping") await expect(page.locator(".items li").first()).toBeVisible();
+      if (path === "/recipes/1") await expect(page.getByText("Västerbottensost")).toBeVisible();
+      await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
+      expect.soft(await cutOff(page), path).toEqual([]);
+      expect.soft(await sideways(page), path).toBeLessThanOrEqual(0);
     }
+    await page.goto("/");
+    await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
+    await page.getByRole("button", { name: /account|settings/i }).first().click();
+    const sheet = page.locator("dialog");
+    await expect(sheet.getByText("Kim Test").first()).toBeVisible();
+    expect.soft(await cutOff(page), "settings").toEqual([]);
+    expect.soft(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), "settings").toBeLessThanOrEqual(0);
   });
 
 test("on its side a phone shows the shopping list, not the box to add to it", async ({ page }) => {

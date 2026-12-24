@@ -172,8 +172,11 @@ interface MoveBody {
 mealPlanRouter.post("/move", (req, res) => {
   const body = (req.body ?? {}) as MoveBody;
   const week = typeof body.week === "string" ? mondayOrNull(body.week) : null;
-  // A day sent as text is not a day.
-  const slot = (day: unknown, mealType: unknown) => ({ day: typeof day === "number" ? day : NaN, mealType: String(mealType) });
+  // A day sent as text is not a day, and a list with a meal in it is not a meal.
+  const slot = (day: unknown, mealType: unknown) => ({
+    day: typeof day === "number" ? day : NaN,
+    mealType: typeof mealType === "string" ? mealType : "",
+  });
   const from = slot(body.fromDay, body.fromMealType);
   const to = slot(body.toDay, body.toMealType);
   const error = slotError(week, from.day, from.mealType) ?? slotError(week, to.day, to.mealType);

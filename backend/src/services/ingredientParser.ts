@@ -117,6 +117,13 @@ const UNIT_ALIASES: Record<string, string> = {
 // will misclassify unusual ingredients into "Other" - documented in the
 // README as a known v1 limitation.
 const CATEGORY_KEYWORDS: [string, string[]][] = [
+  // What a food is made into decides its aisle, not what is in it: these come before the
+  // foods below. "fryst mozzarella" is in the freezer, "cheddarkorv" with the sausages.
+  ["Pantry", ["frystork"]],
+  ["Frozen", ["frozen", "fryst"]],
+  ["Bakery", ["korvbröd"]],
+  ["Meat & Fish", ["korv", "sausage"]],
+  ["Pantry", ["ravioli", "tortellini"]],
   [
     "Produce",
     [
@@ -142,7 +149,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     "Meat & Fish",
     [
       "chicken", "kyckling", "beef", "nötkött", "pork", "fläsk", "bacon",
-      "sausage", "korv", "mince", "färs", "fish", "fisk", "salmon", "lax",
+      "mince", "färs", "fish", "fisk", "salmon", "lax",
       "shrimp", "räka", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
       "lamb", "lamm",
     ],
@@ -155,7 +162,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
   ],
   [
     "Frozen",
-    ["frozen", "fryst", "ice cream", "glass "],
+    ["ice cream", "glass "],
   ],
   [
     "Pantry",

@@ -27,13 +27,18 @@ export const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", p
 /** Longest display name kept; sign-in cuts a longer one (see auth.ts). */
 export const DISPLAY_NAME_MAX = 200;
 
+/** Anything that leaves a mark: not a space, a control character or one that is there to shape others. */
+const VISIBLE = /[^\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
 /**
  * A name as it is stored and shown to others. Anyone can call themselves anything
  * at Google or GitHub, and characters that set the text direction would turn the
- * words around the name backwards too.
+ * words around the name backwards too. A name nobody can see is no name.
  */
-export const plainName = (name: string) =>
-  name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim() || "Someone";
+export const plainName = (name: string) => {
+  const plain = name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim();
+  return VISIBLE.test(plain) ? plain : "Someone";
+};
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 

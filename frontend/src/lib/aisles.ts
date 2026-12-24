@@ -15,24 +15,35 @@ export const AISLE_NAME: Record<Aisle, string> = {
   Other: "Everything else",
 };
 
+/** What a food is made into decides its aisle, not what is in it. Looked at first, as on the server. */
+const MADE_INTO: [RegExp, Aisle][] = [
+  [/frystork/i, "Pantry"],
+  [/fryst|frozen/i, "Frozen"],
+  [/korvbröd/i, "Bakery"],
+  [/korv|sausage/i, "Meat & Fish"],
+  [/ravioli|tortellini/i, "Pantry"],
+];
+
 /** Common words for things written on the list by hand, which the server never sorts. */
 const EVERYDAY: [RegExp, Aisle][] = [
+  ...MADE_INTO,
   [/tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli/i, "Pantry"],
   [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
   [/bröd|fralla|knäcke|limpa|bread|buns?\b/i, "Bakery"],
-  [/kyckling|färs|korv|skinka|bacon|\blax|\bfisk|räkor|kött|chicken|mince|ham\b|fish\b/i, "Meat & Fish"],
+  [/kyckling|färs|skinka|bacon|\blax|\bfisk|räkor|kött|chicken|mince|ham\b|fish\b/i, "Meat & Fish"],
   [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|apples?\b|bananas?\b|fruit/i, "Produce"],
-  [/fryst|glass\b|frozen|ice cream/i, "Frozen"],
+  [/glass\b|ice cream/i, "Frozen"],
   [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
 ];
 export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";
 
 /** Words the server files under the wrong aisle, or under none. */
 const CORRECTIONS: [RegExp, Aisle][] = [
+  ...MADE_INTO,
   [/avokado|haricots|sparris|koriander|coriander|mynta|\bmint|timjan|thyme|fänkål|fennel|aubergine|rosmarin|gräslök|chives|spring onion/i, "Produce"],
   [/gräddfil|crème|halloumi|parmesan|pecorino|mozzarella|feta|cheddar|ricotta/i, "Dairy"],
   [/kokosmjölk|coconut milk|krossade tomater|chopped tomatoes|tomatpuré|passata|currypasta|spiskummin|paprikapulver|linser|ärtor|bönor|olivolja|sylt|senap|soja|miso|saffran|sesam|oliver|tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli|peppar|ströbröd|buljong|vin\b/i, "Pantry"],
-  [/torsk|räkor|falukorv|pancetta|biff/i, "Meat & Fish"],
+  [/torsk|räkor|pancetta|biff/i, "Meat & Fish"],
 ];
 
 const FREE = /^(?:kallt |varmt |kokande |cold |boiling )?(?:vatten|water)$/i;

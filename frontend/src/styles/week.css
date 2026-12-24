@@ -63,7 +63,7 @@
   .days .day { display: grid; grid-template-columns: 2.9rem minmax(0, 1fr) 6rem 1.9rem; align-items: center; column-gap: 0.6rem; min-height: 6.6rem; padding: 0.35rem 0.4rem 0.35rem var(--edge); }
   .days { container-type: inline-size; }
   .days .day-label { flex-direction: column; line-height: 1.2; }
-  .days .day-open { min-height: 2.75rem; width: 100%; display: flex; align-items: center; }
+  .days .day-open { min-height: 2.75rem; width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; }
   .days .day-open::after { inset: 0 3rem 0 0; }
   .days .day-text:has(.facts) .day-open { min-height: 1.8rem; }
   .day-art .art { width: 5.6rem; }
@@ -78,6 +78,11 @@
 @container (max-width: 17rem) {
   .days .day { grid-template-columns: 2.9rem minmax(0, 1fr) 1.9rem; }
   .days .day-art { display: none; }
+}
+/* Larger still: the day goes above the dinner, which then has the whole width. */
+@container (max-width: 14rem) {
+  .days .day { grid-template-columns: minmax(0, 1fr) 1.9rem; align-content: center; row-gap: 0.1rem; }
+  .days .day-label { grid-column: 1 / -1; flex-direction: row; gap: 0.4rem; }
 }
 .to-shop { position: relative; display: flex; align-items: center; gap: 1.1rem; margin: 1.5rem 1rem 0; padding: 1.15rem 1.4rem; border-radius: 1.6rem; background: var(--action); color: var(--on-action); text-decoration: none; }
 .to-shop > span { flex: 1; min-width: 0; }

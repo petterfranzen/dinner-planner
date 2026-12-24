@@ -221,6 +221,10 @@ describe("an invitation", () => {
     };
     expect(await names("\u202EAnna\u2066 \u200FB\u061C")).toEqual(new Set(["Anna B"]));
     expect(await names("\u202E")).toEqual(new Set(["Someone"]));
+    expect(await names("\u200B\u0007")).toEqual(new Set(["Someone"]));
+    const { plainName } = await import("../src/session.js");
+    for (const unseen of ["\u200D\u2060 \uFEFF", "\u001B", "\u00AD\u3164", "\u2800", ""]) expect(plainName(unseen)).toBe("Someone");
+    for (const seen of ["Ö", "李", "👩‍🍳", "سارة", "."]) expect(plainName(seen)).toBe(seen);
     expect(await names("דנה 👩‍🍳")).toEqual(new Set(["דנה 👩‍🍳"]));
 
     Object.assign(fake.profile, { sub: "sub-Cy", name: "\u202ECy" });
