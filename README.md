@@ -9,14 +9,17 @@ before relying on this for anything more than a household MVP.
 
 ## What it does
 
+The interface is described in [docs/redesign.md](docs/redesign.md).
+
 1. **Recipes** — add a recipe by hand (title, servings, ingredients with
    quantity/unit, instructions), or import one:
    - **From a link** on **Arla Köket** (arla.se), and with luck **Apple News**.
    - **From a copied page**, for any site, such as **ICA** and **BBC Good Food**,
      which don't let the app fetch their pages. Open the recipe in your own
      browser, copy it (all of the page, or from the title to the end of the
-     method), and paste it under "Paste a copied recipe". The app fills in the
-     recipe form, which you check and save yourself. It reads Swedish and
+     method), and paste it under "Add a recipe". The app shows the recipe, which
+     you check and save yourself; until then it is kept as an unsaved recipe in
+     your browser. It reads Swedish and
      English pages. A page's source or its JSON-LD works too.
 
    Import from a link works by reading the `schema.org/Recipe` JSON-LD block those pages already embed
@@ -26,9 +29,10 @@ before relying on this for anything more than a household MVP.
    structured recipe metadata, and stores only that one recipe. If a page
    has no parseable `schema.org/Recipe` data, import fails with a clear
    message instead of guessing at arbitrary HTML.
-2. **Weekly plan** — a Mon–Sun grid (breakfast/lunch/dinner rows) where
-   either person can assign a recipe to a day, or just leave a free-text
-   note ("leftovers", "eating out"). With social login on, each user's plan
+2. **The week** — tonight's dinner first, then the rest of the week: a recipe
+   (with servings for that day), leftovers, a meal out or a note. Dinners move
+   and swap by dragging or from the day's own menu. "Give me ideas" fills free
+   days from your own recipes. With social login on, each user's plan
    is their own — see [Per-user data](#per-user-data).
 3. **Shopping list** — aggregates every ingredient from the week's planned
    recipes into one list, grouped into rough categories (Produce, Dairy,

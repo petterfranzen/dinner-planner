@@ -229,11 +229,23 @@ recover() {
   exit "$status"
 }
 
+# Keep auto-update.sh from starting a backend in the middle of a restore: take its
+# lock until this script ends, after waiting for an update under way.
+hold_updates() {
+  local lock="$SCRIPT_DIR/.auto-update-lock"
+  [ -e "$lock" ] || : >"$lock"
+  exec 9<"$lock"
+  flock -n 9 && return
+  echo "backup.sh: an automatic update is running; waiting for it to finish (a few minutes at most)"
+  flock -w 900 9 || die "the update did not finish in 15 minutes, so nothing was changed"
+}
+
 cmd_restore() {
   local file="$1"
   [ -f "$file" ] || die "no such backup file: $file"
   [ -r "$file" ] || die "$file is not readable by $(id -un); run as the user who made it"
   prepare_backup_dir
+  hold_updates
   RESTORE_ID="$(stamp)-$$"
 
   RESTORE_STATE=stopped

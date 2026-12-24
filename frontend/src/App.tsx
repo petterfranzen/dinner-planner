@@ -1,285 +1,224 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, setUnauthorizedHandler, type AuthProvider, type AuthUser, type RecipeDraft } from "./api/client";
-import { RecipeForm } from "./components/RecipeForm";
-import { RecipeImport } from "./components/RecipeImport";
-import { RecipeList } from "./components/RecipeList";
-import { ShoppingList } from "./components/ShoppingList";
-import { WeekPlanner } from "./components/WeekPlanner";
-import { GettingStarted, ExamplesBar } from "./components/GettingStarted";
-import { PrivacyPage } from "./components/PrivacyPage";
-import { PlannedWeekPreview } from "./components/PlannedWeekPreview";
-import { addDays, currentWeekStart, formatWeekRange } from "./dateUtils";
-import type { Recipe, RecipeWithIngredients } from "./types";
-
-type Tab = "plan" | "recipes";
+import { api, ApiError, setUnauthorizedHandler, type AuthUser } from "./api/client";
+import { loadRecipes, useRecipes } from "./kitchen/recipes";
+import { loadWeek, useWeek } from "./kitchen/plan";
+import { loadShopping } from "./kitchen/shopping";
+import { go, usePath } from "./lib/router";
+import { useOnline } from "./lib/online";
+import { begin, end, remembered, scopeOf, setSwitchedHandler, type Who } from "./lib/session";
+import { setScope, shutStore, useStored } from "./lib/store";
+import { AccountSheet } from "./screens/AccountSheet";
+import { AddScreen } from "./screens/AddScreen";
+import { CookScreen } from "./screens/CookScreen";
+import { EditScreen } from "./screens/EditScreen";
+import { PrivacyPage } from "./screens/PrivacyPage";
+import { RecipeScreen } from "./screens/RecipeScreen";
+import { RecipesScreen } from "./screens/RecipesScreen";
+import { ShoppingScreen } from "./screens/ShoppingScreen";
+import { SignIn } from "./screens/SignIn";
+import { WeekScreen } from "./screens/WeekScreen";
+import { Welcome } from "./screens/Welcome";
+import { Icon, Link, Loading, Unreachable } from "./ui/bits";
+import type { IconName } from "./ui/iconPaths";
+import type { Recipe } from "./types";
+import { Timers } from "./ui/Timers";
+import { Toaster } from "./ui/toast";
+import { useThisWeek } from "./ui/useWeekNow";
+import { Wordmark } from "./ui/Wordmark";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("plan");
-  const [weekStart, setWeekStart] = useState(currentWeekStart());
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [recipesError, setRecipesError] = useState<string | null>(null);
-  // The recipe open in the form for editing, or null when adding a new one.
-  const [editing, setEditing] = useState<RecipeWithIngredients | null>(null);
-  // A pasted recipe, in the form to be checked. Never set while `editing` is.
-  const [draft, setDraft] = useState<RecipeDraft | null>(null);
-  // Whether the form holds typing that a draft would replace.
-  const formTouched = useRef(false);
-  const editFormRef = useRef<HTMLElement | null>(null);
-
-  // null = not known yet. No providers = the app runs without a login.
-  const [providers, setProviders] = useState<AuthProvider[] | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
-  // The backend sends a failed sign-in back here with this flag.
-  const [signInFailed, setSignInFailed] = useState(() => window.location.search === "?signin=failed");
-
-  const loadAuth = useCallback(async () => {
-    setAuthError(null);
-    try {
-      const offered = await api.providers();
-      setUser(offered.length > 0 ? await api.me() : null);
-      setProviders(offered);
-    } catch {
-      setAuthError("Can't reach the server.");
-    }
-  }, []);
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => setUser(null));
-    // So that a reload or a bookmark doesn't repeat the message.
-    if (window.location.search === "?signin=failed") window.history.replaceState(null, "", "/");
-    loadAuth();
-  }, [loadAuth]);
-
-  const handleLogout = () => {
-    setSignInFailed(false);
-    setAuthError(null);
-    api.logout().then(
-      () => setUser(null),
-      () => setAuthError("Sign out failed, please try again."),
-    );
-  };
-
-  const handleDeleteAccount = async () => {
-    if (
-      !confirm(
-        "Delete your account? This removes your recipes, meal plans and pantry marks, and cannot be undone.",
-      )
-    ) {
-      return;
-    }
-    setAccountError(null);
-    try {
-      await api.deleteAccount();
-      setShowSettings(false);
-      setUser(null);
-    } catch {
-      setAccountError("Could not delete the account. Please try again.");
-    }
-  };
-
+  const path = usePath();
   // The privacy page is public: it renders whatever the sign-in state is, and
   // needs no session (Google asks for one on the consent screen).
-  if (window.location.pathname === "/privacy") return <PrivacyPage />;
+  return path === "/privacy" ? <PrivacyPage /> : <SignedIn path={path} />;
+}
 
-  const ready = providers !== null && (providers.length === 0 || user !== null);
+function SignedIn({ path }: { path: string }) {
+  // null = not known yet. No providers = the app runs without a login.
+  const [who, setWho] = useState<Who | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  // The backend sends a failed sign-in back here with this flag.
+  const [signInFailed] = useState(() => location.search === "?signin=failed");
 
-  const loadRecipes = useCallback(() => {
-    api
-      .listRecipes()
-      .then((loaded) => {
-        setRecipes(loaded);
-        setRecipesError(null);
-      })
-      .catch((e) => setRecipesError(e.message));
-  }, []);
+  const last = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (ready) loadRecipes();
-    else setRecipes([]);
-  }, [loadRecipes, ready]);
-
-  // Bring the form into view when an edit starts, so the recipe in hand is not
-  // left below the fold.
-  useEffect(() => {
-    if (editing) editFormRef.current?.scrollIntoView({ block: "start" });
-  }, [editing]);
-
-  /** Puts a recipe (or nothing) in the form, in place of what is there. */
-  const openInForm = (next: { editing?: RecipeWithIngredients; draft?: RecipeDraft }) => {
-    formTouched.current = false;
-    setEditing(next.editing ?? null);
-    setDraft(next.draft ?? null);
+  const enter = (next: Who) => {
+    const signedIn = next.user !== null || next.providers.length === 0;
+    if (signedIn) {
+      const scope = scopeOf(next.user);
+      // The page that was open belongs to whoever was here before.
+      if (last.current !== null && last.current !== scope) go("/", true);
+      last.current = scope;
+      begin(next);
+      setScope(scope);
+    } else end();
+    setWho(next);
   };
 
-  if (providers === null || !ready) {
-    return (
-      <div className="app">
-        <header>
-          <h1>🍽️ Dinner Planner</h1>
-        </header>
-        <main className="landing">
-          {providers !== null ? (
-            <>
-              <p className="landing-intro">Plan your week's dinners and keep the recipes you cook.</p>
-              <PlannedWeekPreview />
-              {signInFailed && (
-                <p className="error" role="alert">
-                  Sign-in didn't work. Please try again.
-                </p>
-              )}
-              <div className="sign-in-buttons">
-                {providers.map((p) => (
-                  <a key={p.id} href={`/api/auth/login/${p.id}`} className="button-link sign-in">
-                    Sign in with {p.name}
-                  </a>
-                ))}
-              </div>
-              <p className="landing-privacy">
-                <a href="/privacy">How your data is handled</a>
-              </p>
-            </>
-          ) : authError ? (
-            <>
-              <p className="error">{authError}</p>
-              <button onClick={loadAuth}>Try again</button>
-            </>
-          ) : (
-            <p>Loading…</p>
-          )}
-        </main>
-      </div>
-    );
-  }
+  const load = useCallback(async () => {
+    setUnreachable(false);
+    try {
+      const providers = await api.providers();
+      enter({ providers, user: providers.length > 0 ? await api.me() : null });
+    } catch (error) {
+      // Without a connection the copy on this phone is shown. An answer that says no is not that.
+      const before = error instanceof ApiError && error.status < 500 ? null : remembered();
+      if (before) enter(before);
+      else setUnreachable(true);
+    }
+  }, []);
 
-  const weekEnd = addDays(weekStart, 6);
+  const signedOut = () => {
+    end();
+    setWho((now) => now && { ...now, user: null });
+  };
+
+  useEffect(() => {
+    // The session ran out. What this browser keeps stays filed under that user, so
+    // an unsaved recipe is still there after signing in again; signing out removes it.
+    setUnauthorizedHandler(signedOut);
+    // Another tab signed out, or in as someone else: ask the server whose page this is now.
+    setSwitchedHandler(() => {
+      shutStore();
+      setWho(null);
+      void load();
+    });
+    // So that a reload or a bookmark doesn't repeat the message.
+    if (location.search === "?signin=failed") history.replaceState(null, "", "/");
+    void load();
+  }, [load]);
+
+  if (unreachable) {
+    return <Unreachable title="The kitchen is closed" retry={() => void load()} />;
+  }
+  if (!who) return <Loading />;
+  if (who.providers.length > 0 && !who.user) return <SignIn providers={who.providers} failed={signInFailed} />;
+  return <Kitchen path={path} user={who.user} onSignedOut={signedOut} />;
+}
+
+const TABS: [string, string, IconName][] = [
+  ["/", "Week", "calendar"],
+  ["/recipes", "Recipes", "book"],
+  ["/shopping", "Shopping", "basket"],
+];
+
+function titleOf(path: string, recipes: Recipe[] | null): string {
+  const id = Number(path.match(/^\/recipes\/(\d+)/)?.[1]);
+  const page = id ? recipes?.find((r) => r.id === id)?.title : { "/recipes": "Recipes", "/shopping": "Shopping", "/add": "Add a recipe", "/add/check": "New recipe" }[path];
+  return page ? `${page} · Dinner planner` : "Dinner planner";
+}
+
+function Kitchen({ path, user, onSignedOut }: { path: string; user: AuthUser | null; onSignedOut: () => void }) {
+  const recipes = useRecipes();
+  const [settings, setSettings] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const online = useOnline();
+  // The first visit's page can be left without choosing anything, and never hides a week that has something in it.
+  const [welcomed, setWelcomed] = useStored("welcomed", false);
+  const thisWeek = useThisWeek();
+  const planned = useWeek(thisWeek)?.length;
+  // Stays on the welcome page while the first few recipes are being picked.
+  const [welcoming, setWelcoming] = useState(false);
+
+  const load = useCallback(() => {
+    loadRecipes().then(
+      (loaded) => {
+        setFailed(false);
+        if (loaded.length === 0) setWelcoming(true);
+      },
+      () => setFailed(true),
+    );
+    loadWeek(thisWeek).catch(() => {});
+    // Fetched at once, so that it is on the phone before the store's basement.
+    loadShopping(thisWeek).catch(() => {});
+  }, [thisWeek]);
+  useEffect(load, [load]);
+
+  // A new page is announced, and the keyboard starts at its top.
+  const main = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else main.current?.focus({ preventScroll: true });
+  }, [path]);
+  useEffect(() => {
+    document.title = titleOf(path, recipes);
+  }, [path, recipes]);
+
+  const cook = path.match(/^\/recipes\/(\d+)\/cook$/);
+  const edit = path.match(/^\/recipes\/(\d+)\/edit$/);
+  const one = path.match(/^\/recipes\/(\d+)$/);
+  if (cook)
+    return (
+      <>
+        <CookScreen key={cook[1]} id={Number(cook[1])} />
+        <Timers shown={false} />
+      </>
+    );
+
+  const welcome = path === "/" && !welcomed && !planned && (recipes?.length === 0 || welcoming);
+  const screen = edit ? (
+    <EditScreen key={edit[1]} id={Number(edit[1])} />
+  ) : path === "/add/check" ? (
+    <EditScreen key="new" id={null} />
+  ) : one ? (
+    <RecipeScreen key={one[1]} id={Number(one[1])} />
+  ) : path === "/recipes" ? (
+    <RecipesScreen />
+  ) : path === "/add" ? (
+    <AddScreen />
+  ) : path === "/shopping" ? (
+    <ShoppingScreen />
+  ) : welcome ? (
+    <Welcome name={user?.displayName ?? null} onDone={() => setWelcomed(true)} />
+  ) : (
+    <WeekScreen />
+  );
+  const here = (to: string) => (to === "/" ? !/^\/(?:recipes|add|shopping)/.test(path) : path.startsWith(to));
 
   return (
-    <div className="app">
-      <header>
-        <h1>🍽️ Dinner Planner</h1>
-        <nav>
-          <button
-            className={tab === "plan" ? "active" : ""}
-            aria-pressed={tab === "plan"}
-            onClick={() => setTab("plan")}
-          >
-            This week's plan
-          </button>
-          <button
-            className={tab === "recipes" ? "active" : ""}
-            aria-pressed={tab === "recipes"}
-            onClick={() => setTab("recipes")}
-          >
-            Recipes
-          </button>
+    <div className="app" data-screen={edit || path === "/add/check" ? "edit" : one ? "recipe" : undefined}>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <header className="top">
+        <Link to="/" aria-label="Dinner planner, this week">
+          <Wordmark />
+        </Link>
+        <nav aria-label="Main">
+          {TABS.map(([to, label, icon]) => (
+            <Link key={to} to={to} aria-current={here(to) ? "page" : undefined}>
+              <Icon name={icon} />
+              <span>{label}</span>
+            </Link>
+          ))}
+          <Link to="/add" className="nav-add" aria-current={here("/add") ? "page" : undefined}>
+            <Icon name="plus" />
+            <span>
+              Add<span className="nav-more"> recipe</span>
+            </span>
+          </Link>
         </nav>
-        {user && (
-          <div className="user-info">
-            <span className="user-name">{user.displayName}</span>
-            <button aria-expanded={showSettings} onClick={() => setShowSettings((open) => !open)}>
-              Settings
-            </button>
-            <button onClick={handleLogout}>Sign out</button>
-          </div>
-        )}
+        <button className="round" aria-label="Settings" onClick={() => setSettings(true)}>
+          <Icon name="user" />
+        </button>
       </header>
-      {authError && <p className="error">{authError}</p>}
-
-      {user && showSettings && (
-        <section className="settings" aria-label="Settings">
-          <h2>Settings</h2>
-          <p className="hint">Your recipes, meal plans and pantry marks belong to your account alone.</p>
-          {accountError && <p className="error">{accountError}</p>}
-          <button className="danger" onClick={handleDeleteAccount}>
-            Delete my account
-          </button>
-          <p className="hint">Deleting your account removes it and everything it owns, and cannot be undone.</p>
-        </section>
-      )}
-
-      {tab === "plan" && (
-        <main>
-          {user && recipes.length === 0 && (
-            <GettingStarted onAddRecipe={() => setTab("recipes")} onChanged={loadRecipes} />
-          )}
-
-          <section className="week-nav" aria-label="Week">
-            <button
-              className="week-arrow"
-              aria-label="Previous week"
-              onClick={() => setWeekStart(addDays(weekStart, -7))}
-            >
-              ←
-            </button>
-            <strong className="week-range">{formatWeekRange(weekStart, weekEnd)}</strong>
-            <button
-              className="week-arrow"
-              aria-label="Next week"
-              onClick={() => setWeekStart(addDays(weekStart, 7))}
-            >
-              →
-            </button>
-            <button className="week-today" onClick={() => setWeekStart(currentWeekStart())}>
-              Today
-            </button>
-          </section>
-
-          <section>
-            <h2>Meal plan</h2>
-            {recipesError && <p className="error">{recipesError}</p>}
-            <WeekPlanner weekStart={weekStart} recipes={recipes} />
-          </section>
-
-          <section>
-            <h2>Shopping list</h2>
-            <ShoppingList weekStart={weekStart} />
-          </section>
-        </main>
-      )}
-
-      {tab === "recipes" && (
-        <main>
-          <section>
-            <h2>Your recipes</h2>
-            <ExamplesBar recipes={recipes} onChanged={loadRecipes} />
-            <RecipeList recipes={recipes} onChanged={loadRecipes} onEdit={(recipe) => openInForm({ editing: recipe })} />
-          </section>
-          <section className="add-recipe-section" ref={editFormRef}>
-            <RecipeImport
-              onImported={loadRecipes}
-              onDraft={(next) => {
-                if (formTouched.current && !confirm("Replace what is in the recipe form?")) return false;
-                openInForm({ draft: next });
-                return true;
-              }}
-            />
-            <RecipeForm
-              editing={editing}
-              draft={draft}
-              onTyped={() => {
-                formTouched.current = true;
-              }}
-              onSaved={() => {
-                openInForm({});
-                loadRecipes();
-              }}
-              onCancel={() => openInForm({})}
-            />
-          </section>
-        </main>
-      )}
-
-      <footer>
-        <p>
-          {user
-            ? "Your recipes, plans and pantry marks are private to your account."
-            : "Runs privately for your household — no accounts, shared by everyone who can reach this app on your network."}{" "}
-          See the README for details and limitations.
+      <Timers shown />
+      {failed && !recipes && (
+        <p className="notice" role="alert">
+          Your recipes couldn&rsquo;t be loaded. <button onClick={load}>Try again</button>
         </p>
-      </footer>
+      )}
+      {!online && path !== "/shopping" && (
+        <p className="notice" role="status">
+          <Icon name="offline" size={20} /> No connection. This is the copy on this device; changes have to wait.
+        </p>
+      )}
+      <div id="main" tabIndex={-1} ref={main}>
+        {screen}
+      </div>
+      {settings && <AccountSheet user={user} onClose={() => setSettings(false)} onSignedOut={onSignedOut} />}
+      <Toaster />
     </div>
   );
 }

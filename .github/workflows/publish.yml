@@ -56,7 +56,7 @@ jobs:
           backend="${REGISTRY}/${REPO}-backend"
           frontend="${REGISTRY}/${REPO}-frontend"
 
-          docker build -t "${backend}:${tag}" ./backend
+          docker build --build-arg "APP_VERSION=${GITHUB_SHA:0:7}" -t "${backend}:${tag}" ./backend
           docker build -t "${frontend}:${tag}" ./frontend
 
           docker push "${backend}:${tag}"
