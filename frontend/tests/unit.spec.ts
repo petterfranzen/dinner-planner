@@ -17,6 +17,15 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
   }
 });
 
+test("only what must be frozen is in the freezer", () => {
+  const foods = { "frysta hallon": "Frozen", "hallon, färska eller frysta": "Produce", "färsk eller fryst lax": "Meat & Fish", "ej fryst lax": "Meat & Fish", "fresh or frozen blueberries": "Produce", nötfärs: "Meat & Fish", "färsk pasta": "Pantry" };
+  for (const [name, aisle] of Object.entries(foods)) {
+    expect(categorize(name), name).toBe(aisle);
+    expect(guessAisle(name), name).toBe(aisle);
+    if (/fr[yo]/.test(name)) expect(toRows([{ name, category: "Frozen", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
+  }
+});
+
 test("an ingredient line is read as the server reads it", () => {
   const lines = ["2 dl mjölk", "1 1/2 tsp salt", "1½ msk olja", "2-3 morötter", "2,5 dl vetemjöl", "3 klyftor vitlök", "salt", "1 burk krossade tomater", "400 g laxfilé, i bitar", "½ knippe dill", "1⅜ tsk salt", "⅞ dl grädde"];
   const starters = STARTERS.flatMap((s) => s.ingredients).filter((line) => !/kruka|påse/.test(line)); // only the browser knows these packages
