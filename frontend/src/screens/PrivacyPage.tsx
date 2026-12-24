@@ -127,9 +127,10 @@ export function PrivacyPage() {
         <section aria-labelledby="backups">
           <h2 id="backups">Backups</h2>
           <p>
-            The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. So when you
-            delete something it disappears from the live database at once, but a copy may still sit in a backup taken
-            before that for up to two weeks, until it ages out. That goes for photos too.
+            The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. It also keeps the
+            copies it made before the last 5 updates of the app. So when you delete something, photos too, it disappears from the
+            live database at once, but a copy may still sit in a backup taken before that. It is gone from the daily ones after about
+            two weeks, and from the others after 5 more updates.
           </p>
         </section>
 
