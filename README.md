@@ -273,8 +273,8 @@ transaction. What they share with others stays with those.
 
 ### Households
 
-Everyone is in exactly one household, made silently. Recipes, plan and pantry
-belong to it. The code is in `backend/src/household.ts`. In the app it is under Settings →
+Everyone is in exactly one household, made silently. Recipes, plan, pantry and shopping
+list belong to it. The code is in `backend/src/household.ts`. In the app it is under Settings →
 Household, and an invitation link is `/join#<token>`.
 
 - **Inviting:** any member makes a link (`POST /api/household/invites`). It holds a
@@ -300,6 +300,25 @@ is lost. Meanwhile each person sees what is under their own id: the first member
 shared household all of it, the others what they had before they joined. If the
 first member has left, that version shows the shared data to nobody until the next
 upgrade. Upgrading again brings the sharing back.
+
+### Ticks and own items on the shopping list
+
+What is ticked, and what people write on the list themselves, is kept per household and
+week (`shopping_tick` and `shopping_item`; the code is in `backend/src/services/shoppingState.ts`).
+
+- **Late is fine:** `POST /api/shopping-list/state?week=` takes taps with the time each was
+  made. For each thing the newest time wins, so taps can arrive late, twice or in any order. A time in
+  the future counts as now. A removed item stays removed.
+- **The amount:** a tick remembers how much was bought, so the app can say when the plan has
+  come to need more.
+- **Limits:** 200 taps in one request, and per week 200 own items and 500 ticks. A full list answers
+  `429` with `"full": true`; ticking off and removing always work. Text is at most 200 characters.
+- **Kept for 8 weeks** after the week began. Older ones are deleted at start and once a day, and
+  can't be written to.
+- **Not in the export:** the `.txt` and `.csv` files hold what the plan needs, not own items.
+
+**Rolling back** to the version before this works on the same file. That version keeps ticks and
+own items in each browser and doesn't show the shared ones; they are there again after the next upgrade.
 
 ### Recipe pictures
 

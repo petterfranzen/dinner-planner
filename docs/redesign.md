@@ -40,8 +40,9 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 - **Dinners only.** New breakfasts and lunches can't be planned. The ones people already have stay on their day, still count on the shopping list, and have a button that removes them (with undo). `src/screens/Others.tsx` can go once none are left.
 - **No dinner is lost.** Two days swap in one request and one transaction (`POST /api/meal-plan/move`), so a connection that breaks leaves both dinners somewhere. Changes go one at a time (`src/kitchen/plan.ts`), each with the `version` it started from, so nobody overwrites a day someone else just changed; the page then shows how it is now.
 - **No recipe is overwritten unseen.** Editing starts from the server's newest version, and says so if someone changed the recipe meanwhile, also between opening and saving. The same goes for deleting. Unsaved recipes survive leaving the page and an ended session.
-- **Kept in this browser for now:** ticks with the amount that was ticked, things added to the list by hand, running timers, unsaved recipes, and copies of the week, list and recipes for when there is no connection. Signing out removes them. Everything is kept per person: an answer that comes back after someone else has signed in, also in another tab, is dropped (`src/lib/session.ts`).
+- **Kept in this browser:** running timers, unsaved recipes, copies of the week, list and recipes for when there is no connection, and taps on the shopping list the server hasn't got yet. Signing out removes them. Everything is kept per person: an answer that comes back after someone else has signed in, also in another tab, is dropped (`src/lib/session.ts`).
 - **A tick is for an amount.** If the plan grows and more is needed than was ticked, the item comes back to the list and says how much is already in the basket (`src/kitchen/shopping.ts`).
+- **Two people in the shop see each other's ticks and things.** Every tap shows at once, is written down with its time, and is sent when there is a connection, from any page. The list asks for the others' every 20 seconds while it is open. The newest tap on a thing wins (`src/kitchen/ticks.ts`).
 - **Timers belong to the kitchen, not the page.** They run on outside cooking mode and through a reload, and are shown on every page (`src/kitchen/timers.ts`).
 - **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
 - **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
@@ -66,7 +67,7 @@ The app scales a picture to 2000 px before sending it, which also drops the plac
 The server's side of each step is in the contract.
 
 1. **Release 2.** Photos are done. Still to come: import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
-2. **Release 3: one household.** Invitations and shared recipes, plan and pantry are done. Still to come: ticks and own items on the server, so that two people in the shop see each other's. Until then those are kept per browser.
+2. **Release 3: one household.** Done: invitations, shared recipes, plan and pantry, and one shopping list with everyone's ticks and own items.
 3. **More starter recipes** from the server: Swedish, English classics and some from further off. Until then the six in `src/starters.ts` are used.
 
 Not in the contract, and wished for: ingredient names in the recipe list. The app fetches each recipe once to draw its plate.
