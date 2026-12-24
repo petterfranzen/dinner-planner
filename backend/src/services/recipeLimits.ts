@@ -3,6 +3,14 @@ import type { SizedRecipe } from "./recipeSize.js";
 
 export * from "./recipeSize.js";
 
+/** Default ceiling on the recipes of one user's household. */
+const RECIPES_DEFAULT = 500;
+
+export function recipeCap(): number {
+  const raw = Number(process.env.MAX_RECIPES_PER_USER);
+  return Number.isFinite(raw) && raw > 0 ? raw : RECIPES_DEFAULT;
+}
+
 /** Default total recipe storage one account may keep: 25 MiB of text. */
 const STORAGE_BYTES_DEFAULT = 25 * 1024 * 1024;
 

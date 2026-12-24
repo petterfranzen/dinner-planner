@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { dayName } from "../dateUtils";
-import { setDinner } from "../kitchen/plan";
+import { setDinners, type Slot } from "../kitchen/plan";
 import { useKitchen, type DayView } from "../kitchen/useKitchen";
 import { ideasFor, type Idea } from "../lib/ideas";
 import { count, langOf } from "../lib/text";
 import { DishArt, Icon, Link, Sheet } from "../ui/bits";
-import { toast } from "../ui/toast";
 
 interface Props {
   week: string;
@@ -36,18 +35,9 @@ export function PlanSheet({ week, days, from, onClose }: Props) {
 
   async function take() {
     setSaving(true);
-    let saved = 0;
-    for (const d of taking) {
-      if (await setDinner(week, d.day, { recipeId: chosen[d.day].recipe.id, servingsOverride: null, note: null })) saved++;
-      else break;
-    }
+    const picked = taking.map((d): [number, Slot] => [d.day, { recipeId: chosen[d.day].recipe.id, servingsOverride: null, note: null }]);
+    await setDinners(week, picked, `${count(picked.length, "dinner")} planned.`);
     onClose();
-    if (saved === taking.length) {
-      toast(`${count(saved, "dinner")} planned.`, {
-        label: "Undo",
-        run: () => void Promise.all(taking.map((d) => setDinner(week, d.day, null))),
-      });
-    }
   }
 
   return (

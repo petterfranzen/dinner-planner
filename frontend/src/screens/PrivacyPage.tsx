@@ -31,16 +31,41 @@ export function PrivacyPage() {
             <li>the display name the provider shows for you.</li>
           </ul>
           <p>Your email address is never requested or stored.</p>
-          <p>Everything you make in the app is stored against your account and no one else&rsquo;s:</p>
+          <p>What you make in the app is stored for your household. That is only you, until you share it with someone:</p>
           <ul>
             <li>the recipes you add by hand or import from a link or a copied page;</li>
             <li>your weekly meal plans;</li>
             <li>the pantry items you mark as &ldquo;have it&rdquo;.</li>
           </ul>
+          <p>If you share a household, the app also stores who is in it and since when.</p>
           <p>
             While you are signed in, the server also keeps a session record: a random token, of which only a one-way
             hash is stored, so a copy of the database holds no usable sign-in.
           </p>
+        </section>
+
+        <section aria-labelledby="household">
+          <h2 id="household">Sharing a household</h2>
+          <p>Nobody sees what you make unless you invite them or join them. If you do:</p>
+          <ul>
+            <li>
+              everyone in the household sees, changes and deletes the same recipes, weekly plans and pantry marks. They also
+              see your display name, whether you sign in with Google or GitHub, and when you joined;
+            </li>
+            <li>
+              an invitation is a link that works once, for 7 days, and can be taken back. The server keeps only a one-way
+              hash of it, who made it and when. Anyone who has the link and signs in sees the names of those in the household, how
+              many recipes there are, and where the person who invited them signs in, before saying yes;
+            </li>
+            <li>
+              what you had before you joined stays stored for you, out of sight, and the others don&rsquo;t see it. You can choose to bring
+              copies of your recipes, and the others keep those if you leave;
+            </li>
+            <li>
+              when you leave, you get copies of the shared recipes. The others get copies too if they leave. Nobody can remove
+              someone else from the household.
+            </li>
+          </ul>
         </section>
 
         <section aria-labelledby="cookies">
@@ -71,6 +96,10 @@ export function PrivacyPage() {
             is not sent to the server. Signing out removes all of it except the choice of light or dark. If you are signed
             out because a week has passed, it stays, so that an unsaved recipe is still there when you sign in again.
           </p>
+          <p>
+            If you open an invitation, this tab remembers it while you sign in. It is gone when you have answered, or when you
+            close the tab.
+          </p>
         </section>
 
         <section aria-labelledby="hosting">
@@ -83,7 +112,7 @@ export function PrivacyPage() {
           <p>
             When you import a recipe from a link, the server fetches the page itself, so that site sees the server and not you. Text
             you paste is read on this server and not kept; only the recipe you save is. Your
-            data is not sold or given to anyone else.
+            data is not sold, and not given to anyone but the people you share a household with.
           </p>
         </section>
 
@@ -102,6 +131,10 @@ export function PrivacyPage() {
             Sign in, open your settings (the person at the top), and press <strong>Delete my account</strong>. That removes your
             account and everything it owns &mdash; your recipes, meal plans, pantry marks and sessions &mdash; in one
             step, and it cannot be undone. Signing out ends the session on this device.
+          </p>
+          <p>
+            If you share a household, you leave it. The recipes, plans and pantry marks you share stay with the others, also the
+            ones you added. If you had something of your own before you joined, it is removed. To take a shared recipe away for everyone, delete it first.
           </p>
         </section>
 

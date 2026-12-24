@@ -6,6 +6,7 @@ import { memoryBudget } from "./middleware/memoryBudget.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { createSessionGate } from "./middleware/sessionGate.js";
 import { createTokenGate } from "./middleware/tokenGate.js";
+import { householdRouter } from "./routes/household.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
@@ -76,17 +77,23 @@ export function createApp(): express.Express {
   // one place worth a cap. Other routes are cheap local reads/writes. A signed-in
   // request is keyed by user, so one person's imports cannot spend another's
   // allowance; an anonymous one falls back to the client IP.
+  const clientKey = (req: express.Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`);
   const importLimiter = (perImport: number) =>
     createRateLimiter({
       windowMs: Number(process.env.IMPORT_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
       max: perImport * Number(process.env.IMPORT_RATE_LIMIT_MAX ?? 10),
-      key: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`),
+      key: clientKey,
     });
   app.use("/api/recipes/import", importLimiter(1));
   // Reading a paste starts a process too, but asks no other site for anything, and
   // copying the right part of a page can take a few tries.
   app.use("/api/recipes/draft", importLimiter(3));
 
+  // Joining and leaving can copy a whole household's recipes.
+  const limitHousehold = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60, key: clientKey });
+  app.use("/api/household", (req, res, next) => (req.method === "GET" ? next() : limitHousehold(req, res, next)));
+
+  app.use("/api/household", householdRouter);
   app.use("/api/recipes", recipesRouter);
   app.use("/api/meal-plan", mealPlanRouter);
   app.use("/api/shopping-list", shoppingListRouter);
