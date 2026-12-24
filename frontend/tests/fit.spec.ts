@@ -37,6 +37,21 @@ const covered = (page: Page) =>
     }),
   );
 
+/** The first words of the page that reach into a button of the top bar. A letter is smaller than its box, hence the 2 px. */
+const underTheBar = (page: Page) =>
+  page.evaluate(() => {
+    const buttons = [...document.querySelectorAll(".top a, .top button")].filter((e) => !e.closest("nav") || getComputedStyle(e.closest("nav")!).position !== "fixed");
+    return [...document.querySelectorAll(".hand, h1")].flatMap((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const a = words.getBoundingClientRect();
+      return buttons.filter((button) => {
+        const b = button.getBoundingClientRect();
+        return a.height > 0 && b.height > 0 && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+      }).map((button) => `${e.textContent} / ${button.textContent}`);
+    });
+  });
+
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["double text size", 390, 844, 200], ["double text size at 320 px", 320, 640, 200], ["a phone on its side", 844, 390, 100], ["double text size on a computer", 1280, 800, 200], ["double text size on a tablet", 900, 1200, 200]] as const)
@@ -58,6 +73,7 @@ for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["
       expect.soft(await cutOff(page), path).toEqual([]);
       expect.soft(await sideways(page), path).toBeLessThanOrEqual(0);
       expect.soft(await covered(page), path).toEqual([]);
+      expect.soft(await underTheBar(page), path).toEqual([]);
       // Not every browser can hyphenate Swedish.
       await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important }"));
       expect.soft(await cutOff(page), `${path} without hyphenation`).toEqual([]);
