@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { parseIngredientLine } from "../../backend/src/services/ingredientParser";
 import { toRows } from "../src/lib/aisles";
-import { formatAmount, isMarked, parseLine, sameFood } from "../src/lib/ingredients";
+import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { splitLeftovers, stepsOf } from "../src/lib/text";
 import { findTimes, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "../src/starters";
 
 test("an ingredient line is read as the server reads it", () => {
-  const lines = ["2 dl mjölk", "1 1/2 tsp salt", "1½ msk olja", "2-3 morötter", "2,5 dl vetemjöl", "3 klyftor vitlök", "salt", "1 burk krossade tomater", "400 g laxfilé, i bitar", "½ knippe dill"];
+  const lines = ["2 dl mjölk", "1 1/2 tsp salt", "1½ msk olja", "2-3 morötter", "2,5 dl vetemjöl", "3 klyftor vitlök", "salt", "1 burk krossade tomater", "400 g laxfilé, i bitar", "½ knippe dill", "1⅜ tsk salt", "⅞ dl grädde"];
   const starters = STARTERS.flatMap((s) => s.ingredients).filter((line) => !/kruka|påse/.test(line)); // only the browser knows these packages
   for (const line of [...lines, ...starters]) {
     const { quantity, unit, name } = parseIngredientLine(line);
@@ -46,8 +46,9 @@ test("the amount shown is the nearest one, whatever the servings", () => {
           const real = (quantity * to) / from;
           const shown = formatAmount(real, unit);
           const weighed = ["g", "kg", "ml", "cl", "l"].includes(unit ?? "");
-          // Weighed: within 5 %. Spoons and pieces: within half the widest step between the fractions, ¼.
-          const allowed = weighed ? Math.max(real * 0.05, 0.005) : real < 1 / 4 ? 0.0626 : 0.1251;
+          // What is weighed or read off a jug: within 5 %. Spoons and pieces: within 5 % too, or as near as eighths come.
+          const read = weighed || ["dl", "oz", "lb"].includes(unit ?? "");
+          const allowed = Math.max(real * 0.05, read ? 0.005 : 0.0625);
           const off = shown === "a little" ? real : Math.abs(readBack(shown, unit) - real);
           compared++;
           if (!(off <= allowed + 1e-9)) wrong.push(`${real} ${unit} is shown as ${shown}`);
@@ -58,11 +59,28 @@ test("the amount shown is the nearest one, whatever the servings", () => {
 
 test("small and in-between amounts keep their size", () => {
   const cases: [number, string | null, string][] = [
-    [0.1, "tsk", "⅛ tsk"], [0.03, "tsk", "a little"], [0.9, "dl", "1 dl"], [1.1, "dl", "1 dl"], [2.1, "dl", "2 dl"], [1.9, "dl", "2 dl"],
-    [1.1, "lb", "1 lb"], [1.1, "klyfta", "1 klyfta"], [2.95, null, "3"], [0.25, "l", "0.25 l"], [0.15, "kg", "0.15 kg"], [0.05, "l", "0.05 l"],
+    [0.1, "tsk", "⅛ tsk"], [0.03, "tsk", "a little"], [0.9, "dl", "0.9 dl"], [1.1, "dl", "1.1 dl"], [0.875, "dl", "⅞ dl"], [1.125, "tsk", "1⅛ tsk"], [0.95, "tsk", "1 tsk"], [2.1, "dl", "2 dl"], [1.9, "dl", "1.9 dl"], [1.9, "msk", "1⅞ msk"],
+    [1.1, "lb", "1.1 lb"], [1.1, "klyfta", "1⅛ klyftor"], [999, "g", "1 kg"], [999.6, "ml", "1 l"], [994, "g", "995 g"], [2.95, null, "3"], [0.25, "l", "0.25 l"], [0.15, "kg", "0.15 kg"], [0.05, "l", "0.05 l"],
     [0.033, "l", "33 ml"], [1250, "g", "1.25 kg"], [0.25, "g", "0.25 g"], [333.3, "g", "335 g"],
   ];
   for (const [quantity, unit, shown] of cases) expect(formatAmount(quantity, unit).replace("\u00a0", " "), `${quantity} ${unit}`).toBe(shown);
+});
+
+test("a recipe's own units stay units", () => {
+  const stored = [
+    { quantity: 1, unit: "stor burk", name: "tomater" },
+    { quantity: null, unit: "nypa", name: "salt" },
+    { quantity: 1 / 3, unit: "dl", name: "mjölk" },
+    { quantity: 2, unit: null, name: "stora lökar" },
+  ];
+  const read = (lines: string[]) => readLines(lines, stored).map(({ quantity, unit, name }) => ({ quantity, unit, name }));
+  expect(read(stored.map(lineOf))).toEqual(stored);
+  expect(read(["2 stor burk tomater", "nypa flingsalt", "4 dl mjölk", "3 stora lökar"])).toEqual([
+    { quantity: 2, unit: "stor burk", name: "tomater" },
+    { quantity: null, unit: "nypa", name: "flingsalt" },
+    { quantity: 4, unit: "dl", name: "mjölk" },
+    { quantity: 3, unit: null, name: "stora lökar" },
+  ]);
 });
 
 test("what is at home covers the same food and no other", () => {

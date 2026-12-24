@@ -40,6 +40,7 @@ const HOUSEHOLD = {
   upsert: `INSERT INTO meal_plan_entry (week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
            VALUES (@week, @day, @mealType, @recipeId, @servingsOverride, @note)
            ON CONFLICT (week_start_date, day_of_week, meal_type) ${SAVE}`,
+  stored: `SELECT recipe_id, servings_override, note FROM meal_plan_entry WHERE ${SLOT}`,
   remove: `DELETE FROM meal_plan_entry WHERE ${SLOT}`,
   andOwner: "",
 };
@@ -56,6 +57,7 @@ const USER: typeof HOUSEHOLD = {
   upsert: `INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, meal_type, recipe_id, servings_override, note)
            VALUES (@owner, @week, @day, @mealType, @recipeId, @servingsOverride, @note)
            ON CONFLICT (user_id, week_start_date, day_of_week, meal_type) ${SAVE}`,
+  stored: `SELECT recipe_id, servings_override, note FROM user_meal_plan_entry WHERE ${SLOT} AND user_id = ?`,
   remove: `DELETE FROM user_meal_plan_entry WHERE ${SLOT} AND user_id = ?`,
   andOwner: " AND mpe.user_id = ?",
 };
@@ -135,6 +137,60 @@ function upsertError(body: UpsertBody): string | null {
   if (body.note != null && typeof body.note !== "string") return "note must be a string";
   return null;
 }
+
+interface MoveBody {
+  week?: unknown;
+  fromDay?: unknown;
+  fromMealType?: unknown;
+  toDay?: unknown;
+  toMealType?: unknown;
+}
+
+// POST /api/meal-plan/move
+// Two slots of a week trade places, in one transaction: a dinner is never lost
+// halfway. Moving to an empty slot is a trade with nothing.
+mealPlanRouter.post("/move", (req, res) => {
+  const body = (req.body ?? {}) as MoveBody;
+  const week = typeof body.week === "string" ? mondayOrNull(body.week) : null;
+  // A day sent as text is not a day.
+  const slot = (day: unknown, mealType: unknown) => ({ day: typeof day === "number" ? day : NaN, mealType: String(mealType) });
+  const from = slot(body.fromDay, body.fromMealType);
+  const to = slot(body.toDay, body.toMealType);
+  const error = slotError(week, from.day, from.mealType) ?? slotError(week, to.day, to.mealType);
+  if (error || !week) return res.status(400).json({ error });
+  if (from.day === to.day && from.mealType === to.mealType) {
+    return res.status(400).json({ error: "from and to must be different slots" });
+  }
+
+  const owner = ownerId(req);
+  const { sql, who } = scope(owner);
+  type Stored = Pick<MealPlanEntryRow, "recipe_id" | "servings_override" | "note">;
+  // As stored, not as shown: an older over-long note moves whole.
+  const stored = ({ day, mealType }: typeof from) =>
+    db.prepare(sql.stored).get(week, day, mealType, ...who) as Stored | undefined;
+  const write = ({ day, mealType }: typeof from, entry: Stored | undefined) => {
+    if (!entry) return db.prepare(sql.remove).run(week, day, mealType, ...who);
+    return db.prepare(sql.upsert).run({
+      owner,
+      week,
+      day,
+      mealType,
+      recipeId: entry.recipe_id,
+      servingsOverride: entry.servings_override,
+      note: entry.note,
+      keepNote: 0,
+    });
+  };
+  db.transaction(() => {
+    const [leaving, arriving] = [stored(from), stored(to)];
+    write(to, leaving);
+    write(from, arriving);
+  })();
+
+  const shown = ({ day, mealType }: typeof from) =>
+    db.prepare(`${sql.entries}${SLOT}${sql.andOwner}`).get(week, day, mealType, ...who) ?? null;
+  res.json({ from: shown(from), to: shown(to) });
+});
 
 // PUT /api/meal-plan/:week/:day/:mealType
 // Upserts a single day+meal slot. A signed-in user has their own plan. The

@@ -83,6 +83,13 @@ export async function serve(page: Page): Promise<Server> {
       found.photo = method === "PUT" ? photoAt(path) : null;
       return method === "PUT" ? route.fulfill({ json: found.photo }) : route.fulfill({ status: 204 });
     }
+    if (path === "/api/meal-plan/move") {
+      const on = (day: number) => (e: Entry) => e.day_of_week === day && e.meal_type === "dinner";
+      const [from, to] = [server.week.find(on(body.fromDay)), server.week.find(on(body.toDay))];
+      if (from) from.day_of_week = body.toDay;
+      if (to) to.day_of_week = body.fromDay;
+      return route.fulfill({ json: { from: to ? full(body.week)(to) : null, to: from ? full(body.week)(from) : null } });
+    }
     const slot = path.match(/^\/api\/meal-plan\/([\d-]+)\/(\d)\/(\w+)$/);
     if (slot) {
       const [, week, day, meal] = slot;
