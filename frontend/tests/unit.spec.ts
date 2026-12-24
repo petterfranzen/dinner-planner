@@ -104,6 +104,9 @@ test("a line nobody changed keeps the words it was written in", () => {
   const texts = (lines: string[]) => readLines(lines, stored).map((i) => i.rawText);
   expect(texts(stored.map(lineOf))).toEqual(stored.map((i) => i.raw_text));
   expect(texts(["900 g potatis", "0.333 dl mjölk", "2 msk smör"])).toEqual(["900 g potatis", "1/3 dl mjölk", "2 msk smör"]);
+  // One from before the server's limit of 500 would be refused, though nobody touched it.
+  const long = { raw_text: `2 dl ris ${"x".repeat(492)}`, quantity: 2, unit: "dl", name: "ris" };
+  expect(readLines(["2 dl ris"], [long])).toEqual([{ rawText: "2 dl ris", quantity: 2, unit: "dl", name: "ris" }]);
 });
 
 test("what is at home covers the same food and no other", () => {
