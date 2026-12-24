@@ -121,6 +121,12 @@ describe("categorize", () => {
     expect(categorize("sausages")).toBe("Meat & Fish");
   });
 
+  test("knows dried herbs, stock and things only named after a food", () => {
+    for (const name of ["torkad basilika", "dried sage", "svampbuljong", "chicken stock", "prawn crackers"]) expect(categorize(name)).toBe("Pantry");
+    expect(categorize("färsk eller torkad basilika")).toBe("Produce");
+    expect(categorize("disksvamp")).toBe("Other");
+  });
+
   it("falls back to Other", () => {
     expect(categorize("unobtainium")).toBe("Other");
   });

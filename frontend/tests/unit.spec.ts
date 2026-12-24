@@ -17,13 +17,18 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
   }
 });
 
-test("roots, sage, chuck and turmeric have an aisle, also in recipes saved without one", () => {
-  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Other" };
+test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
+  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);
     expect(toRows([{ name, category: "Other", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
   }
+});
+
+test("what is fresh stays with the fresh things", () => {
+  for (const [name, aisle] of Object.entries({ "färsk eller torkad basilika": "Produce", basilika: "Produce", svamp: "Produce", prawns: "Meat & Fish", kyckling: "Meat & Fish" }))
+    for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
 });
 
 test("only what must be frozen is in the freezer", () => {

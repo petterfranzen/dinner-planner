@@ -91,7 +91,7 @@
   .days .day { grid-template-columns: minmax(0, 1fr) 1.9rem; align-content: center; row-gap: 0.1rem; }
   .days .day-label { grid-column: 1 / -1; flex-direction: row; gap: 0.4rem; }
 }
-.to-shop { position: relative; display: flex; align-items: center; gap: 1.1rem; margin: 1.5rem 1rem 0; padding: 1.15rem 1.4rem; border-radius: 1.6rem; background: var(--action); color: var(--on-action); text-decoration: none; }
+.to-shop { position: relative; display: flex; align-items: center; gap: min(1.1rem, 4.6vw); margin: 1.5rem min(1rem, 4.2vw) 0; padding: 1.15rem min(1.4rem, 6vw); border-radius: 1.6rem; background: var(--action); color: var(--on-action); text-decoration: none; }
 .to-shop > span { flex: 1; min-width: 0; }
 .to-shop strong { display: block; font: 400 1.4rem/1.2 var(--serif); letter-spacing: -0.01em; }
 .to-shop-list { display: block; font-size: var(--t-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.86; }

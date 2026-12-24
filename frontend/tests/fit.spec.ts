@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./kitchen";
-import { badText, longNames } from "./longNames";
+import { badText, brokenWords, longNames } from "./longNames";
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
@@ -197,10 +197,10 @@ const LONG: [name: string, path: string, ready: string, press?: RegExp][] = [
 ];
 
 /**
- * Large text comes in two kinds. "browser" is the reader's font size, which rem and the breakpoints follow. "letters" is a zoom
- * of the text alone, as in Safari and Firefox: the letters grow and the layout doesn't.
+ * Large text comes in several kinds. "browser" is the reader's font size, which rem and the breakpoints follow. "letters" is a zoom
+ * of the text alone, as in Safari and Firefox: the letters grow and the layout doesn't. "root" grows rem but not the breakpoints.
  */
-for (const [width, height, large] of [[390, 844, null], [320, 640, null], [1280, 800, null], [390, 844, "browser"], [1280, 800, "browser"], [390, 844, "letters"], [1280, 800, "letters"]] as const)
+for (const [width, height, large] of [[390, 844, null], [320, 640, null], [1280, 800, null], [390, 844, "browser"], [1280, 800, "browser"], [390, 844, "root"], [390, 844, "letters"], [1280, 800, "letters"]] as const)
   test(`long names can be read at ${width} px${large ? ` with double text size (${large})` : ""}`, async ({ page, server }) => {
     longNames(server);
     await page.setViewportSize({ width, height });
@@ -221,7 +221,20 @@ for (const [width, height, large] of [[390, 844, null], [320, 640, null], [1280,
           const all = [...document.querySelectorAll<HTMLElement>("body, body *")].filter((e) => e.style).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
           for (const [e, size] of all) e.style.setProperty("font-size", `${size * 2}px`, "important");
         });
+      if (large === "root") await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
       expect.soft(await badText(page), name).toEqual([]);
+      if (large !== "letters") expect.soft(await brokenWords(page), `${name}, words in one piece`).toEqual([]);
+      if (name === "choosing a dinner") {
+        const room = await page.locator(".shortcuts button").evaluateAll((all) =>
+          all.map((button) => {
+            const words = document.createRange();
+            words.selectNodeContents(button);
+            const [a, b] = [words.getBoundingClientRect(), button.getBoundingClientRect()];
+            return Math.min(a.left - b.left, b.right - a.right);
+          }),
+        );
+        expect.soft(Math.min(...room), "labels stay off the button's edges").toBeGreaterThanOrEqual(3);
+      }
       if (name === "a day") {
         const gap = await page.locator(".sheet-hero").evaluate((hero) => {
           const art = hero.querySelector(".art")!.getBoundingClientRect();

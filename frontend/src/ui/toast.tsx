@@ -37,7 +37,7 @@ export function Toaster({ inSheet = false }: { inSheet?: boolean }) {
   const shown = useSyncExternalStore(subscribe, () => current);
   useEffect(() => {
     if (!shown || inSheet) return;
-    const timer = setTimeout(clear, shown.action ? 9000 : 5000);
+    const timer = setTimeout(clear, shown.action || shown.text.length > 80 ? 9000 : 5000);
     return () => clearTimeout(timer);
   }, [shown, inSheet]);
   return (

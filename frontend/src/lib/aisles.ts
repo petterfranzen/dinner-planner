@@ -25,12 +25,15 @@ const MADE_INTO: [RegExp, Aisle][] = [
   [FROZEN, "Frozen"],
   [/korvbröd/i, "Bakery"],
   [/korv|sausage/i, "Meat & Fish"],
-  [/ravioli|tortellini/i, "Pantry"],
+  [/ravioli|tortellini|buljong|bouillon|\b(?:stock|broth)\b|prawn cracker|räkchips/i, "Pantry"],
+  // Fresh herbs are with the vegetables, dried ones with the spices.
+  [/^(?!.*(?:färsk|fresh)).*(?:\btorkad|\bdried\b).*(?:basil|persilj|parsley|dill|timjan|thyme|oregano|rosmarin|rosemary|salvia|\bsage\b|mynta|\bmint\b|dragon|tarragon|koriander|coriander)/i, "Pantry"],
+  [/disksvamp/i, "Other"],
 ];
 
 /** Foods the server learned later: lists made from recipes saved before that still lack their aisle. */
 const LEARNED: [RegExp, Aisle][] = [
-  [/cauliflower|palsternack|parsnip|rödbet|beetroot|jordärtskock|^(?!.*(?:torkad|dried)).*(?:salvia|\bsage\b)/i, "Produce"],
+  [/cauliflower|palsternack|parsnip|rödbet|beetroot|jordärtskock|salvia|\bsage\b/i, "Produce"],
   [/högrev/i, "Meat & Fish"],
   [/turmeric|gurkmeja/i, "Pantry"],
 ];

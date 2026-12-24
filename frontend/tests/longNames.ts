@@ -18,6 +18,29 @@ export function longNames(server: Server): void {
   server.household.members = [memberOf(server.user.displayName, "google", true), memberOf("Bartholomeus Oxenstierna-Lagerkrantz", "github")];
 }
 
+/** Words broken in the middle after a few letters: their column is too narrow. A very long word may break near its end. */
+export const brokenWords = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector("dialog[open]") ?? document.body;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const out = new Set<string>();
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      if (node.parentElement!.closest("svg, .art, .hidden, .loose, script, style, option") || !node.parentElement!.checkVisibility()) continue;
+      for (const word of node.data.matchAll(/[\p{L}\d]{2,}/gu)) {
+        const letters = [...word[0]].map((_, i) => {
+          const range = document.createRange();
+          range.setStart(node, word.index + i);
+          range.setEnd(node, word.index + i + 1);
+          return range.getBoundingClientRect();
+        });
+        const first = letters.findIndex((box, i) => i > 0 && box.left < letters[i - 1].left && box.top > letters[i - 1].top + 3);
+        if (first > 0 && first < 8) out.add(`${word[0].slice(0, first)}|${word[0].slice(first)}`);
+      }
+    }
+    return [...out];
+  });
+
 /** Words that lie on other words, leave the screen, or are cut by the box they are in. */
 export const badText = (page: Page) =>
   page.evaluate(() => {

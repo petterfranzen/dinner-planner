@@ -116,8 +116,9 @@ const UNIT_ALIASES: Record<string, string> = {
 const FROZEN =
   /^(?!.*(?:\b(?:ej|inte|icke|not|never)[\s-]+|\bo|un)(?:fryst|frozen))(?!(?=.*(?:färsk|fresh))(?=.*(?:\/|\b(?:eller|el|or)\b)).*(?:fryst|frozen)).*(?:fryst|frozen)/i;
 
-// The dried kind is not with the vegetables.
-const FRESH_SAGE = /^(?!.*(?:torkad|dried)).*(?:salvia|\bsage\b)/;
+// Fresh herbs are with the vegetables, dried ones with the spices.
+const DRIED_HERB =
+  /^(?!.*(?:färsk|fresh)).*(?:\btorkad|\bdried\b).*(?:basil|persilj|parsley|dill|timjan|thyme|oregano|rosmarin|rosemary|salvia|\bsage\b|mynta|\bmint\b|dragon|tarragon|koriander|coriander)/;
 
 // Keyword -> shopping-list category. Checked in this order; first match
 // wins. Keyword based on purpose (no external ingredient database) so it
@@ -130,7 +131,8 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   ["Frozen", [FROZEN]],
   ["Bakery", ["korvbröd"]],
   ["Meat & Fish", ["korv", "sausage"]],
-  ["Pantry", ["ravioli", "tortellini"]],
+  ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", DRIED_HERB]],
+  ["Other", ["disksvamp"]],
   [
     "Produce",
     [
@@ -141,7 +143,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
       "dill", "chili", "ginger", "ingefära", "banana", "banan", "berr", "bär", " hallon ", " hallon,",
       "avocado", "zucchini", "squash", "cabbage", "kål", "leek", "purjolök",
       "celery", "selleri", "fruit", "frukt", "grönsak", "citrus", "apelsin", "orange",
-      "cauliflower", "palsternack", "parsnip", "rödbet", "beetroot", "jordärtskock", FRESH_SAGE,
+      "cauliflower", "palsternack", "parsnip", "rödbet", "beetroot", "jordärtskock", "salvia", /\bsage\b/,
     ],
   ],
   [
