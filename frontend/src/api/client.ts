@@ -65,7 +65,7 @@ export interface AuthProvider {
   name: string;
 }
 
-/** A recipe read from pasted text, to check in the form before it is saved. */
+/** A recipe read from pasted text or a link, to check in the form before it is saved. */
 export interface RecipeDraft {
   title: string;
   /** null when the text doesn't say. */
@@ -75,6 +75,8 @@ export interface RecipeDraft {
   shortenedIngredients: number;
   /** Lines among the ingredients that weren't taken for one. */
   leftOut: string[];
+  /** The page it was read from, for a link. */
+  source?: { url: string | null; site: string | null };
 }
 
 /**
@@ -92,6 +94,9 @@ export const api = {
     servings: number;
     instructions: string;
     ingredients: { rawText?: string; quantity: number | null; unit: string | null; name: string }[];
+    sourceUrl?: string;
+    /** Says which recipe in a file this is. If the household has it already, the answer is that one, and nothing is added. */
+    importKey?: string;
   }) => request<RecipeWithIngredients>("/recipes", { method: "POST", body: JSON.stringify(payload) }),
   updateRecipe: (
     id: number,
@@ -103,11 +108,8 @@ export const api = {
       version?: Version;
     },
   ) => request<RecipeWithIngredients>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
-  importRecipe: (url: string) =>
-    request<RecipeWithIngredients & { shortenedIngredients: number }>("/recipes/import", { method: "POST", body: JSON.stringify({ url }) }),
-  /** Reads a copied recipe into a draft for the form; saves nothing. */
-  draftRecipe: (text: string) =>
-    request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify({ text }) }),
+  /** Reads a link or a copied recipe into a draft for the form; saves nothing. */
+  draftRecipe: (from: { url: string } | { text: string }) => request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify(from) }),
   /** Sends a photo for a recipe, already scaled down (see lib/photo.ts). */
   setPhoto: (id: number, photo: Blob) =>
     request<Photo>(`/recipes/${id}/photo`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),

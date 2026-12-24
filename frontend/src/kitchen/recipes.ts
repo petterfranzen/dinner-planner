@@ -80,12 +80,6 @@ export async function saveRecipe(input: RecipeInput, id: number | null): Promise
   return saved;
 }
 
-export async function importLink(url: string) {
-  const saved = await api.importRecipe(url);
-  keepSaved(saved);
-  return saved;
-}
-
 export async function deleteRecipe(id: number): Promise<void> {
   await unlessChanged(api.deleteRecipe(id, versionOf(id)));
   write("recipes", read<Recipe[]>("recipes", []).filter((r) => r.id !== id));

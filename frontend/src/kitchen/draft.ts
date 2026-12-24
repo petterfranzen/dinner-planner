@@ -18,6 +18,8 @@ export interface Draft {
   checks: string[];
   /** Page text taken off the end of the method, in case it belonged there. */
   leftOut: string;
+  /** The page it was read from, if it came from a link. */
+  source?: { url: string; site: string | null };
   /** The saved recipe as it was when this change of it began. */
   from?: string;
 }
@@ -48,5 +50,5 @@ export function fromPage(page: RecipeDraft, heading: string, certain: boolean): 
     page.shortenedIngredients > 0 && "A very long ingredient line was shortened.",
     page.leftOut.length > 0 && `Left out of the ingredients: ${page.leftOut.join(", ")}.`,
   ].filter((check): check is string => Boolean(check));
-  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map(lineOf).join("\n"), method, read: true, checks, leftOut };
+  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map(lineOf).join("\n"), method, read: true, checks, leftOut, ...(page.source?.url && { source: { url: page.source.url, site: page.source.site } }) };
 }

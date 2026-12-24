@@ -20,6 +20,8 @@ export interface Recipe {
   source_site: string | null;
   created_at: string;
   ingredient_count?: number;
+  /** Which recipe in a file it was saved from. */
+  import_key?: string | null;
   /** A photograph of the dish. null = none yet; absent = the server can't keep photos. */
   photo?: Photo | null;
 }

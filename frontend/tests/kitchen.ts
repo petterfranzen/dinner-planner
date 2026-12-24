@@ -12,8 +12,9 @@ const recipe = (id: number, title: string, servings: number, ingredients: Return
   title,
   servings,
   instructions,
-  source_url: null,
-  source_site: null,
+  source_url: null as string | null,
+  source_site: null as string | null,
+  import_key: null as string | null,
   photo: undefined as Photo | null | undefined,
   ingredients: ingredients.map((i, n) => ({ id: id * 100 + n, raw_text: i.name, ...i })),
 });
@@ -76,7 +77,9 @@ export async function serve(page: Page): Promise<Server> {
     if (path === "/api/auth/me") return route.fulfill(server.signedIn ? { json: server.user } : { status: 401, json: { error: "Sign in" } });
     if (path === "/api/recipes" && method === "GET") return route.fulfill({ json: server.recipes.map(({ ingredients, instructions, ...r }) => ({ ...r, ingredient_count: ingredients.length })) });
     if (path === "/api/recipes" && method === "POST") {
-      const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions) };
+      const same = body.importKey && server.recipes.find((r) => r.import_key === body.importKey);
+      if (same) return route.fulfill({ status: 200, json: same });
+      const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions), source_url: body.sourceUrl ?? null, source_site: body.sourceUrl ? new URL(body.sourceUrl).hostname.replace(/^www\./, "") : null, import_key: body.importKey ?? null };
       server.recipes.push(saved);
       return route.fulfill({ status: 201, json: saved });
     }

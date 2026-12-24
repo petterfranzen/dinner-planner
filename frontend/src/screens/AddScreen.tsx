@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
-import { importLink, useRecipes } from "../kitchen/recipes";
+import { useRecipes } from "../kitchen/recipes";
 import { go } from "../lib/router";
 import { headingOf, recipeSource } from "../pastedPage";
 import { STARTERS } from "../starters";
@@ -25,15 +25,12 @@ export function AddScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (link) {
-        const saved = await importLink(text.trim());
-        go(`/recipes/${saved.id}/edit?imported=1&shortened=${saved.shortenedIngredients ?? 0}`);
-      } else {
+      if (link) keepDraft(null, fromPage(await api.draftRecipe({ url: text.trim() }), "", true));
+      else {
         const source = recipeSource(text);
-        const page = await api.draftRecipe(source);
-        keepDraft(null, fromPage(page, heading, source !== text));
-        go("/add/check");
+        keepDraft(null, fromPage(await api.draftRecipe({ text: source }), heading, source !== text));
       }
+      go("/add/check");
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       if (status === 0) setError("There's no connection right now. What you pasted is still here.");
@@ -54,8 +51,7 @@ export function AddScreen() {
         onSubmit={(event) => {
           event.preventDefault();
           if (!text.trim()) return setError("Paste a link or a recipe first.");
-          // A link makes its own recipe; copied text would take the unsaved one's place.
-          if (!link && waiting && !replacing) return setReplacing(true);
+          if (waiting && !replacing) return setReplacing(true);
           void readIt();
         }}
       >
