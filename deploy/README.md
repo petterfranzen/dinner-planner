@@ -178,8 +178,9 @@ docker compose -f compose.yml up -d
 database, which a plain file copy of a live WAL database is not. It keeps the
 newest `KEEP` copies (14 by default, so a daily run keeps two weeks) and exits
 non-zero on any failure — a corrupt or failed copy is never kept. Only files
-named `<database>.<YYYY-MM-DD>T<HHMMSS>.bak` are rotated: rename a copy (for
-example `...-before-upgrade.bak`) to keep it.
+named by the script are deleted: rename a copy (for example
+`...-before-upgrade.bak`) to keep it, but not for long, as it also keeps what people
+have deleted since (see the privacy page, which promises about two weeks).
 
 ```bash
 cd deploy
@@ -223,12 +224,14 @@ one until it is done.
 The file must pass `integrity_check` and have this app's tables and columns, so
 backups made by this script work and databases from before per-user data (PR 19)
 do not. Before replacing anything, the current database is saved as
-`backups/<database>.pre-restore-<time>.bak`, which rotation never deletes; remove
-old ones by hand. If the file is rejected, the backend is not healthy on it, or
+`backups/<database>.pre-restore-<time>.bak`, which a nightly run deletes once it is
+older than all the nightly copies kept, so after about two weeks. If the file is rejected, the backend is not healthy on it, or
 the script is interrupted, the previous database is put back, the backend is
 started and the script exits non-zero. Restoring discards everything written
 since the backup.
 
 If the current database is too damaged to be saved, the restore refuses. To
 replace it anyway: `WITHOUT_SAVING=1 ./backup.sh restore <file>` (the replaced
-files then stay on the data volume as `<database>.previous-<time>`).
+files then stay on the data volume as `<database>.previous-<time>`). Nothing
+deletes those: remove them by hand within two weeks, as the privacy page promises
+that deleted things are gone from the backups by then.
