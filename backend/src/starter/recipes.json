@@ -1,0 +1,1198 @@
+[
+  {
+    "id": "korvstroganoff",
+    "minutes": 25,
+    "servings": 4,
+    "sv": {
+      "title": "Korvstroganoff med ris",
+      "ingredients": [
+        "3 dl ris",
+        "400 g köttkorv",
+        "1 gul lök",
+        "2 msk smör",
+        "2 msk tomatpuré",
+        "2 dl vispgrädde",
+        "1 tsk paprikapulver",
+        "0,5 tsk salt",
+        "0,5 tsk svartpeppar"
+      ],
+      "steps": [
+        "Koka riset enligt anvisningen på förpackningen.",
+        "Skär köttkorven i skivor och löken i tunna klyftor.",
+        "Smält smöret i en panna och fräs löken i 3 minuter utan att den tar färg.",
+        "Lägg i korven och bryn den i 5 minuter.",
+        "Rör i tomatpuré, paprikapulver, salt och svartpeppar och häll i grädden.",
+        "Låt såsen sjuda i 5 minuter under omrörning.",
+        "Servera korvstroganoffen med riset."
+      ]
+    },
+    "en": {
+      "title": "Sausage stroganoff with rice",
+      "ingredients": [
+        "300 ml rice",
+        "400 g sausages",
+        "1 yellow onion",
+        "30 g butter",
+        "2 tbsp tomato purée",
+        "200 ml cream",
+        "1 tsp paprika powder",
+        "0.5 tsp salt",
+        "0.5 tsp black pepper"
+      ],
+      "steps": [
+        "Cook the rice according to the instructions on the packet.",
+        "Slice the sausages and cut the onion into thin wedges.",
+        "Melt the butter in a frying pan and soften the onion for 3 minutes without browning it.",
+        "Add the sausages and fry them for 5 minutes.",
+        "Stir in the tomato purée, paprika powder, salt and black pepper, then pour in the cream.",
+        "Simmer the sauce for 5 minutes, stirring now and then.",
+        "Serve the sausage stroganoff with the rice."
+      ]
+    }
+  },
+  {
+    "id": "kottbullar-med-potatismos",
+    "minutes": 45,
+    "servings": 4,
+    "sv": {
+      "title": "Köttbullar med potatismos",
+      "ingredients": [
+        "600 g blandfärs",
+        "1 gul lök",
+        "2 dl mjölk",
+        "0,5 dl ströbröd",
+        "1 ägg",
+        "2 tsk salt",
+        "1 tsk svartpeppar",
+        "3 msk smör",
+        "1 kg potatis"
+      ],
+      "steps": [
+        "Riv löken fint och blanda den med ströbröd och 1 dl av mjölken.",
+        "Låt blandningen svälla i 5 minuter och rör sedan i ägget, salt, svartpeppar och blandfärsen.",
+        "Rulla små köttbullar med blöta händer.",
+        "Skala potatisen och koka den i lättsaltat vatten i 20 minuter.",
+        "Bryn köttbullarna i 2 msk av smöret i 8 minuter under vändning.",
+        "Mosa potatisen med resten av mjölken och det sista smöret och smaka av med salt.",
+        "Servera köttbullarna med potatismoset."
+      ]
+    },
+    "en": {
+      "title": "Meatballs with mashed potatoes",
+      "ingredients": [
+        "600 g minced meat",
+        "1 yellow onion",
+        "200 ml milk",
+        "50 ml breadcrumbs",
+        "1 egg",
+        "2 tsp salt",
+        "1 tsp black pepper",
+        "45 g butter",
+        "1000 g potatoes"
+      ],
+      "steps": [
+        "Grate the onion finely and mix it with the breadcrumbs and 100 ml of the milk.",
+        "Leave the mixture to swell for 5 minutes, then stir in the egg, salt, black pepper and minced meat.",
+        "Roll small meatballs with wet hands.",
+        "Peel the potatoes and boil them in lightly salted water for 20 minutes.",
+        "Fry the meatballs in 2 tbsp of the butter for 8 minutes, turning them.",
+        "Mash the potatoes with the rest of the milk and the last of the butter, and season with salt.",
+        "Serve the meatballs with the mashed potatoes."
+      ]
+    }
+  },
+  {
+    "id": "ugnsbakad-lax",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Ugnsbakad lax med citron",
+      "ingredients": [
+        "600 g laxfilé",
+        "1 citron",
+        "2 msk smör",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar",
+        "3 dl ris",
+        "1 knippe dill"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Lägg laxfilén i en ugnsform och krydda med salt och svartpeppar.",
+        "Skär citronen i skivor och lägg dem över laxen.",
+        "Klicka smöret över fisken och baka i ugnen i 15 minuter.",
+        "Koka riset under tiden enligt anvisningen på förpackningen.",
+        "Strö hackad dill över laxen och servera med riset."
+      ]
+    },
+    "en": {
+      "title": "Oven-baked salmon with lemon",
+      "ingredients": [
+        "600 g salmon fillets",
+        "1 lemon",
+        "30 g butter",
+        "1 tsp salt",
+        "0.5 tsp black pepper",
+        "300 ml rice",
+        "1 bunch dill"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Place the salmon fillets in an oven dish and season with salt and black pepper.",
+        "Slice the lemon and lay the slices over the salmon.",
+        "Dot the butter over the fish and bake in the oven for 15 minutes.",
+        "Meanwhile cook the rice according to the instructions on the packet.",
+        "Scatter chopped dill over the salmon and serve with the rice."
+      ]
+    }
+  },
+  {
+    "id": "artsoppa",
+    "minutes": 75,
+    "servings": 4,
+    "sv": {
+      "title": "Ärtsoppa med fläsk",
+      "ingredients": [
+        "500 g torkade gula ärtor",
+        "300 g fläskkarré",
+        "1 gul lök",
+        "2 l vatten",
+        "1 tsk timjan",
+        "1 lagerblad",
+        "1 tsk salt"
+      ],
+      "steps": [
+        "Lägg ärtorna i blöt i kallt vatten över natten.",
+        "Skär fläskkarrén i tärningar och löken i bitar.",
+        "Koka upp ärtorna i vattnet och skumma av ytan.",
+        "Lägg i fläsk, lök, timjan och lagerblad och låt sjuda under lock i 60 minuter.",
+        "Ta upp lagerbladet och smaka av med salt.",
+        "Servera soppan varm."
+      ]
+    },
+    "en": {
+      "title": "Pea soup with pork",
+      "ingredients": [
+        "500 g dried yellow peas",
+        "300 g pork loin",
+        "1 yellow onion",
+        "2000 ml water",
+        "1 tsp thyme",
+        "1 bay leaf",
+        "1 tsp salt"
+      ],
+      "steps": [
+        "Soak the peas in cold water overnight.",
+        "Cut the pork loin into cubes and the onion into pieces.",
+        "Bring the peas to the boil in the water and skim the surface.",
+        "Add the pork, onion, thyme and bay leaf and simmer under a lid for 60 minutes.",
+        "Remove the bay leaf and season with salt.",
+        "Serve the soup hot."
+      ]
+    }
+  },
+  {
+    "id": "pytt-i-panna",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Pytt i panna",
+      "ingredients": [
+        "800 g potatis",
+        "300 g köttkorv",
+        "1 gul lök",
+        "2 msk smör",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar",
+        "4 ägg"
+      ],
+      "steps": [
+        "Tärna potatisen, korven och löken i jämnstora bitar.",
+        "Smält smöret i en stor panna.",
+        "Stek potatisen i 12 minuter tills den är mjuk och gyllene.",
+        "Lägg i korv och lök och stek vidare i 5 minuter.",
+        "Krydda med salt och svartpeppar.",
+        "Stek äggen och lägg dem ovanpå pyttipannan."
+      ]
+    },
+    "en": {
+      "title": "Swedish potato hash",
+      "ingredients": [
+        "800 g potatoes",
+        "300 g sausages",
+        "1 yellow onion",
+        "30 g butter",
+        "1 tsp salt",
+        "0.5 tsp black pepper",
+        "4 eggs"
+      ],
+      "steps": [
+        "Dice the potatoes, sausages and onion into even pieces.",
+        "Melt the butter in a large frying pan.",
+        "Fry the potatoes for 12 minutes until soft and golden.",
+        "Add the sausages and onion and fry for another 5 minutes.",
+        "Season with salt and black pepper.",
+        "Fry the eggs and place them on top of the hash."
+      ]
+    }
+  },
+  {
+    "id": "raggmunk-med-flask",
+    "minutes": 40,
+    "servings": 4,
+    "sv": {
+      "title": "Raggmunk med fläsk",
+      "ingredients": [
+        "1 kg potatis",
+        "1 dl vetemjöl",
+        "2 dl mjölk",
+        "2 ägg",
+        "1 tsk salt",
+        "2 msk smör",
+        "300 g fläskkarré"
+      ],
+      "steps": [
+        "Riv potatisen grovt och krama ur vätskan.",
+        "Vispa ihop mjöl, mjölk, ägg och salt till en jämn smet.",
+        "Rör ner den rivna potatisen.",
+        "Stek tunna plättar i smöret i 3 minuter per sida.",
+        "Skär fläskkarrén i skivor och stek den knaprig i 5 minuter.",
+        "Servera raggmunken med fläsket."
+      ]
+    },
+    "en": {
+      "title": "Potato pancakes with pork",
+      "ingredients": [
+        "1000 g potatoes",
+        "100 ml plain flour",
+        "200 ml milk",
+        "2 eggs",
+        "1 tsp salt",
+        "30 g butter",
+        "300 g pork loin"
+      ],
+      "steps": [
+        "Grate the potatoes coarsely and squeeze out the liquid.",
+        "Whisk the flour, milk, eggs and salt into a smooth batter.",
+        "Stir in the grated potato.",
+        "Fry thin pancakes in the butter for 3 minutes on each side.",
+        "Slice the pork loin and fry it crisp for 5 minutes.",
+        "Serve the potato pancakes with the pork."
+      ]
+    }
+  },
+  {
+    "id": "janssons-frestelse",
+    "minutes": 60,
+    "servings": 4,
+    "sv": {
+      "title": "Janssons frestelse",
+      "ingredients": [
+        "1 kg potatis",
+        "2 st gul lök",
+        "100 g ansjovis",
+        "3 dl vispgrädde",
+        "1 dl mjölk",
+        "2 msk smör",
+        "1 dl ströbröd"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Skala potatisen och skär den i tunna strimlor.",
+        "Skär löken i tunna skivor och fräs den mjuk i smöret i 5 minuter.",
+        "Varva potatis, lök och ansjovis i en ugnsform.",
+        "Blanda grädden och mjölken, häll över och strö på ströbrödet.",
+        "Grädda i ugnen i 40 minuter tills potatisen är mjuk."
+      ]
+    },
+    "en": {
+      "title": "Jansson's temptation",
+      "ingredients": [
+        "1000 g potatoes",
+        "2 yellow onions",
+        "100 g anchovy fillets",
+        "300 ml cream",
+        "100 ml milk",
+        "30 g butter",
+        "100 ml breadcrumbs"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Peel the potatoes and cut them into thin strips.",
+        "Slice the onion thinly and soften it in the butter for 5 minutes.",
+        "Layer potatoes, onion and anchovy fillets in an oven dish.",
+        "Mix the cream and the milk, pour it over and scatter on the breadcrumbs.",
+        "Bake in the oven for 40 minutes until the potatoes are soft."
+      ]
+    }
+  },
+  {
+    "id": "kalops",
+    "minutes": 90,
+    "servings": 4,
+    "sv": {
+      "title": "Kalops",
+      "ingredients": [
+        "800 g nötkött",
+        "1 gul lök",
+        "2 msk smör",
+        "2 msk vetemjöl",
+        "5 dl vatten",
+        "2 lagerblad",
+        "1 tsk svartpeppar",
+        "1 tsk salt",
+        "800 g potatis"
+      ],
+      "steps": [
+        "Skär nötköttet i tärningar och löken i klyftor.",
+        "Bryn köttet i smöret i en gryta i 5 minuter.",
+        "Lägg i löken, strö över mjölet och rör om.",
+        "Häll på vattnet och lägg i lagerblad, salt och svartpeppar.",
+        "Låt grytan sjuda under lock i 75 minuter tills köttet är mört.",
+        "Skala potatisen och koka den i 20 minuter.",
+        "Servera kalopsen med den kokta potatisen."
+      ]
+    },
+    "en": {
+      "title": "Swedish beef stew",
+      "ingredients": [
+        "800 g beef",
+        "1 yellow onion",
+        "30 g butter",
+        "2 tbsp plain flour",
+        "500 ml water",
+        "2 bay leaves",
+        "1 tsp black pepper",
+        "1 tsp salt",
+        "800 g potatoes"
+      ],
+      "steps": [
+        "Cut the beef into cubes and the onion into wedges.",
+        "Brown the beef in the butter in a pot for 5 minutes.",
+        "Add the onion, sprinkle over the flour and stir.",
+        "Pour in the water and add the bay leaves, salt and black pepper.",
+        "Simmer the stew under a lid for 75 minutes until the beef is tender.",
+        "Peel the potatoes and boil them for 20 minutes.",
+        "Serve the stew with the boiled potatoes."
+      ]
+    }
+  },
+  {
+    "id": "fiskgratang",
+    "minutes": 40,
+    "servings": 4,
+    "sv": {
+      "title": "Fiskgratäng med torsk",
+      "ingredients": [
+        "600 g torskfilé",
+        "1 tsk salt",
+        "0,5 tsk vitpeppar",
+        "3 dl vispgrädde",
+        "2 msk vetemjöl",
+        "2 msk smör",
+        "1 dl riven ost",
+        "800 g potatis",
+        "1 dl mjölk"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Skala potatisen och koka den i 20 minuter.",
+        "Smält smöret i en kastrull och vispa ner mjölet.",
+        "Häll i grädden och mjölken och låt såsen sjuda i 3 minuter.",
+        "Smaka av såsen med salt och vitpeppar.",
+        "Lägg torskfilén i en ugnsform, häll över såsen och strö på osten.",
+        "Grädda i ugnen i 20 minuter och servera med potatisen."
+      ]
+    },
+    "en": {
+      "title": "Cod gratin",
+      "ingredients": [
+        "600 g cod fillets",
+        "1 tsp salt",
+        "0.5 tsp white pepper",
+        "300 ml cream",
+        "2 tbsp plain flour",
+        "30 g butter",
+        "100 ml grated cheese",
+        "800 g potatoes",
+        "100 ml milk"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Peel the potatoes and boil them for 20 minutes.",
+        "Melt the butter in a saucepan and whisk in the flour.",
+        "Pour in the cream and the milk and simmer the sauce for 3 minutes.",
+        "Season the sauce with salt and white pepper.",
+        "Place the cod fillets in an oven dish, pour over the sauce and scatter on the cheese.",
+        "Bake in the oven for 20 minutes and serve with the potatoes."
+      ]
+    }
+  },
+  {
+    "id": "potatis-purjolokssoppa",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Potatis- och purjolökssoppa",
+      "ingredients": [
+        "800 g potatis",
+        "2 st purjolök",
+        "1 gul lök",
+        "2 msk smör",
+        "8 dl vatten",
+        "2 grönsaksbuljongtärningar",
+        "1 dl vispgrädde",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar"
+      ],
+      "steps": [
+        "Skär potatisen, purjolöken och löken i bitar.",
+        "Fräs grönsakerna i smöret i 5 minuter utan att de tar färg.",
+        "Häll i vattnet och lägg i buljongtärningarna.",
+        "Låt soppan koka i 15 minuter tills potatisen är mjuk.",
+        "Mixa soppan slät och rör ner grädden.",
+        "Smaka av med salt och svartpeppar och servera varm."
+      ]
+    },
+    "en": {
+      "title": "Potato and leek soup",
+      "ingredients": [
+        "800 g potatoes",
+        "2 leeks",
+        "1 yellow onion",
+        "30 g butter",
+        "800 ml water",
+        "2 vegetable stock cubes",
+        "100 ml cream",
+        "1 tsp salt",
+        "0.5 tsp black pepper"
+      ],
+      "steps": [
+        "Cut the potatoes, leeks and onion into pieces.",
+        "Soften the vegetables in the butter for 5 minutes without browning them.",
+        "Pour in the water and add the vegetable stock cubes.",
+        "Simmer the soup for 15 minutes until the potatoes are soft.",
+        "Blend the soup smooth and stir in the cream.",
+        "Season with salt and black pepper and serve hot."
+      ]
+    }
+  },
+  {
+    "id": "cottage-pie",
+    "minutes": 60,
+    "servings": 4,
+    "sv": {
+      "title": "Köttfärspaj med potatismos",
+      "ingredients": [
+        "500 g nötfärs",
+        "1 gul lök",
+        "2 morötter",
+        "2 msk tomatpuré",
+        "5 dl vatten",
+        "1 köttbuljongtärning",
+        "1 msk vetemjöl",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar",
+        "1 kg potatis",
+        "2 msk smör",
+        "1 dl mjölk"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Skala potatisen, koka den i 20 minuter och mosa den med smöret och mjölken.",
+        "Hacka löken och riv morötterna.",
+        "Bryn nötfärsen med löken i en panna i 6 minuter.",
+        "Rör i tomatpuré och mjöl, häll på vattnet och lägg i buljongtärningen och låt sjuda i 10 minuter.",
+        "Smaka av med salt och svartpeppar och bred ut färsen i en ugnsform.",
+        "Bred potatismoset över och grädda i ugnen i 25 minuter."
+      ]
+    },
+    "en": {
+      "title": "Cottage pie",
+      "ingredients": [
+        "500 g minced beef",
+        "1 yellow onion",
+        "2 carrots",
+        "2 tbsp tomato purée",
+        "500 ml water",
+        "1 beef stock cube",
+        "1 tbsp plain flour",
+        "1 tsp salt",
+        "0.5 tsp black pepper",
+        "1000 g potatoes",
+        "30 g butter",
+        "100 ml milk"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Peel the potatoes, boil them for 20 minutes and mash them with the butter and the milk.",
+        "Chop the onion and grate the carrots.",
+        "Brown the minced beef with the onion in a pan for 6 minutes.",
+        "Stir in the tomato purée and the flour, pour in the water, add the beef stock cube and simmer for 10 minutes.",
+        "Season with salt and black pepper and spread the mixture in an oven dish.",
+        "Spread the mashed potatoes on top and bake in the oven for 25 minutes."
+      ]
+    }
+  },
+  {
+    "id": "fish-pie",
+    "minutes": 50,
+    "servings": 4,
+    "sv": {
+      "title": "Fiskpaj med potatismos",
+      "ingredients": [
+        "600 g torskfilé",
+        "300 g räkor",
+        "1 dl mjölk",
+        "2 dl vispgrädde",
+        "2 msk smör",
+        "2 msk vetemjöl",
+        "1 tsk salt",
+        "0,5 tsk vitpeppar",
+        "1 dl frysta ärtor",
+        "1 kg potatis"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Skala potatisen och koka den i 20 minuter.",
+        "Smält smöret i en kastrull och vispa ner mjölet.",
+        "Häll i mjölken och grädden och låt såsen sjuda i 3 minuter.",
+        "Smaka av såsen med salt och vitpeppar.",
+        "Lägg torsk, räkor och ärtor i en ugnsform och häll över såsen.",
+        "Mosa potatisen, bred ut den ovanpå och grädda i ugnen i 20 minuter."
+      ]
+    },
+    "en": {
+      "title": "Fish pie",
+      "ingredients": [
+        "600 g cod fillets",
+        "300 g prawns",
+        "100 ml milk",
+        "200 ml cream",
+        "30 g butter",
+        "2 tbsp plain flour",
+        "1 tsp salt",
+        "0.5 tsp white pepper",
+        "100 ml frozen peas",
+        "1000 g potatoes"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Peel the potatoes and boil them for 20 minutes.",
+        "Melt the butter in a saucepan and whisk in the flour.",
+        "Pour in the milk and the cream and simmer the sauce for 3 minutes.",
+        "Season the sauce with salt and white pepper.",
+        "Put the cod, prawns and peas in an oven dish and pour over the sauce.",
+        "Mash the potatoes, spread them on top and bake in the oven for 20 minutes."
+      ]
+    }
+  },
+  {
+    "id": "toad-in-the-hole",
+    "minutes": 45,
+    "servings": 4,
+    "sv": {
+      "title": "Korv i pannkakssmet",
+      "ingredients": [
+        "600 g köttkorv",
+        "1,5 dl vetemjöl",
+        "2 dl mjölk",
+        "2 ägg",
+        "0,5 tsk salt",
+        "2 msk smör"
+      ],
+      "steps": [
+        "Sätt ugnen på 220 °C.",
+        "Vispa ihop mjöl, mjölk, ägg och salt till en slät smet och låt den stå i 20 minuter.",
+        "Lägg korven och smöret i en ugnsform och bryn i ugnen i 10 minuter.",
+        "Häll smeten över korven och grädda i 25 minuter tills smeten har puffat upp.",
+        "Servera genast."
+      ]
+    },
+    "en": {
+      "title": "Toad in the hole",
+      "ingredients": [
+        "600 g sausages",
+        "150 ml plain flour",
+        "200 ml milk",
+        "2 eggs",
+        "0.5 tsp salt",
+        "30 g butter"
+      ],
+      "steps": [
+        "Heat the oven to 220 °C.",
+        "Whisk the flour, milk, eggs and salt into a smooth batter and leave it to rest for 20 minutes.",
+        "Put the sausages and the butter in an oven dish and brown them in the oven for 10 minutes.",
+        "Pour the batter over the sausages and bake for 25 minutes until the batter has puffed up.",
+        "Serve straight away."
+      ]
+    }
+  },
+  {
+    "id": "bangers-and-mash",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Korv med potatismos och löksås",
+      "ingredients": [
+        "600 g köttkorv",
+        "1 kg potatis",
+        "1 dl mjölk",
+        "2 msk smör",
+        "1 gul lök",
+        "2 dl vatten",
+        "1 köttbuljongtärning",
+        "1 msk tomatpuré",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar"
+      ],
+      "steps": [
+        "Skala potatisen och koka den i 20 minuter.",
+        "Stek korven i 1 msk av smöret i 10 minuter och lägg den åt sidan.",
+        "Skiva löken och fräs den i resten av smöret i 5 minuter.",
+        "Häll i vattnet, buljongtärningen och tomatpurén och låt såsen sjuda i 5 minuter.",
+        "Mosa potatisen med mjölken och smaka av med salt och svartpeppar.",
+        "Lägg korven tillbaka i såsen och vänd runt.",
+        "Servera korven med potatismoset."
+      ]
+    },
+    "en": {
+      "title": "Bangers and mash",
+      "ingredients": [
+        "600 g sausages",
+        "1000 g potatoes",
+        "100 ml milk",
+        "30 g butter",
+        "1 yellow onion",
+        "200 ml water",
+        "1 beef stock cube",
+        "1 tbsp tomato purée",
+        "1 tsp salt",
+        "0.5 tsp black pepper"
+      ],
+      "steps": [
+        "Peel the potatoes and boil them for 20 minutes.",
+        "Fry the sausages in 1 tbsp of the butter for 10 minutes and set them aside.",
+        "Slice the onion and soften it in the rest of the butter for 5 minutes.",
+        "Pour in the water, the beef stock cube and the tomato purée and simmer the sauce for 5 minutes.",
+        "Mash the potatoes with the milk and season with salt and black pepper.",
+        "Return the sausages to the sauce and turn them over.",
+        "Serve the sausages with the mashed potatoes."
+      ]
+    }
+  },
+  {
+    "id": "roast-chicken",
+    "minutes": 90,
+    "servings": 4,
+    "sv": {
+      "title": "Ugnsstekt kyckling med potatis",
+      "ingredients": [
+        "1,5 kg kyckling",
+        "1 citron",
+        "3 msk smör",
+        "1 tsk salt",
+        "1 tsk svartpeppar",
+        "1 kg potatis",
+        "1 msk timjan",
+        "2 vitlöksklyftor"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Torka kycklingen och krydda den inuti och utanpå med salt och svartpeppar.",
+        "Stoppa in citronen, vitlöken och smöret i kycklingen.",
+        "Lägg kycklingen i en ugnsform och stick in en termometer i låret.",
+        "Grädda i ugnen i 70 minuter tills innertemperaturen är 74 °C.",
+        "Skär potatisen i klyftor och strö över timjan.",
+        "Lägg potatisen runt kycklingen de sista 35 minuterna."
+      ]
+    },
+    "en": {
+      "title": "Roast chicken with potatoes",
+      "ingredients": [
+        "1500 g whole chicken",
+        "1 lemon",
+        "45 g butter",
+        "1 tsp salt",
+        "1 tsp black pepper",
+        "1000 g potatoes",
+        "1 tbsp thyme",
+        "2 garlic cloves"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Dry the chicken and season it inside and out with salt and black pepper.",
+        "Push the lemon, the garlic and the butter into the chicken.",
+        "Put the chicken in an oven dish and insert a thermometer into the thigh.",
+        "Roast in the oven for 70 minutes until the internal temperature is 74 °C.",
+        "Cut the potatoes into wedges and sprinkle over the thyme.",
+        "Place the potatoes around the chicken for the last 35 minutes."
+      ]
+    }
+  },
+  {
+    "id": "cauliflower-cheese",
+    "minutes": 40,
+    "servings": 4,
+    "sv": {
+      "title": "Gratinerad blomkål",
+      "ingredients": [
+        "1 blomkål",
+        "3 dl mjölk",
+        "2 msk vetemjöl",
+        "2 msk smör",
+        "2 dl riven ost",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Dela blomkålen i buketter och koka den i lättsaltat vatten i 8 minuter.",
+        "Smält smöret i en kastrull och vispa ner mjölet.",
+        "Häll i mjölken, låt såsen sjuda i 3 minuter och rör i hälften av osten.",
+        "Smaka av såsen med salt och svartpeppar och lägg blomkålen i en ugnsform.",
+        "Häll över såsen, strö på resten av osten och gratinera i ugnen i 20 minuter."
+      ]
+    },
+    "en": {
+      "title": "Cauliflower cheese",
+      "ingredients": [
+        "1 cauliflower",
+        "300 ml milk",
+        "2 tbsp plain flour",
+        "30 g butter",
+        "200 ml grated cheese",
+        "1 tsp salt",
+        "0.5 tsp black pepper"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Break the cauliflower into florets and boil them in lightly salted water for 8 minutes.",
+        "Melt the butter in a saucepan and whisk in the flour.",
+        "Pour in the milk, simmer the sauce for 3 minutes and stir in half of the cheese.",
+        "Season the sauce with salt and black pepper and put the cauliflower in an oven dish.",
+        "Pour over the sauce, scatter on the rest of the cheese and bake in the oven for 20 minutes."
+      ]
+    }
+  },
+  {
+    "id": "bubble-and-squeak",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Stekt potatis med kål",
+      "ingredients": [
+        "800 g potatis",
+        "400 g vitkål",
+        "1 gul lök",
+        "2 msk smör",
+        "1 tsk salt",
+        "0,5 tsk svartpeppar",
+        "4 ägg"
+      ],
+      "steps": [
+        "Koka potatisen i 15 minuter och låt den svalna.",
+        "Skär potatisen, vitkålen och löken i tärningar.",
+        "Smält smöret i en stor panna.",
+        "Stek kålen och löken i 8 minuter tills de mjuknat.",
+        "Lägg i potatisen, tryck till och stek i 10 minuter tills ytan är knaprig.",
+        "Krydda med salt och svartpeppar och servera med stekta ägg."
+      ]
+    },
+    "en": {
+      "title": "Bubble and squeak",
+      "ingredients": [
+        "800 g potatoes",
+        "400 g white cabbage",
+        "1 yellow onion",
+        "30 g butter",
+        "1 tsp salt",
+        "0.5 tsp black pepper",
+        "4 eggs"
+      ],
+      "steps": [
+        "Boil the potatoes for 15 minutes and let them cool.",
+        "Cut the potatoes, white cabbage and onion into cubes.",
+        "Melt the butter in a large frying pan.",
+        "Fry the cabbage and onion for 8 minutes until softened.",
+        "Add the potatoes, press them down and fry for 10 minutes until the surface is crisp.",
+        "Season with salt and black pepper and serve with fried eggs."
+      ]
+    }
+  },
+  {
+    "id": "bibimbap",
+    "minutes": 35,
+    "servings": 4,
+    "sv": {
+      "title": "Bibimbap",
+      "ingredients": [
+        "3 dl ris",
+        "400 g nötfärs",
+        "200 g spenat",
+        "2 morötter",
+        "4 ägg",
+        "3 msk sojasås",
+        "1 msk sesamolja",
+        "2 msk gochujang",
+        "2 vitlöksklyftor",
+        "1 msk sesamfrön"
+      ],
+      "steps": [
+        "Koka riset enligt anvisningen på förpackningen.",
+        "Skär morötterna i tunna strimlor och pressa vitlöken.",
+        "Bryn nötfärsen med vitlöken och sojasåsen i 8 minuter tills den är genomstekt.",
+        "Fräs morötterna i 3 minuter och spenaten i 2 minuter i sesamoljan.",
+        "Stek äggen så att gulan är fast.",
+        "Lägg riset i skålar och fördela färs, grönsaker och ägg ovanpå.",
+        "Klicka gochujang över och strö på sesamfrön."
+      ]
+    },
+    "en": {
+      "title": "Bibimbap",
+      "ingredients": [
+        "300 ml rice",
+        "400 g minced beef",
+        "200 g spinach",
+        "2 carrots",
+        "4 eggs",
+        "3 tbsp soy sauce",
+        "1 tbsp sesame oil",
+        "2 tbsp gochujang",
+        "2 garlic cloves",
+        "1 tbsp sesame seeds"
+      ],
+      "steps": [
+        "Cook the rice according to the instructions on the packet.",
+        "Cut the carrots into thin strips and crush the garlic.",
+        "Brown the minced beef with the garlic and soy sauce for 8 minutes until it is cooked through.",
+        "Fry the carrots for 3 minutes and the spinach for 2 minutes in the sesame oil.",
+        "Fry the eggs until the yolk is set.",
+        "Put the rice in bowls and arrange the beef, vegetables and egg on top.",
+        "Spoon the gochujang over and scatter on the sesame seeds."
+      ]
+    }
+  },
+  {
+    "id": "thai-green-curry",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Thailändsk grön curry",
+      "ingredients": [
+        "600 g kycklingfilé",
+        "4 dl kokosmjölk",
+        "2 msk grön currypasta",
+        "2 msk fisksås",
+        "1 msk socker",
+        "1 röd paprika",
+        "1 aubergine",
+        "1 lime",
+        "1 knippe färsk koriander",
+        "3 dl ris"
+      ],
+      "steps": [
+        "Koka riset enligt anvisningen på förpackningen.",
+        "Skär kycklingen i strimlor, paprikan i bitar och auberginen i tärningar.",
+        "Fräs currypastan i 1 minut i en gryta.",
+        "Häll i kokosmjölken och låt den sjuda i 3 minuter.",
+        "Lägg i kycklingen och sjud i 10 minuter tills den är genomstekt (74 °C).",
+        "Lägg i paprika och aubergine och sjud i 5 minuter.",
+        "Smaka av med fisksås, socker och limesaft, strö över koriander och servera med riset."
+      ]
+    },
+    "en": {
+      "title": "Thai green curry",
+      "ingredients": [
+        "600 g chicken breast fillets",
+        "400 ml coconut milk",
+        "2 tbsp green curry paste",
+        "2 tbsp fish sauce",
+        "1 tbsp sugar",
+        "1 red bell pepper",
+        "1 aubergine",
+        "1 lime",
+        "1 bunch fresh coriander",
+        "300 ml rice"
+      ],
+      "steps": [
+        "Cook the rice according to the instructions on the packet.",
+        "Slice the chicken, cut the bell pepper into pieces and dice the aubergine.",
+        "Fry the curry paste in a pot for 1 minute.",
+        "Pour in the coconut milk and simmer for 3 minutes.",
+        "Add the chicken and simmer for 10 minutes until it is cooked through (74 °C).",
+        "Add the bell pepper and the aubergine and simmer for 5 minutes.",
+        "Season with fish sauce, sugar and lime juice, scatter over the coriander and serve with the rice."
+      ]
+    }
+  },
+  {
+    "id": "red-lentil-dal",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Röd linsgryta",
+      "ingredients": [
+        "300 g röda linser",
+        "1 gul lök",
+        "3 vitlöksklyftor",
+        "2 msk olivolja",
+        "1 msk mald spiskummin",
+        "1 msk mald koriander",
+        "1 tsk gurkmeja",
+        "1 msk tomatpuré",
+        "8 dl vatten",
+        "1 tsk salt",
+        "3 dl ris"
+      ],
+      "steps": [
+        "Hacka löken och vitlöken.",
+        "Fräs lök, vitlök och kryddorna i olivoljan i 3 minuter.",
+        "Rör i tomatpurén och linserna.",
+        "Häll i vattnet och låt grytan sjuda under lock i 20 minuter.",
+        "Smaka av med salt och koka riset under tiden.",
+        "Servera linsgrytan med riset."
+      ]
+    },
+    "en": {
+      "title": "Red lentil dal",
+      "ingredients": [
+        "300 g red lentils",
+        "1 yellow onion",
+        "3 garlic cloves",
+        "2 tbsp olive oil",
+        "1 tbsp ground cumin",
+        "1 tbsp ground coriander",
+        "1 tsp turmeric",
+        "1 tbsp tomato purée",
+        "800 ml water",
+        "1 tsp salt",
+        "300 ml rice"
+      ],
+      "steps": [
+        "Chop the onion and the garlic.",
+        "Fry the onion, garlic and spices in the olive oil for 3 minutes.",
+        "Stir in the tomato purée and the lentils.",
+        "Pour in the water and simmer the dal under a lid for 20 minutes.",
+        "Season with salt and cook the rice meanwhile.",
+        "Serve the dal with the rice."
+      ]
+    }
+  },
+  {
+    "id": "shakshuka",
+    "minutes": 25,
+    "servings": 4,
+    "sv": {
+      "title": "Shakshuka",
+      "ingredients": [
+        "2 burkar krossade tomater",
+        "1 gul lök",
+        "2 vitlöksklyftor",
+        "1 röd paprika",
+        "2 msk olivolja",
+        "1 tsk mald spiskummin",
+        "1 tsk paprikapulver",
+        "1 tsk salt",
+        "6 ägg",
+        "1 knippe persilja"
+      ],
+      "steps": [
+        "Hacka löken, vitlöken och paprikan.",
+        "Fräs dem i olivoljan i 8 minuter tills de mjuknat.",
+        "Rör i spiskummin, paprikapulver, salt och de krossade tomaterna.",
+        "Låt såsen sjuda i 10 minuter.",
+        "Gör fördjupningar i såsen och slå i äggen.",
+        "Lägg på lock och låt äggen stelna i 5 minuter, strö över persilja och servera."
+      ]
+    },
+    "en": {
+      "title": "Shakshuka",
+      "ingredients": [
+        "2 tins chopped tomatoes",
+        "1 yellow onion",
+        "2 garlic cloves",
+        "1 red bell pepper",
+        "2 tbsp olive oil",
+        "1 tsp ground cumin",
+        "1 tsp paprika powder",
+        "1 tsp salt",
+        "6 eggs",
+        "1 bunch parsley"
+      ],
+      "steps": [
+        "Chop the onion, garlic and bell pepper.",
+        "Fry them in the olive oil for 8 minutes until softened.",
+        "Stir in the cumin, paprika powder, salt and the chopped tomatoes.",
+        "Simmer the sauce for 10 minutes.",
+        "Make hollows in the sauce and crack in the eggs.",
+        "Put on a lid and let the eggs set for 5 minutes, scatter over the parsley and serve."
+      ]
+    }
+  },
+  {
+    "id": "chilli-con-carne",
+    "minutes": 45,
+    "servings": 4,
+    "sv": {
+      "title": "Chili con carne",
+      "ingredients": [
+        "500 g nötfärs",
+        "1 gul lök",
+        "2 vitlöksklyftor",
+        "1 röd paprika",
+        "2 msk olivolja",
+        "2 msk tomatpuré",
+        "2 burkar krossade tomater",
+        "2 burkar kidneybönor",
+        "1 msk mald spiskummin",
+        "1 msk paprikapulver",
+        "1 tsk salt",
+        "3 dl ris"
+      ],
+      "steps": [
+        "Hacka löken, vitlöken och paprikan.",
+        "Fräs löken i olivoljan i 5 minuter.",
+        "Lägg i nötfärsen och bryn den i 8 minuter tills den är genomstekt.",
+        "Rör i vitlök, tomatpuré, spiskummin och paprikapulver.",
+        "Häll i de krossade tomaterna och bönorna och låt sjuda i 20 minuter.",
+        "Smaka av med salt och koka riset under tiden.",
+        "Servera chilin med riset."
+      ]
+    },
+    "en": {
+      "title": "Chilli con carne",
+      "ingredients": [
+        "500 g minced beef",
+        "1 yellow onion",
+        "2 garlic cloves",
+        "1 red bell pepper",
+        "2 tbsp olive oil",
+        "2 tbsp tomato purée",
+        "2 tins chopped tomatoes",
+        "2 tins kidney beans",
+        "1 tbsp ground cumin",
+        "1 tbsp paprika powder",
+        "1 tsp salt",
+        "300 ml rice"
+      ],
+      "steps": [
+        "Chop the onion, garlic and bell pepper.",
+        "Fry the onion in the olive oil for 5 minutes.",
+        "Add the minced beef and brown it for 8 minutes until it is cooked through.",
+        "Stir in the garlic, tomato purée, cumin and paprika powder.",
+        "Pour in the chopped tomatoes and the beans and simmer for 20 minutes.",
+        "Season with salt and cook the rice meanwhile.",
+        "Serve the chilli with the rice."
+      ]
+    }
+  },
+  {
+    "id": "falafel",
+    "minutes": 30,
+    "servings": 4,
+    "sv": {
+      "title": "Falafel i pitabröd",
+      "ingredients": [
+        "2 burkar kikärter",
+        "1 gul lök",
+        "3 vitlöksklyftor",
+        "1 knippe persilja",
+        "1 msk mald spiskummin",
+        "1 tsk salt",
+        "2 msk vetemjöl",
+        "4 msk olivolja",
+        "4 pitabröd",
+        "2 tomater"
+      ],
+      "steps": [
+        "Skölj kikärterna och låt dem rinna av.",
+        "Mixa kikärter, lök, vitlök, persilja, spiskummin, salt och mjöl till en grov smet.",
+        "Forma smeten till små bollar.",
+        "Hetta upp olivoljan och stek bollarna i 6 minuter tills de är gyllene.",
+        "Skär tomaterna i skivor och värm pitabröden.",
+        "Fyll bröden med falafel och tomat och servera."
+      ]
+    },
+    "en": {
+      "title": "Falafel in pitta bread",
+      "ingredients": [
+        "2 tins chickpeas",
+        "1 yellow onion",
+        "3 garlic cloves",
+        "1 bunch parsley",
+        "1 tbsp ground cumin",
+        "1 tsp salt",
+        "2 tbsp plain flour",
+        "4 tbsp olive oil",
+        "4 pitta breads",
+        "2 tomatoes"
+      ],
+      "steps": [
+        "Rinse the chickpeas and drain them.",
+        "Blend the chickpeas, onion, garlic, parsley, cumin, salt and flour into a coarse mixture.",
+        "Shape the mixture into small balls.",
+        "Heat the olive oil and fry the balls for 6 minutes until golden.",
+        "Slice the tomatoes and warm the pitta breads.",
+        "Fill the breads with falafel and tomato and serve."
+      ]
+    }
+  },
+  {
+    "id": "vegetarian-moussaka",
+    "minutes": 60,
+    "servings": 4,
+    "sv": {
+      "title": "Vegetarisk moussaka",
+      "ingredients": [
+        "2 st aubergine",
+        "1 gul lök",
+        "2 vitlöksklyftor",
+        "2 burkar krossade tomater",
+        "2 msk olivolja",
+        "3 dl mjölk",
+        "2 msk vetemjöl",
+        "2 msk smör",
+        "2 dl riven ost",
+        "1 tsk salt",
+        "1 tsk torkad oregano",
+        "1 dl ströbröd"
+      ],
+      "steps": [
+        "Sätt ugnen på 200 °C.",
+        "Skär auberginerna i skivor och salta dem, låt dem stå i 10 minuter.",
+        "Hacka löken och vitlöken och fräs dem i olivoljan i 5 minuter.",
+        "Rör i de krossade tomaterna och oreganon och låt såsen sjuda i 15 minuter.",
+        "Smält smöret, vispa ner mjölet och häll i mjölken till en tjock sås och smaka av med salt.",
+        "Varva aubergine, tomatsås och den vita såsen i en ugnsform och strö ost och ströbröd överst.",
+        "Grädda i ugnen i 30 minuter."
+      ]
+    },
+    "en": {
+      "title": "Vegetarian moussaka",
+      "ingredients": [
+        "2 aubergines",
+        "1 yellow onion",
+        "2 garlic cloves",
+        "2 tins chopped tomatoes",
+        "2 tbsp olive oil",
+        "300 ml milk",
+        "2 tbsp plain flour",
+        "30 g butter",
+        "200 ml grated cheese",
+        "1 tsp salt",
+        "1 tsp dried oregano",
+        "100 ml breadcrumbs"
+      ],
+      "steps": [
+        "Heat the oven to 200 °C.",
+        "Slice the aubergines and salt them, then leave them for 10 minutes.",
+        "Chop the onion and garlic and fry them in the olive oil for 5 minutes.",
+        "Stir in the chopped tomatoes and the oregano and simmer the sauce for 15 minutes.",
+        "Melt the butter, whisk in the flour and pour in the milk to make a thick sauce, then season with salt.",
+        "Layer the aubergine, tomato sauce and the white sauce in an oven dish and scatter the cheese and breadcrumbs on top.",
+        "Bake in the oven for 30 minutes."
+      ]
+    }
+  }
+]
