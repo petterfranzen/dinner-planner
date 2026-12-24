@@ -26,7 +26,7 @@ export function RecipesScreen() {
     ? findRecipes(query, recipes ?? [], details)
     : (recipes ?? []).map((recipe) => {
         const time = minutes(recipe.id);
-        return { recipe, reason: time ? `About ${time} min` : `For ${recipe.servings}` };
+        return { recipe, reason: time ? `About ${time}\u00a0min` : `For ${recipe.servings}` };
       });
   const share = (id: number) => {
     const { needed, found } = coverage(details[id], pantry);
@@ -66,7 +66,7 @@ export function RecipesScreen() {
           <input
             type="search"
             aria-label="Search by name, or list what you have at home"
-            placeholder="Search, or say what you have: lax, citron"
+            placeholder="Dish or food"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />

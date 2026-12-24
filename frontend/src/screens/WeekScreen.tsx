@@ -121,12 +121,14 @@ export function WeekScreen() {
             Today
           </button>
         )}
-        <button className="round" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>
-          <Icon name="left" />
-        </button>
-        <button className="round" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>
-          <Icon name="right" />
-        </button>
+        <div className="week-turn">
+          <button className="round" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>
+            <Icon name="left" />
+          </button>
+          <button className="round" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>
+            <Icon name="right" />
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -190,7 +192,7 @@ export function WeekScreen() {
 
 /** The line under a dinner's name. */
 function factsOf({ dinner }: DayView, time: number | null): string {
-  if (dinner.kind === "recipe") return [time !== null && `About ${time} min`, `for ${dinner.servings}`, dinner.note].filter(Boolean).join(", ");
+  if (dinner.kind === "recipe") return [time !== null && `About ${time}\u00a0min`, `for ${dinner.servings}`, dinner.note].filter(Boolean).join(", ");
   if (dinner.kind === "leftovers" && dinner.detail) return "Leftovers";
   if (dinner.kind === "out" && dinner.detail) return "Eating out";
   return "";
@@ -234,7 +236,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
         </h1>
         <p className="facts">
           {dayName(iso)} {dayAndMonth(iso)}
-          {time !== null && `, about ${time} min`}
+          {time !== null && `, about ${time}\u00a0min`}
           {dinner.kind === "recipe" && <span className="phone-only">, for {dinner.servings}</span>}
           {dinner.kind === "recipe" && dinner.note && `, ${dinner.note}`}
           {empty && idea && `. ${idea.reason}`}

@@ -6,6 +6,12 @@ export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const UNIT = "sek(?:und|under)?|sec(?:onds?|s)?|min(?:ut|uter|utes?|s)?|tim(?:me|mar)?|h(?:ours?|rs?)?|grader|degrees|°C?|[kmh]?g|[dcm]?l|msk|tsk|krm|tbsp|tsp|cups?|oz|lbs?|[cm]m";
+const BEFORE_UNIT = new RegExp(`([\\d½⅓⅔¼¾⅛]) (?=(?:${UNIT})(?![a-zåäö]))`, "gi");
+
+/** A number and its unit stay on one line: "18 minuter", "2 dl". The text keeps its length. */
+export const keepUnits = (text: string) => text.replace(BEFORE_UNIT, "$1\u00a0");
+
 /** The steps of a recipe: one per line, without numbers someone typed. */
 export const stepsOf = (instructions: string): string[] =>
   instructions

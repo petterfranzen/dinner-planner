@@ -91,7 +91,7 @@ export function PickSheet({ week, view, days, onClose }: Props) {
 
       <label className="search">
         <Icon name="search" size={20} />
-        <input type="search" aria-label="Search your recipes" placeholder="Search, or say what you have: lax, citron" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input type="search" aria-label="Search your recipes" placeholder="Dish or food" value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
 
       <ul className="picks">

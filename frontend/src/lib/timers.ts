@@ -32,4 +32,4 @@ export function clock(seconds: number): string {
 }
 
 export const inWords = (seconds: number) =>
-  seconds < 60 ? `${seconds} sec` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round((seconds / 3600) * 10) / 10} h`;
+  seconds < 60 ? `${seconds}\u00a0sec` : seconds < 3600 ? `${Math.round(seconds / 60)}\u00a0min` : `${Math.round((seconds / 3600) * 10) / 10}\u00a0h`;

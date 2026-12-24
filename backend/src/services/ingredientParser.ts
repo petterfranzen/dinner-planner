@@ -116,6 +116,9 @@ const UNIT_ALIASES: Record<string, string> = {
 const FROZEN =
   /^(?!.*(?:\b(?:ej|inte|icke|not|never)[\s-]+|\bo|un)(?:fryst|frozen))(?!(?=.*(?:färsk|fresh))(?=.*(?:\/|\b(?:eller|el|or)\b)).*(?:fryst|frozen)).*(?:fryst|frozen)/i;
 
+// The dried kind is not with the vegetables.
+const FRESH_SAGE = /^(?!.*(?:torkad|dried)).*(?:salvia|\bsage\b)/;
+
 // Keyword -> shopping-list category. Checked in this order; first match
 // wins. Keyword based on purpose (no external ingredient database) so it
 // will misclassify unusual ingredients into "Other" - documented in the
@@ -138,6 +141,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
       "dill", "chili", "ginger", "ingefära", "banana", "banan", "berr", "bär", " hallon ", " hallon,",
       "avocado", "zucchini", "squash", "cabbage", "kål", "leek", "purjolök",
       "celery", "selleri", "fruit", "frukt", "grönsak", "citrus", "apelsin", "orange",
+      "cauliflower", "palsternack", "parsnip", "rödbet", "beetroot", "jordärtskock", FRESH_SAGE,
     ],
   ],
   [
@@ -155,7 +159,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
       "chicken", "kyckling", "beef", "nötkött", "pork", "fläsk", "bacon",
       "mince", /färs(?!k)/, "fish", "fisk", "salmon", "lax",
       "shrimp", "prawn", "räka", "räkor", "torsk", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
-      "lamb", "lamm",
+      "lamb", "lamm", "högrev",
     ],
   ],
   // Before Bakery: "tortillabröd" stands with the cupboard goods, not with fresh bread.
@@ -177,7 +181,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
       "honey", "tomato paste", "tomatpuré", "beans", "bönor", "lentil", "lins",
       "nut", "nöt", "almond", "mandel", "chocolate", "choklad", "vanilla",
       "vanilj", "baking powder", "bakpulver", "bicarbonate", "natron", "curry",
-      "cumin", "kummin", "cinnamon", "kanel",
+      "cumin", "kummin", "cinnamon", "kanel", "turmeric", "gurkmeja",
     ],
   ],
 ];

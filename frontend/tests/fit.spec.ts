@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./kitchen";
+import { badText, longNames } from "./longNames";
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
@@ -179,4 +180,66 @@ test("the page doesn't jump when the week arrives", async ({ page, server }) => 
   await expect(page.locator(".to-shop")).toBeVisible();
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as any).jumped)).toBeLessThan(0.1);
+});
+
+/** Every page and sheet with something long on it, and what to wait for. */
+const LONG: [name: string, path: string, ready: string, press?: RegExp][] = [
+  ["week", "/", ".day"],
+  ["shopping", "/shopping", ".items li"],
+  ["recipes", "/recipes", ".menu li"],
+  ["recipe", "/recipes/1", ".method li"],
+  ["cooking", "/recipes/1/cook", ".cook-text"],
+  ["privacy", "/privacy", "h1"],
+  ["a day", "/", ".day", /./],
+  ["choosing a dinner", "/", ".day", /^Choose/],
+  ["account", "/", ".day", /account|settings/i],
+  ["sign-in", "/", ".sign-in h1"],
+];
+
+/**
+ * Large text comes in two kinds. "browser" is the reader's font size, which rem and the breakpoints follow. "letters" is a zoom
+ * of the text alone, as in Safari and Firefox: the letters grow and the layout doesn't.
+ */
+for (const [width, height, large] of [[390, 844, null], [320, 640, null], [1280, 800, null], [390, 844, "browser"], [1280, 800, "browser"], [390, 844, "letters"], [1280, 800, "letters"]] as const)
+  test(`long names can be read at ${width} px${large ? ` with double text size (${large})` : ""}`, async ({ page, server }) => {
+    longNames(server);
+    await page.setViewportSize({ width, height });
+    if (large === "browser") await (await page.context().newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+    for (const [name, path, ready, press] of LONG) {
+      server.signedIn = name !== "sign-in";
+      await page.goto(path);
+      await expect(page.locator(ready).first()).toBeVisible();
+      if (press) {
+        await (name === "a day" ? page.locator(".day-open") : page.getByRole("button", { name: press })).first().click();
+        await expect(page.locator("dialog[open]")).toBeVisible();
+      }
+      await page.evaluate(() => document.fonts.ready);
+      // Not every browser can hyphenate Swedish.
+      await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important; animation: none !important; transition: none !important }"));
+      if (large === "letters")
+        await page.evaluate(() => {
+          const all = [...document.querySelectorAll<HTMLElement>("body, body *")].filter((e) => e.style).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
+          for (const [e, size] of all) e.style.setProperty("font-size", `${size * 2}px`, "important");
+        });
+      expect.soft(await badText(page), name).toEqual([]);
+      if (name === "a day") {
+        const gap = await page.locator(".sheet-hero").evaluate((hero) => {
+          const art = hero.querySelector(".art")!.getBoundingClientRect();
+          const words = document.createRange();
+          words.selectNodeContents(hero.querySelector("h2")!);
+          const title = words.getBoundingClientRect();
+          return art.width === 0 || art.top >= title.bottom ? 0 : art.left - title.right;
+        });
+        expect.soft(gap, "the title stays off the picture").toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+test("icons grow with the text", async ({ page }) => {
+  await page.goto("/shopping");
+  const icon = page.locator(".shop-tools .icon").first();
+  await expect(icon).toBeVisible();
+  const before = (await icon.boundingBox())!.height;
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  expect((await icon.boundingBox())!.height).toBeCloseTo(before * 2, 0);
 });

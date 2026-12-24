@@ -59,12 +59,14 @@ export function ShoppingScreen() {
   const row = (item: ShopRow, on: boolean, press: () => void) => (
     <li key={item.key} data-on={on || undefined}>
       <button role="checkbox" aria-checked={on} onClick={press}>
-        <span className="item-name">
-          {cap(item.name)}
-          {!on && uses(item.name) && <small>{uses(item.name)}</small>}
-          {!on && partly(item) && <small>{partly(item)} already in the basket</small>}
+        <span className="item-words">
+          <span className="item-name">
+            {cap(item.name)}
+            {!on && uses(item.name) && <small>{uses(item.name)}</small>}
+            {!on && partly(item) && <small>{partly(item)} already in the basket</small>}
+          </span>
+          <span className="item-amount">{item.amount}</span>
         </span>
-        <span className="item-amount">{item.amount}</span>
         <span className="tick">
           <Icon name={checking ? "home" : "check"} size={20} />
         </span>
@@ -180,7 +182,7 @@ export function ShoppingScreen() {
             setLine("");
           }}
         >
-          <input aria-label="Add something else" placeholder="Something else? 2 l mjölk" enterKeyHint="done" maxLength={120} value={line} onChange={(event) => setLine(event.target.value)} />
+          <input aria-label="Add something else" placeholder="Add 2 l mjölk" enterKeyHint="done" maxLength={120} value={line} onChange={(event) => setLine(event.target.value)} />
           <button className="round filled" aria-label="Add to the list">
             <Icon name="plus" size={20} />
           </button>

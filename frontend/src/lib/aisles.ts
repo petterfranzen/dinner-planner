@@ -28,6 +28,13 @@ const MADE_INTO: [RegExp, Aisle][] = [
   [/ravioli|tortellini/i, "Pantry"],
 ];
 
+/** Foods the server learned later: lists made from recipes saved before that still lack their aisle. */
+const LEARNED: [RegExp, Aisle][] = [
+  [/cauliflower|palsternack|parsnip|rödbet|beetroot|jordärtskock|^(?!.*(?:torkad|dried)).*(?:salvia|\bsage\b)/i, "Produce"],
+  [/högrev/i, "Meat & Fish"],
+  [/turmeric|gurkmeja/i, "Pantry"],
+];
+
 /** Common words for things written on the list by hand, which the server never sorts. */
 const EVERYDAY: [RegExp, Aisle][] = [
   ...MADE_INTO,
@@ -38,6 +45,7 @@ const EVERYDAY: [RegExp, Aisle][] = [
   [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
   [/glass\b|ice cream/i, "Frozen"],
   [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
+  ...LEARNED,
 ];
 export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";
 
@@ -48,6 +56,7 @@ const CORRECTIONS: [RegExp, Aisle][] = [
   [/gräddfil|crème|halloumi|parmesan|pecorino|mozzarella|feta|cheddar|ricotta/i, "Dairy"],
   [/kokosmjölk|coconut milk|krossade tomater|chopped tomatoes|tomatpuré|passata|currypasta|spiskummin|paprikapulver|linser|ärtor|bönor|olivolja|sylt|senap|soja|miso|saffran|sesam|oliver|tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli|peppar|ströbröd|buljong|vin\b/i, "Pantry"],
   [/torsk|räkor|pancetta|biff/i, "Meat & Fish"],
+  ...LEARNED,
 ];
 
 const FREE = /^(?:kallt |varmt |kokande |cold |boiling )?(?:vatten|water)$/i;

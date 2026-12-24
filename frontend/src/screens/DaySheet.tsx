@@ -4,6 +4,7 @@ import type { DayView } from "../kitchen/useKitchen";
 import { cap, langOf } from "../lib/text";
 import { DishArt, Icon, Link, Sheet, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
+import { sizeOf } from "../ui/title";
 
 interface Props {
   week: string;
@@ -41,7 +42,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
       <header className="sheet-hero" data-ground={view.ground}>
         <div>
           <p className="quiet">{cap(day)} {dayAndMonth(view.iso)}</p>
-          <h2 lang={langOf(title)}>{title}</h2>
+          <h2 lang={langOf(title)} data-size={sizeOf(title)}>{title}</h2>
           {dinner.kind === "leftovers" && <p>{LEFTOVERS}</p>}
           {dinner.kind === "out" && dinner.detail && <p>{EATING_OUT}</p>}
         </div>

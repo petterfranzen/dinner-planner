@@ -55,11 +55,11 @@ export function ideasFor(day: number, known: Known, taken: number[], nearby: num
         share >= 0.5
           ? `You have ${found.length} of ${needed} at home`
           : quick && day < 4
-            ? `About ${minutes} minutes`
+            ? `About ${minutes}\u00a0minutes`
             : last
               ? `Last had on ${dayAndMonth(last)}`
               : minutes !== null
-                ? `About ${minutes} minutes`
+                ? `About ${minutes}\u00a0minutes`
                 : "Not had in the last month";
       return { idea: { recipe, reason }, score };
     })
