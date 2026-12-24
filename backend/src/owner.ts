@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import { db } from "./db.js";
-import { dataOwnerOf } from "./household.js";
+import { dataOwnerOf, householdIdOf } from "./household.js";
 
 /**
  * The user id whose rows this request may touch: the one that the signed-in
@@ -21,6 +21,9 @@ import { dataOwnerOf } from "./household.js";
 export function ownerId(req: Request): number | null {
   return req.user ? dataOwnerOf(req.user.id) : null;
 }
+
+/** Which household that is, for a client to tell whether it is still the same one. Null without a user. */
+export const householdId = (req: Request): number | null => (req.user ? householdIdOf(req.user.id) : null);
 
 /** Most meal plan slots one user's household may keep. */
 const MAX_ROWS_PER_USER = 5000;

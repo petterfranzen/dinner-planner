@@ -58,6 +58,9 @@ function householdOf(userId: number): Membership {
   return find.get(userId) as Membership;
 }
 
+/** Stays the same when the owner leaves and the rows move to a stand-in. */
+export const householdIdOf = (userId: number): number => householdOf(userId).id;
+
 /** The user id that the rows of this person's household are stored under. */
 export const dataOwnerOf = (userId: number): number => householdOf(userId).ownerId;
 

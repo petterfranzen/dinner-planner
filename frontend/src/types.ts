@@ -90,6 +90,8 @@ interface Bought {
 
 /** What is ticked and written on one week's list, for the whole household. */
 export interface ShoppingState {
+  /** Whose list it is; null when there is no login. */
+  household: number | null;
   weekStartDate: string;
   ticks: string[];
   bought?: Record<string, Bought[]>;

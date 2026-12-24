@@ -12,14 +12,23 @@ import type { ShoppingOp, ShoppingState } from "../types";
  * the whole household. A shop often has no connection, so every tap is first written
  * down here with its time, shown at once, and sent when that works. The server lets
  * the newest tap win, so sending late or twice does no harm.
+ *
+ * A tap also says which household it was made in. The person can join or leave one, here or
+ * on another device, while it waits. It is not for the next household's list, so the server
+ * refuses it and it is dropped here.
  */
 
 interface Waiting {
   week: string;
   op: ShoppingOp;
+  /** Missing when nothing was heard from the server yet; filled in before it is sent. */
+  household?: number | null;
 }
 const NONE: Waiting[] = [];
 const WAITING = "waiting";
+/** The household that the lists kept here are of, once the server has said. */
+const HOUSEHOLD = "household";
+const knownHousehold = () => read<{ id: number | null } | null>(HOUSEHOLD, null)?.id;
 const stateKey = (week: string) => `state:${week}`;
 const AT_ONCE = 200; // the most the server takes in one go
 
@@ -33,7 +42,7 @@ export function tapped(week: string, op: ShoppingOp): void {
 
 function waitWith(week: string, op: ShoppingOp): void {
   const others = read(WAITING, NONE).filter((w) => !(w.week === week && subject(w.op) === subject(op)));
-  write(WAITING, [...others, { week, op }]);
+  write(WAITING, [...others, { week, op, household: knownHousehold() }]);
 }
 
 export interface OwnItem {
@@ -84,17 +93,36 @@ function inLine<T>(run: () => Promise<T>): Promise<T> {
 const isRefused = (error: unknown): error is ApiError =>
   error instanceof ApiError && (error.status === 400 || (error.status === 429 && error.body.full === true));
 
-async function deliver(week: string, sent: Waiting[]): Promise<void> {
+/** Keeps what the server says. If the list is another household's, nothing from the one before stays. */
+function heard(week: string, state: ShoppingState): void {
+  const id = state.household ?? null;
+  if (knownHousehold() !== id) {
+    for (const key of keysLike(stateKey(""))) write(key, null);
+    write(HOUSEHOLD, { id });
+  }
+  const waiting = read(WAITING, NONE);
+  if (waiting.some((w) => w.household !== id)) {
+    const kept = waiting.filter((w) => w.household === undefined || w.household === id);
+    write(WAITING, kept.map((w) => ({ ...w, household: id })));
+    if (kept.length < waiting.length) toast("You are in another household now. Changes that were waiting for the old shopping list were not saved.");
+  }
+  write(stateKey(week), state);
+}
+
+const ask = async (week: string) => heard(week, await api.getShoppingState(week));
+
+async function deliver(week: string, household: number | null, sent: Waiting[]): Promise<void> {
   try {
-    const state = await api.sendShopping(week, sent.map((w) => w.op));
-    write(stateKey(week), state);
+    heard(week, await api.sendShopping(week, household, sent.map((w) => w.op)));
   } catch (error) {
+    // The answer says which household it is now, and that sorts out what is waiting.
+    if (error instanceof ApiError && error.status === 409 && error.body.moved === true) return ask(week);
     if (!isRefused(error)) throw error;
     if (sent.length > 1) {
       // All or nothing: find the ones it is about, and get the rest through.
       const half = Math.ceil(sent.length / 2);
-      await deliver(week, sent.slice(0, half));
-      return deliver(week, sent.slice(half));
+      await deliver(week, household, sent.slice(0, half));
+      return deliver(week, household, sent.slice(half));
     }
     toast(error.message);
   }
@@ -105,13 +133,14 @@ async function deliver(week: string, sent: Waiting[]): Promise<void> {
 
 /** Gives the weeks it got an answer about. */
 async function send(): Promise<Set<string>> {
-  const heard = new Set<string>();
+  const answered = new Set<string>();
   for (;;) {
     const waiting = read(WAITING, NONE);
-    if (waiting.length === 0) return heard;
-    const { week } = waiting[0];
-    await deliver(week, waiting.filter((w) => w.week === week).slice(0, AT_ONCE));
-    heard.add(week);
+    if (waiting.length === 0) return answered;
+    const { week, household } = waiting[0];
+    if (household === undefined) await ask(week);
+    else await deliver(week, household, waiting.filter((w) => w.week === week && w.household === household).slice(0, AT_ONCE));
+    answered.add(week);
   }
 }
 
@@ -121,8 +150,8 @@ export const sendWaiting = () => inLine(send);
 export function loadTicks(week: string): Promise<void> {
   adopt();
   return inLine(async () => {
-    const heard = await send();
-    if (!heard.has(week)) write(stateKey(week), await api.getShoppingState(week));
+    const answered = await send();
+    if (!answered.has(week)) await ask(week);
   });
 }
 

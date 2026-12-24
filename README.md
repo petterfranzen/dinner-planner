@@ -309,6 +309,9 @@ week (`shopping_tick` and `shopping_item`; the code is in `backend/src/services/
 - **Late is fine:** `POST /api/shopping-list/state?week=` takes taps with the time each was
   made. For each thing the newest time wins, so taps can arrive late, twice or in any order. A time in
   the future counts as now. A removed item stays removed.
+- **Only for the household it was tapped in:** every answer says which `household` the list is of, and
+  taps are sent with that same `household` in the body, next to `ops`. If the person has joined or left a household since, on this device or another,
+  the server answers `409` with `"moved": true`, and the app drops those taps and says so.
 - **The amount:** a tick remembers how much was bought, so the app can say when the plan has
   come to need more.
 - **Limits:** 200 taps in one request, and per week 200 own items and 500 ticks. A full list answers

@@ -139,8 +139,8 @@ export const api = {
     request<{ weekStartDate: string; items: ShoppingListItem[] }>(`/shopping-list?week=${week}`),
 
   getShoppingState: (week: string) => request<ShoppingState>(`/shopping-list/state?week=${week}`, { signal: AbortSignal.timeout(SHOP_WAIT) }),
-  sendShopping: (week: string, ops: ShoppingOp[]) =>
-    request<ShoppingState>(`/shopping-list/state?week=${week}`, { method: "POST", body: JSON.stringify({ ops }), signal: AbortSignal.timeout(SHOP_WAIT) }),
+  sendShopping: (week: string, household: number | null, ops: ShoppingOp[]) =>
+    request<ShoppingState>(`/shopping-list/state?week=${week}`, { method: "POST", body: JSON.stringify({ household, ops }), signal: AbortSignal.timeout(SHOP_WAIT) }),
 
   getPantry: () =>
     request<{ names: string[] }>("/shopping-list/pantry"),

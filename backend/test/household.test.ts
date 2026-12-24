@@ -487,12 +487,14 @@ describe("the shopping list's ticks and own items", () => {
     return day.toISOString().slice(0, 10);
   };
   const url = (week = monday()) => `/api/shopping-list/state?week=${week}`;
-  const send = (who: Browser, ops: unknown, week?: string) => who.fetch(url(week), post({ ops }));
+  const householdOf = async (who: Browser): Promise<number | null> => (await who.json(url())).household;
+  const send = async (who: Browser, ops: unknown, week?: string, household?: unknown) =>
+    who.fetch(url(week), post({ household: household === undefined ? await householdOf(who) : household, ops }));
   const tick = (key: string, at: number, ticked = true, extra: object = {}) => ({ type: "tick", key, ticked, at, ...extra });
   const item = (id: string, text: string, at: number, ticked = false) => ({ type: "item", id, text, ticked, at });
   const remove = (id: string, at: number) => ({ type: "removeItem", id, at });
   const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  const EMPTY = { weekStartDate: monday(), ticks: [], bought: {}, items: [] };
+  const EMPTY = { household: expect.any(Number), weekStartDate: monday(), ticks: [], bought: {}, items: [] };
 
   it("are the same for everyone in the household, week by week", async () => {
     const { anna, bo } = await shared();
@@ -502,6 +504,7 @@ describe("the shopping list's ticks and own items", () => {
       tick("mjölk", 5, true, { bought }), tick("__proto__", 5), item(uuid(2), " Toapapper ", 6), item(uuid(1), "Kaffe", 7, true),
     ])).json();
     expect(after).toEqual({
+      household: expect.any(Number),
       weekStartDate: monday(),
       ticks: ["mjölk", "__proto__"],
       bought: { mjölk: bought },
@@ -595,6 +598,42 @@ describe("the shopping list's ticks and own items", () => {
     expect(count("shopping_tick") + count("shopping_item")).toBe(0);
   });
 
+  it("are refused when they were made in another household", async () => {
+    const { anna, bo } = await shared();
+    const cy = await person("Cy");
+    const [ours, cys] = [await householdOf(anna), await householdOf(cy)];
+    expect(await householdOf(bo)).toBe(ours);
+    expect(cys).not.toBe(ours);
+    const secret = [item(uuid(1), "Hemligt", 1), tick("salt", 1)];
+    const refusedAs = async (who: Browser, household: unknown) => {
+      const res = await send(who, secret, undefined, household);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: expect.any(String), moved: true });
+    };
+
+    // Joined on another device while these waited on the phone.
+    expect((await join(cy, (await invite(anna)).token)).status).toBe(200);
+    await refusedAs(cy, cys);
+    await refusedAs(cy, null);
+    expect(await anna.json(url())).toEqual({ ...EMPTY, household: ours });
+    for (const household of ["1", 1.5, {}, false]) expect((await send(cy, secret, undefined, household)).status).toBe(400);
+    expect((await cy.fetch(url(), post({ ops: secret }))).status).toBe(400);
+    expect((await send(cy, [tick("ris", 1)], undefined, ours)).status).toBe(200);
+
+    // The owner leaves: the rows move to a stand-in, but it is the same household to the others.
+    await leave(anna);
+    await refusedAs(anna, ours);
+    expect((await send(bo, [tick("te", 1)], undefined, ours)).status).toBe(200);
+    expect(await cy.json(url())).toEqual({ ...EMPTY, household: ours, ticks: ["ris", "te"] });
+    // Back in the one from before, what was tapped there is welcome again.
+    await leave(cy);
+    expect((await send(cy, secret, undefined, cys)).status).toBe(200);
+    expect(await bo.json(url())).toEqual({ ...EMPTY, household: ours, ticks: ["ris", "te"] });
+    // Whoever is last takes the list along, and a household's id is never used again.
+    expect((await bo.fetch("/api/auth/account", DELETE)).status).toBe(200);
+    expect(await householdOf(await person("Di"))).toBeGreaterThan(Math.max(ours!, cys!));
+  });
+
   it("move with the legacy data when it is claimed", async () => {
     const bearer = new Browser(base, { authorization: `Bearer ${BEARER}` });
     await send(bearer, [tick("salt", 1), tick("ris", 1), item(uuid(1), "Kaffe", 1)]);
@@ -603,7 +642,7 @@ describe("the shopping list's ticks and own items", () => {
     process.env.CLAIM_LEGACY_DATA_FOR = "google:sub-Anna";
     await person("Anna");
     expect(await anna.json(url())).toMatchObject({ ticks: ["ris"], items: [{ text: "Kaffe" }] });
-    expect(await bearer.json(url())).toEqual(EMPTY);
+    expect(await bearer.json(url())).toEqual({ ...EMPTY, household: null });
   });
 
   it("go about two months after their week", async () => {
@@ -624,6 +663,7 @@ describe("reaching into another household", () => {
     recipe: number;
     photo: string;
     invite: number;
+    household: number;
   }
   const SOON = "2099-01-05";
   const SECRET_ITEM = "00000000-0000-4000-8000-000000000001";
@@ -670,10 +710,12 @@ describe("reaching into another household", () => {
     "DELETE /api/meal-plan/:week/:day/:mealType": refused(() => SLOT, DELETE, 204),
     "GET /api/shopping-list": nothing(`/api/shopping-list?week=${WEEK}`),
     "GET /api/shopping-list/state": nothing(`/api/shopping-list/state?week=${SOON}`),
-    "POST /api/shopping-list/state": nothing(
-      `/api/shopping-list/state?week=${SOON}`,
-      post({ ops: [{ type: "removeItem", id: SECRET_ITEM, at: Date.now() }, { type: "tick", key: "theirs", ticked: false, at: Date.now() }] }),
-    ),
+    "POST /api/shopping-list/state": async (who, ids) => {
+      const path = `/api/shopping-list/state?week=${SOON}`;
+      const ops = [{ type: "removeItem", id: SECRET_ITEM, at: Date.now() }, { type: "tick", key: "theirs", ticked: false, at: Date.now() }];
+      await refused(() => path, post({ household: ids.household, ops }), 409)(who, ids);
+      await nothing(path, post({ household: (await who.json(path)).household, ops }))(who, ids);
+    },
     "GET /api/shopping-list/export": nothing(`/api/shopping-list/export?week=${WEEK}`),
     "GET /api/shopping-list/pantry": nothing("/api/shopping-list/pantry"),
     "PUT /api/shopping-list/pantry": nothing("/api/shopping-list/pantry", put({ name: "secret flour", have: false })),
@@ -719,7 +761,9 @@ describe("reaching into another household", () => {
     const secret = await add(anna, "secret stew");
     await bo.fetch(SLOT, put({ recipeId: secret.id, note: "secret note" }));
     await bo.fetch("/api/shopping-list/pantry", put({ name: "secret flour", have: true }));
+    const { household } = await bo.json(`/api/shopping-list/state?week=${SOON}`);
     await bo.fetch(`/api/shopping-list/state?week=${SOON}`, post({
+      household,
       ops: [{ type: "item", id: SECRET_ITEM, text: "secret gift", ticked: false, at: 1 }, { type: "tick", key: "theirs", ticked: true, at: 1 }],
     }));
     const photo = "x".repeat(22);
@@ -737,7 +781,7 @@ describe("reaching into another household", () => {
     expect(JSON.stringify(before)).toContain("secret gift");
     for (const [route, attempt] of Object.entries(ATTEMPTS)) {
       try {
-        await attempt(outsider, { recipe: secret.id, photo, invite: open.id });
+        await attempt(outsider, { recipe: secret.id, photo, invite: open.id, household });
       } catch (err) {
         throw new Error(`${route}: ${(err as Error).message}`);
       }

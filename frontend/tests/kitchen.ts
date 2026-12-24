@@ -38,8 +38,8 @@ export interface Server {
   user: { id: number; provider: string; displayName: string };
   /** Who this person shares with, and what the invitation "good-token" says. */
   household: Household;
-  /** This week's ticks and own items. */
-  shop: { ticks: string[]; bought: Record<string, unknown[]>; items: { id: string; text: string; ticked: boolean }[] };
+  /** This week's ticks and own items, and the household they are of. */
+  shop: { household: number; ticks: string[]; bought: Record<string, unknown[]>; items: { id: string; text: string; ticked: boolean }[] };
   /** Milliseconds before each answer. */
   delay: number;
 }
@@ -58,7 +58,7 @@ const dinner = (day: number, recipe_id: number | null, note: string | null = nul
 
 /** Answers /api from memory, the way the real one does for these calls. */
 export async function serve(page: Page): Promise<Server> {
-  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, household: { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false }, shop: { ticks: [], bought: {}, items: [] }, delay: 0 };
+  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, household: { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false }, shop: { household: 1, ticks: [], bought: {}, items: [] }, delay: 0 };
   const full = (week: string) => (e: Entry) => {
     const found = server.recipes.find((r) => r.id === e.recipe_id);
     return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null, version: versionOf(e) };
@@ -131,7 +131,8 @@ export async function serve(page: Page): Promise<Server> {
     }
     if (path === "/api/shopping-list/state") {
       const week = url.searchParams.get("week")!;
-      const shop = week === WEEK ? server.shop : { ticks: [], bought: {}, items: [] };
+      const shop = week === WEEK ? server.shop : { household: server.shop.household, ticks: [], bought: {}, items: [] };
+      if (body && body.household !== shop.household) return route.fulfill({ status: 409, json: { error: "Another household", moved: true } });
       for (const op of body?.ops ?? []) {
         if (op.type === "tick") {
           shop.ticks = [...shop.ticks.filter((key) => key !== op.key), ...(op.ticked ? [op.key] : [])];
@@ -176,13 +177,14 @@ export async function serve(page: Page): Promise<Server> {
       server.recipes = [recipe(90, "Alex gryta", 4, [line(400, "g", "nötkött")], "Koka i 90 minuter.")];
       server.week = [dinner(2, 90)];
       server.pantry = [];
-      server.shop = { ticks: [], bought: {}, items: [] };
+      server.shop = { household: 2, ticks: [], bought: {}, items: [] };
       return route.fulfill({ json: { household: server.household, recipesCopied: body.bringRecipes ? 3 : 0 } });
     }
     if (path === "/api/household/leave") {
       server.household = { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false };
       server.recipes = recipes();
       server.week = [dinner(2, 2)];
+      server.shop = { household: 1, ticks: [], bought: {}, items: [] };
       return route.fulfill({ json: { household: server.household, recipesCopied: 1, recipesLeftBehind: 0 } });
     }
     return route.fulfill({ status: 500, json: { error: `Unexpected: ${method} ${path}` } });

@@ -147,3 +147,58 @@ test("taps still waiting go to the household one is leaving, and before signing 
   await expect.poll(() => server.writes.map((w) => w.path)).toEqual([WEEKS_STATE, WEEKS_STATE, "/api/auth/logout"]);
   expect(server.shop.ticks).toEqual(["potatis"]);
 });
+
+test("what waited on this phone while the person joined a household on another one is dropped, and it says so", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("dinner:u1:household"))).toBe('{"id":1}');
+  for (const method of ["GET", "POST"]) server.answers[`${method} ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.getByLabel("Add something else").fill("Hemligt");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("checkbox", { name: "Hemligt" })).toBeVisible();
+
+  server.shop = { household: 2, ticks: [], bought: {}, items: [{ id: "00000000-0000-4000-8000-000000000001", text: "Kaffe", ticked: false }] };
+  for (const method of ["GET", "POST"]) delete server.answers[`${method} ${WEEKS_STATE}`];
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("You are in another household now.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Kaffe" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Hemligt" })).toHaveCount(0);
+  expect(server.shop.items.map((item) => item.text)).toEqual(["Kaffe"]);
+
+  // From here on it is the new household's list.
+  await page.getByRole("checkbox", { name: "Kaffe" }).click();
+  await expect.poll(() => server.shop.items).toMatchObject([{ text: "Kaffe", ticked: true }]);
+  server.writes.length = 0;
+  await page.clock.runFor(41_000);
+  expect(server.writes).toEqual([]);
+});
+
+test("a tap that is still on its way when the person joins doesn't land in the new household", async ({ page, server }) => {
+  await page.goto("/shopping");
+  server.answers[`POST ${WEEKS_STATE}`] = { status: 502, json: {} };
+  await page.getByLabel("Add something else").fill("Hemligt");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => server.writes.length).toBeGreaterThan(0);
+  delete server.answers[`POST ${WEEKS_STATE}`];
+
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  const arrived: { status: number; household: number }[] = [];
+  await page.route(`**${WEEKS_STATE}*`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.fallback();
+  });
+  await page.goto("/join#good-token");
+  page.on("response", (res) => {
+    if (res.request().method() === "POST" && res.url().includes(WEEKS_STATE)) arrived.push({ status: res.status(), household: res.request().postDataJSON().household });
+  });
+  await page.getByRole("button", { name: "Join the household" }).click();
+  await page.clock.runFor(4_500);
+  await expect(page.getByText("You now plan together with Alex Prov and Mika.")).toBeVisible();
+  letGo();
+  await expect.poll(() => arrived).toEqual([{ status: 409, household: 1 }]);
+  await page.goto("/shopping");
+  await expect(page.getByLabel("Add something else")).toBeVisible();
+  await expect(page.getByText("Hemligt")).toHaveCount(0);
+  expect(server.shop.items).toEqual([]);
+});
