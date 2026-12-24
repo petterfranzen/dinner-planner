@@ -23,7 +23,7 @@ const FROZEN =
 const MADE_INTO: [RegExp, Aisle][] = [
   [/frystork/i, "Pantry"],
   [FROZEN, "Frozen"],
-  [/korvbröd|hamburgerbröd|burger bun/i, "Bakery"],
+  [/korvbröd|hamburgerbröd|burger bun|potatismjöl|potato flour/i, "Bakery"],
   [/korv|sausage/i, "Meat & Fish"],
   [/ravioli|tortellini|buljong|bouillon|\b(?:stock|broth)\b|prawn cracker|räkchips/i, "Pantry"],
   // Fresh herbs are with the vegetables, dried ones with the spices.
@@ -43,8 +43,8 @@ const EVERYDAY: [RegExp, Aisle][] = [
   ...MADE_INTO,
   [/tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli/i, "Pantry"],
   [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|hamburgerost|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
-  [/bröd|fralla|knäcke|limpa|mjöl|bread|buns?\b|flour/i, "Bakery"],
-  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|\b(?!graham\b)[a-zåäö]*ham\b|hamburg|fish\b/i, "Meat & Fish"],
+  [/bröd|fralla|knäcke|limpa|mjöl(?!ig|ad)|bread|buns?\b|flour(?!y|ed)/i, "Bakery"],
+  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|\b(?![a-zåäö]*graham\b)[a-zåäö]*ham\b|hamburg|fish\b/i, "Meat & Fish"],
   [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
   [/glass\b|ice cream/i, "Frozen"],
   [/kaffe|\bte\b|pasta|\bris\b|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],

@@ -31,6 +31,19 @@ test("ham, flour and burger things are where the server puts them", () => {
   for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
 });
 
+test("a word that is only part of another food doesn't decide its aisle", () => {
+  const foods = {
+    "mjölig potatis": "Produce", "mjöliga potatisar": "Produce", "fast eller mjölig potatis": "Produce",
+    "mjölad fisk": "Meat & Fish", "mjölade kycklingfiléer": "Meat & Fish", "floured fish": "Meat & Fish",
+    mjöl: "Bakery", vetemjöl: "Bakery", potatismjöl: "Bakery", "potato flour": "Bakery", majsmjöl: "Bakery", mjölmix: "Bakery", "plain flour": "Bakery", cornflour: "Bakery",
+    cauliflower: "Produce", graham: "Other", fullkornsgraham: "Other", grahamsbröd: "Bakery", champinjoner: "Produce", "iberico ham": "Meat & Fish",
+  };
+  for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+  expect(guessAisle("floury potatoes")).not.toBe("Bakery");
+  // A list made before the server learned it gets it right too.
+  expect(toRows([{ name: "potatismjöl", category: "Produce", quantity: 2, unit: "msk" } as ShoppingListItem])[0].aisle).toBe("Bakery");
+});
+
 test("what is fresh stays with the fresh things", () => {
   for (const [name, aisle] of Object.entries({ "färsk eller torkad basilika": "Produce", basilika: "Produce", svamp: "Produce", prawns: "Meat & Fish", kyckling: "Meat & Fish" }))
     for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);

@@ -129,7 +129,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   // foods below. "fryst mozzarella" is in the freezer, "cheddarkorv" with the sausages.
   ["Pantry", ["frystork"]],
   ["Frozen", [FROZEN]],
-  ["Bakery", ["korvbröd", "hamburgerbröd", "burger bun"]],
+  ["Bakery", ["korvbröd", "hamburgerbröd", "burger bun", "potatismjöl", "potato flour"]],
   ["Meat & Fish", ["korv", "sausage"]],
   ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", DRIED_HERB]],
   ["Other", ["disksvamp"]],
@@ -160,7 +160,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
     [
       "chicken", "kyckling", "beef", "nötkött", "pork", "fläsk", "bacon",
       "mince", /färs(?!k)/, "fish", "fisk", "salmon", "lax",
-      "shrimp", "prawn", "räka", "räkor", "torsk", "meat", "kött", /\b(?!graham\b)[a-zåäö]*ham\b/, "hamburg", "skinka", "turkey", "kalkon",
+      "shrimp", "prawn", "räka", "räkor", "torsk", "meat", "kött", /\b(?![a-zåäö]*graham\b)[a-zåäö]*ham\b/, "hamburg", "skinka", "turkey", "kalkon",
       "lamb", "lamm", "högrev",
     ],
   ],
