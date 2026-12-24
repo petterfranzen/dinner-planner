@@ -40,7 +40,7 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!res.ok) {
-    let message = `Request failed (${res.status})`;
+    let message = res.status === 413 ? "That is too large to send." : `Request failed (${res.status})`;
     let body: Record<string, unknown> = {};
     try {
       body = (await res.json()) ?? {};
