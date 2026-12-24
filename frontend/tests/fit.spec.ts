@@ -37,6 +37,10 @@ for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["
       await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
       expect.soft(await cutOff(page), path).toEqual([]);
       expect.soft(await sideways(page), path).toBeLessThanOrEqual(0);
+      // Not every browser can hyphenate Swedish.
+      await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important }"));
+      expect.soft(await cutOff(page), `${path} without hyphenation`).toEqual([]);
+      expect.soft(await sideways(page), `${path} without hyphenation`).toBeLessThanOrEqual(0);
     }
     await page.goto("/");
     await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
