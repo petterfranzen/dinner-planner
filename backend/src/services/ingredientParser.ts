@@ -135,6 +135,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
       "milk", "mjölk", "cream", "grädde", "butter", "smör", "cheese", "ost",
       "yoghurt", "yogurt", "egg", "ägg", "creme fraiche", "crème fraiche",
       "quark", "kvarg", " fil", "buttermilk",
+      "parmesan", "mozzarella", "cheddar", "feta", "ricotta", "halloumi",
     ],
   ],
   [
@@ -146,9 +147,11 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
       "lamb", "lamm",
     ],
   ],
+  // Before Bakery: "tortillabröd" stands with the cupboard goods, not with fresh bread.
+  ["Pantry", ["tortilla"]],
   [
     "Bakery",
-    ["bread", "bröd", "flour", "mjöl", "yeast", "jäst", "tortilla", "bun", "bulle", "baguette"],
+    ["bread", "bröd", "flour", "mjöl", "yeast", "jäst", "bun", "bulle", "baguette"],
   ],
   [
     "Frozen",
@@ -158,7 +161,8 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     "Pantry",
     [
       "sugar", "socker", "salt", "oil", "olja", "vinegar", "vinäger", "rice",
-      "ris", "pasta", "stock", "buljong", "broth", "spice", "krydda", "honung",
+      "ris", "pasta", "spaghetti", "tagliatelle", "penne", "macaroni", "makaron",
+      "fusilli", "passata", "wine", " vin ", "stock", "buljong", "broth", "spice", "krydda", "honung",
       "honey", "tomato paste", "tomatpuré", "beans", "bönor", "lentil", "lins",
       "nut", "nöt", "almond", "mandel", "chocolate", "choklad", "vanilla",
       "vanilj", "baking powder", "bakpulver", "bicarbonate", "natron", "curry",

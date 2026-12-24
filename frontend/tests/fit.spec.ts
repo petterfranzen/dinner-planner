@@ -18,7 +18,9 @@ const cutOff = (page: Page) =>
   );
 
 for (const [name, width, height, text] of [["a 320 px phone", 320, 640, "100%"], ["double text size", 390, 844, "200%"], ["a phone on its side", 844, 390, "100%"]] as const)
-  test(`nothing is cut off with ${name}`, async ({ page }) => {
+  test(`nothing is cut off with ${name}`, async ({ page, server }) => {
+    server.recipes[0].ingredients[0].name = "vetemjölstortillabröd";
+    server.pantry = ["salt", "potatis", "vetemjölstortillabröd"];
     await page.setViewportSize({ width, height });
     for (const path of PATHS) {
       await page.goto(path);

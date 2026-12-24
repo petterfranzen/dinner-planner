@@ -97,8 +97,8 @@ export function PrivacyPage() {
             out because a week has passed, it stays, so that an unsaved recipe is still there when you sign in again.
           </p>
           <p>
-            If you open an invitation, this tab remembers it while you sign in. It is gone when you have answered, or when you
-            close the tab.
+            If you open an invitation, this tab remembers it while you sign in. It is gone when you have answered, when you
+            sign out, or when you close the tab.
           </p>
         </section>
 

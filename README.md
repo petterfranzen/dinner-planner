@@ -279,7 +279,7 @@ Household, and an invitation link is `/join#<token>`.
   recipes they don't have yet. The rest stays with the others. A shared household
   that nobody is in any more is deleted.
 - **Two people at once:** recipes and plan entries carry a `version`. A change that
-  sends the version it started from gets a `409` with the current state when someone
+  sends the version it started from (a move sends both days') gets a `409` with the current state when someone
   else was first. Without one, the last write wins.
 
 A household's rows are stored under one user's id, its owner: the person it was made
@@ -288,8 +288,9 @@ for. When they leave or delete their account, the rows move to a stand-in user
 
 **Rolling back** to the version before households works on the same file, and nothing
 is lost. Meanwhile each person sees what is under their own id: the first member of a
-shared household all of it, the others what they had before they joined. Upgrading
-again brings the sharing back.
+shared household all of it, the others what they had before they joined. If the
+first member has left, that version shows the shared data to nobody until the next
+upgrade. Upgrading again brings the sharing back.
 
 ## ICA export research findings
 

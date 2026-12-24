@@ -66,7 +66,7 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
             <li key={i}>
               <Icon name="user" size={20} />
               <span>
-                {m.name}
+                <bdi>{m.name}</bdi>
                 {m.you && " (you)"} <small>{providerName(m.provider)}</small>
               </span>
             </li>
@@ -113,7 +113,7 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
           {household.invites.map((i) => (
             <li key={i.id}>
               <span>
-                {link?.id === i.id ? "This link" : `Link from ${i.createdBy}`} <small>works until {dateOf(i.expiresAt)}</small>
+                {link?.id === i.id ? "This link" : <>Link from <bdi>{i.createdBy}</bdi></>} <small>works until {dateOf(i.expiresAt)}</small>
               </span>
               <button className="text-btn" disabled={busy} aria-label={`Take back ${link?.id === i.id ? "this link" : `the link from ${i.createdBy}, ${dateOf(i.expiresAt)}`}`} onClick={() => void takeBack(i.id)}>
                 Take back

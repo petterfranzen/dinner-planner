@@ -209,6 +209,25 @@ describe("an invitation", () => {
     expect(JSON.stringify(invites)).not.toContain(token);
   });
 
+  it("says who it is from without characters that turn the text around", async () => {
+    const names = async (name: string) => {
+      const anna = await person("Anna");
+      db.prepare("UPDATE user SET display_name = ? WHERE provider_subject = 'sub-Anna'").run(name); // as an older version stored it
+      const bo = await person("Bo");
+      const { token } = await invite(anna);
+      const asked = (await (await lookup(bo, token)).json()) as any;
+      const { members, invites } = await anna.json("/api/household");
+      return new Set([asked.invitedBy.name, ...asked.members, members[0].name, ...invites.map((i: any) => i.createdBy), (await anna.json("/api/auth/me")).displayName]);
+    };
+    expect(await names("\u202EAnna\u2066 \u200FB\u061C")).toEqual(new Set(["Anna B"]));
+    expect(await names("\u202E")).toEqual(new Set(["Someone"]));
+    expect(await names("דנה 👩‍🍳")).toEqual(new Set(["דנה 👩‍🍳"]));
+
+    Object.assign(fake.profile, { sub: "sub-Cy", name: "\u202ECy" });
+    await new Browser(base).signIn("google");
+    expect(db.prepare("SELECT display_name FROM user WHERE provider_subject = 'sub-Cy'").pluck().get()).toBe("Cy");
+  });
+
   it("has limits: open links, members, and tries", async () => {
     const anna = await person("Anna");
     const tokens = [];
@@ -375,6 +394,34 @@ describe("deleting an account", () => {
 });
 
 describe("two people at once", () => {
+  it("moves a shared dinner only when both days are as they were seen", async () => {
+    const { anna, bo } = await shared();
+    const cy = await person("Cy");
+    const soup = (await anna.json<{ id: number }[]>("/api/recipes"))[0].id;
+    const monday = await anna.json(`/api/meal-plan/${WEEK}/0/dinner`, put({ recipeId: soup, version: null }));
+    const move = (who: Browser, fromVersion?: string | null, toVersion?: string | null) =>
+      who.fetch("/api/meal-plan/move", post({ week: WEEK, fromDay: 0, fromMealType: "dinner", fromVersion, toDay: 4, toMealType: "dinner", toVersion }));
+    const planned = async (who: Browser) => (await plan(who)).map((e) => [e.day_of_week, e.recipe_id, e.note]).sort();
+
+    // Someone outside moves their own, empty days.
+    expect(await (await move(cy)).json()).toEqual({ from: null, to: null });
+    expect(await planned(anna)).toEqual([[0, soup, null]]);
+
+    const friday = await bo.json(`/api/meal-plan/${WEEK}/4/dinner`, put({ note: "Bo cooks", version: null }));
+    for (const [from, to] of [[monday.version, null], ["old", friday.version], [null, friday.version]]) {
+      const refused = await move(anna, from, to);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "Someone changed this day while you had it open.", current: { from: monday, to: friday } });
+    }
+    expect(await planned(bo)).toEqual([[0, soup, null], [4, null, "Bo cooks"]]);
+
+    const moved = (await (await move(anna, monday.version, friday.version)).json()) as any;
+    expect(await planned(bo)).toEqual([[0, null, "Bo cooks"], [4, soup, null]]);
+    // What comes back is what the undo sends.
+    expect((await move(bo, moved.from.version, moved.to.version)).status).toBe(200);
+    expect(await planned(anna)).toEqual([[0, soup, null], [4, null, "Bo cooks"]]);
+  });
+
   it("does not lose a recipe edit", async () => {
     const { anna, bo } = await shared();
     const { id, version } = await add(anna, "Stew");
@@ -462,6 +509,10 @@ describe("reaching into another household", () => {
       expect((await who.fetch(SLOT, put({ recipeId: ids.recipe }))).status).toBe(400);
       await nothing(SLOT, put({ note: "mine", version: null }))(who, ids);
     },
+    "POST /api/meal-plan/move": nothing(
+      "/api/meal-plan/move",
+      post({ week: WEEK, fromDay: 1, fromMealType: "dinner", toDay: 2, toMealType: "dinner" }),
+    ),
     "DELETE /api/meal-plan/:week/:day/:mealType": refused(() => SLOT, DELETE, 204),
     "GET /api/shopping-list": nothing(`/api/shopping-list?week=${WEEK}`),
     "GET /api/shopping-list/export": nothing(`/api/shopping-list/export?week=${WEEK}`),

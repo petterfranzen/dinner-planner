@@ -27,6 +27,14 @@ export const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", p
 /** Longest display name kept; sign-in cuts a longer one (see auth.ts). */
 export const DISPLAY_NAME_MAX = 200;
 
+/**
+ * A name as it is stored and shown to others. Anyone can call themselves anything
+ * at Google or GitHub, and characters that set the text direction would turn the
+ * words around the name backwards too.
+ */
+export const plainName = (name: string) =>
+  name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim() || "Someone";
+
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Only the hash is stored, so a leaked database holds no usable sessions. */
@@ -91,5 +99,5 @@ export function sessionUser(req: Request, res: Response): SessionUser | null {
     endSession(req, res);
     return null;
   }
-  return { id: row.id, provider: row.provider, displayName: row.displayName };
+  return { id: row.id, provider: row.provider, displayName: plainName(row.displayName) };
 }

@@ -11,7 +11,7 @@ export interface ParsedLine {
   name: string;
 }
 
-const FRACTIONS: Record<string, number> = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
+const FRACTIONS: Record<string, number> = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
 
 const UNITS: Record<string, string> = {};
 const unit = (canonical: string, ...aliases: string[]) => [canonical, ...aliases].forEach((a) => (UNITS[a] = canonical));
@@ -50,11 +50,11 @@ unit("quart", "quarts");
 unit("port", "portion", "portioner");
 unit("påse", "påsar");
 
-const AMOUNT = /^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?\s*[½⅓⅔¼¾⅛]?|[½⅓⅔¼¾⅛])\s*/;
+const AMOUNT = /^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?\s*[½⅓⅔¼¾⅛⅜⅝⅞]?|[½⅓⅔¼¾⅛⅜⅝⅞])\s*/;
 
 function amountOf(token: string): number | null {
-  const fraction = token.match(/[½⅓⅔¼¾⅛]/)?.[0];
-  const rest = token.replace(/[½⅓⅔¼¾⅛]/, "").trim();
+  const fraction = token.match(/[½⅓⅔¼¾⅛⅜⅝⅞]/)?.[0];
+  const rest = token.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/, "").trim();
   let total = fraction ? FRACTIONS[fraction] : 0;
   for (const part of rest.split(/\s+/).filter(Boolean)) {
     const [top, bottom] = part.split("/");
@@ -85,8 +85,10 @@ const NICE = [
   [0.75, "¾"],
   [1, ""],
 ] as const;
-/** Below a whole one an eighth matters: 0.1 tsk is not ¼ tsk, and not nothing. */
-const SMALL = [...NICE, [0.125, "⅛"]] as const;
+/** For when those are too far off: 1.1 tsk is not 1 tsk, and 0.1 tsk is not nothing. */
+const FINE = [...NICE, [0.125, "⅛"], [0.375, "⅜"], [0.625, "⅝"], [0.875, "⅞"]] as const;
+/** Read off a jug or a scale, where 1.1 can be seen between the lines. */
+const IN_TENTHS = new Set(["dl", "oz", "lb"]);
 const WEIGHED = new Set(["g", "ml", "kg", "l", "cl"]);
 
 const PLURAL: Record<string, string> = { klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
@@ -99,13 +101,16 @@ function weighed(q: number, unitName: string): number {
   return Number(q.toFixed(decimals));
 }
 
-/** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down. */
+const nearest = (part: number, all: readonly (readonly [number, string])[]) =>
+  all.reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
+
+/** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down, and a plain fraction only when it is within 5 %. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
   if (quantity === null) return "";
   let q = quantity;
   let u = unitName;
-  if (u === "g" && q >= 1000) [q, u] = [q / 1000, "kg"];
-  else if (u === "ml" && q >= 1000) [q, u] = [q / 1000, "l"];
+  if (u === "g" && weighed(q, u) >= 1000) [q, u] = [q / 1000, "kg"];
+  else if (u === "ml" && weighed(q, u) >= 1000) [q, u] = [q / 1000, "l"];
   else if (u === "kg" && q < 0.1 && !isExact(q)) [q, u] = [q * 1000, "g"];
   else if (u === "l" && q < 0.1 && !isExact(q)) [q, u] = [q * 1000, "ml"];
   let value: number;
@@ -116,9 +121,15 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
   } else {
     const whole = Math.floor(q);
     const part = q - whole;
-    const [near, sign] = (whole ? NICE : SMALL).reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
+    let [near, sign] = nearest(part, NICE);
+    const plain = Math.abs(near - part) <= q * 0.05;
+    if (!plain) [near, sign] = nearest(part, FINE);
     value = whole + near;
     shown = `${Math.floor(value) || ""}${sign}`;
+    if (!plain && u && IN_TENTHS.has(u) && value !== q) {
+      value = Number(q.toFixed(q >= 1 ? 1 : 2));
+      shown = String(value);
+    }
   }
   if (value === 0) return "a little";
   return u ? `${shown}\u00a0${value > 1 ? (PLURAL[u] ?? u) : u}` : shown;
@@ -156,6 +167,23 @@ const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 /** One line for the editor, from what is stored. */
 export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }) =>
   [i.quantity === null ? null : String(Math.round(i.quantity * 1000) / 1000), i.unit, i.name].filter(Boolean).join(" ");
+
+/**
+ * The editor's lines, read back. A recipe's own units ("stor burk") are not in
+ * the table above, so a line nobody changed stays exactly what is stored, and a
+ * changed one keeps the unit it had.
+ */
+export function readLines(lines: string[], stored: { quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
+  const before = new Map(stored.map((i) => [lineOf(i).trim(), i]));
+  const own = stored.flatMap(({ unit: u }) => (u && !Object.hasOwn(UNITS, u.toLowerCase()) ? [u] : [])).sort((a, b) => b.length - a.length);
+  return lines.map((line) => {
+    const read = parseLine(line);
+    const same = before.get(line.trim());
+    if (same) return { rawText: read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
+    const kept = read.unit === null && own.find((u) => read.name.toLowerCase().startsWith(`${u.toLowerCase()} `));
+    return kept ? { ...read, unit: kept, name: read.name.slice(kept.length).trim() } : read;
+  });
+}
 
 /** The words that identify an ingredient, for matching what is at home. */
 export const stem = (name: string) =>

@@ -115,16 +115,23 @@ test("breakfasts and lunches planned before stay until they are taken away", asy
   await expect(page.locator('.days [data-day="5"]')).toContainText("Breakfast: Gröt");
 });
 
-test("a swap that is cut in two is finished later, and no dinner is lost", async ({ page, server }) => {
+test("a swap is one request, and one that fails changes nothing", async ({ page, server }) => {
+  const swap = async () => {
+    await page.getByRole("button", { name: /^Thursday: Linssoppa/ }).click();
+    await page.getByRole("group", { name: "Move or swap with" }).getByRole("button", { name: /Wed/ }).click();
+  };
   await page.goto("/");
-  await page.getByRole("button", { name: /^Thursday: Linssoppa/ }).click();
-  server.answers[`PUT ${PUT(3)}`] = { status: 503, json: { error: "Busy" } };
-  await page.getByRole("group", { name: "Move or swap with" }).getByRole("button", { name: /Wed/ }).click();
+  server.answers["POST /api/meal-plan/move"] = { status: 503, json: { error: "Busy" } };
+  await swap();
   await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
-  delete server.answers[`PUT ${PUT(3)}`];
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
+  delete server.answers["POST /api/meal-plan/move"];
+  server.writes.length = 0;
   await page.reload();
+  await swap();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linssoppa");
   await expect.poll(() => server.week.find((e) => e.day_of_week === 3)?.recipe_id).toBe(1);
+  expect(server.writes).toEqual([{ method: "POST", path: "/api/meal-plan/move", body: { week: WEEK, fromDay: 3, fromMealType: "dinner", fromVersion: expect.any(String), toDay: 2, toMealType: "dinner", toVersion: expect.any(String) } }]);
 });
 
 test("a week that isn't loaded offers nothing to change, and can be tried again", async ({ page, server }) => {

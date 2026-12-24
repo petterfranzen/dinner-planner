@@ -3,7 +3,7 @@ import { db } from "./db.js";
 import { recipeBytes, recipeCap, storageBytesCap, storedRecipeBytes } from "./services/recipeLimits.js";
 import { shortened } from "./services/textLimits.js";
 import { recipeVersion } from "./services/version.js";
-import { DISPLAY_NAME_MAX } from "./session.js";
+import { DISPLAY_NAME_MAX, plainName } from "./session.js";
 import type { RecipeIngredientRow, RecipeRow } from "./types.js";
 
 // Who shares what. A household's rows are stored under one user's id, its owner
@@ -97,7 +97,7 @@ function membersOf(householdId: number, userId: number): Member[] {
        WHERE m.household_id = ? ORDER BY m.joined_at, u.id`,
     )
     .all(userId, householdId) as (Omit<Member, "you"> & { you: number })[];
-  return rows.map((row) => ({ ...row, you: row.you === 1 }));
+  return rows.map((row) => ({ ...row, name: plainName(row.name), you: row.you === 1 }));
 }
 
 export function describeHousehold(userId: number) {
@@ -108,8 +108,8 @@ export function describeHousehold(userId: number) {
        FROM household_invite i JOIN user u ON u.id = i.created_by
        WHERE i.household_id = ? AND i.expires_at > ? ORDER BY i.id`,
     )
-    .all(mine.id, now());
-  return { members: membersOf(mine.id, userId), invites, canLeave: !isAloneAtHome(mine, userId) };
+    .all(mine.id, now()) as { id: number; createdBy: string; createdAt: string; expiresAt: string }[];
+  return { members: membersOf(mine.id, userId), invites: invites.map((i) => ({ ...i, createdBy: plainName(i.createdBy) })), canLeave: !isAloneAtHome(mine, userId) };
 }
 
 // ---- invitations ----
@@ -161,7 +161,7 @@ function openInvite(token: string): Invite {
     .get(hashToken(token), now()) as Invite | undefined;
   // One answer for every reason, so a guess tells nothing.
   if (!invite) throw new HouseholdError(404, "This invitation is no longer valid. Ask for a new link.");
-  return invite;
+  return { ...invite, name: plainName(invite.name) };
 }
 
 /** What someone sees before they decide to join. */

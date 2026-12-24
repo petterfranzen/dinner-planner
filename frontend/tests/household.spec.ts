@@ -161,22 +161,45 @@ test("quick taps by one person are not two people", async ({ page, server }) => 
   await expect(page.getByText("Someone else changed")).toHaveCount(0);
 });
 
-test("a move that meets someone else's change halfway gives the other day its dinner back", async ({ page, server }) => {
+for (const day of [2, 3]) {
+  test(`a move that meets someone else's change of day ${day} moves nothing, and shows how it is`, async ({ page, server }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Linssoppa/ }).first().click();
+    const on = (d: number) => server.week.filter((e) => e.day_of_week === d).map((e) => e.recipe_id);
+    const before = { 2: on(2), 3: on(3) };
+    server.week = [...server.week.filter((e) => e.day_of_week !== day), { day_of_week: day, meal_type: "dinner", recipe_id: 3, servings_override: null, note: null }];
+    await page.getByRole("dialog").getByRole("button", { name: /Wed/ }).click();
+    await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
+    await expect(page.getByText("Pannkakor").first()).toBeVisible();
+    expect({ 2: on(2), 3: on(3) }).toEqual({ ...before, [day]: [3] });
+  });
+}
+
+test("undoing a move leaves alone what someone else did after", async ({ page, server }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Linssoppa/ }).first().click();
-  server.delay = 100;
-  // Between the two writes, someone takes the soup away and plans pancakes instead.
-  await page.route(`**/api/meal-plan/${WEEK}/2/dinner*`, async (route) => {
-    if (route.request().method() !== "GET" && !server.answers.done) {
-      server.answers.done = { json: null };
-      server.week = [...server.week.filter((e) => e.day_of_week !== 3), { day_of_week: 3, meal_type: "dinner", recipe_id: 3, servings_override: null, note: null }];
-    }
-    await route.fallback();
-  });
   await page.getByRole("dialog").getByRole("button", { name: /Wed/ }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  const on = (d: number) => server.week.filter((e) => e.day_of_week === d).map((e) => e.recipe_id);
+  await expect.poll(() => [on(2), on(3)]).toEqual([[2], [1]]);
+  server.week.find((e) => e.day_of_week === 3)!.recipe_id = 3;
+  await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
-  const on = (day: number) => server.week.filter((e) => e.day_of_week === day).map((e) => e.recipe_id);
-  await expect.poll(() => [on(2), on(3)]).toEqual([[1], [3]]);
+  expect([on(2), on(3)]).toEqual([[2], [3]]);
+});
+
+test("a waiting invitation does not outlive signing out", async ({ page, server }) => {
+  await page.goto("/join#good-token");
+  await expect(page.getByRole("heading", { name: "Plan dinners with Alex Prov?" })).toBeVisible();
+  await page.goto("/recipes");
+  await page.getByRole("button", { name: "Settings" }).click();
+  server.answers["POST /api/auth/logout"] = { json: {} };
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: /Google/ })).toBeVisible();
+  await expect(page.getByText("You’ve been invited")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await page.goto("/");
+  await tonight(page, "Ugnslax med potatis");
 });
 
 test("a recipe someone else saved meanwhile is shown before it is replaced", async ({ page, server }) => {

@@ -45,11 +45,13 @@
 .recipe-hero .loose [data-place="7"], .recipe-hero .loose [data-place="8"] { display: none; }
 .recipe-body { padding: 2.75rem var(--edge) 4rem; display: grid; gap: 2.75rem; }
 .ingredients header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
-.ingredients li, .amounts li { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+/* With large text what doesn't fit beside the name goes below it. */
+.ingredients li, .amounts li { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: baseline; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
 .amounts { padding: 0 var(--edge); }
 .amounts li { font-size: 1.2rem; }
-.amount { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.have { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ink-2); font-size: var(--t-small); }
+.amount + span { flex: 1 1 4.5rem; min-width: 0; overflow-wrap: anywhere; }
+.amount { flex: 0 0 min(5.4rem, 40%); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.have { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ink-2); font-size: var(--t-small); }
 .method ol { counter-reset: step; margin-top: 1.1rem; display: grid; gap: 1.6rem; }
 .method li { counter-increment: step; position: relative; padding-left: 2.8rem; font-size: 1.1875rem; line-height: 1.5; max-width: 40rem; text-wrap: pretty; }
 .method li::before { content: counter(step); position: absolute; left: 0; top: -0.1rem; font: 400 2.2rem/1 var(--serif); color: var(--accent); }

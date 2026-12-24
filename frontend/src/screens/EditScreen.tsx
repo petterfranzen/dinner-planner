@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, isConflict } from "../api/client";
 import { BLANK, draftKey, fromRecipe, keepDraft, type Draft } from "../kitchen/draft";
 import { deleteRecipe, loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
-import { formatAmount, parseLine } from "../lib/ingredients";
+import { formatAmount, readLines } from "../lib/ingredients";
 import { back, go } from "../lib/router";
 import { useStored } from "../lib/store";
 import { langOf, stepsOf } from "../lib/text";
@@ -42,7 +42,7 @@ export function EditScreen({ id }: { id: number | null }) {
   const change = (part: Partial<Draft>) => setKept({ ...draft, from: draft.from ?? now, ...part });
   const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
-  const rows = linesOf(draft.ingredients).map(parseLine);
+  const rows = readLines(linesOf(draft.ingredients), stored?.ingredients ?? []);
   const plate = { title: draft.title || "New recipe", foods: rows.map((r) => r.name) };
   const steps = stepsOf(draft.method);
 

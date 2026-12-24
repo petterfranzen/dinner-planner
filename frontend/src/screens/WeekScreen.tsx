@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addDays, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
 import { ideasFor, type Idea } from "../lib/ideas";
 import { count, langOf, stepsOf } from "../lib/text";
-import { finishSwap, loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
+import { loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf, type DayView } from "../kitchen/useKitchen";
 import { loadShopping, useShopping } from "../kitchen/shopping";
 import { Loose } from "../plate/Loose";
@@ -32,12 +32,10 @@ export function WeekScreen() {
 
   useEffect(() => {
     const load = () =>
-      finishSwap()
-        .then(() => loadWeek(week))
-        .then(
-          () => setFailed(false),
-          () => setFailed(true),
-        );
+      loadWeek(week).then(
+        () => setFailed(false),
+        () => setFailed(true),
+      );
     const look = () => document.visibilityState === "visible" && void load();
     void load();
     loadHistory(week).catch(() => {});

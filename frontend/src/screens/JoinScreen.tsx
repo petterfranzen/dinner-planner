@@ -87,7 +87,7 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
       <>
         <h1>One household at a time</h1>
         <p className="lead">
-          {invitedBy.name} ({providerName(invitedBy.provider)}) invites you, but you already share one with {listNames(sharing)}. Leave it in the settings first, then
+          <bdi>{invitedBy.name}</bdi> ({providerName(invitedBy.provider)}) invites you, but you already share one with {listNames(sharing)}. Leave it in the settings first, then
           open the link again.
         </p>
         <ToWeek />
@@ -120,10 +120,10 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
   return (
     <>
       <h1>
-        Plan dinners with <span className="who">{invitedBy.name}?</span>
+        Plan dinners with <span className="who"><bdi>{invitedBy.name}</bdi>?</span>
       </h1>
       <p className="lead">
-        {invitedBy.name} signs in with {providerName(invitedBy.provider)}. Only say yes if you know who it is.
+        <bdi>{invitedBy.name}</bdi> signs in with {providerName(invitedBy.provider)}. Only say yes if you know who it is.
       </p>
       <dl className="join-facts">
         <div>

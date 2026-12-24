@@ -123,6 +123,12 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  /** Two dinners trade places, unless one is no longer what was seen; an empty day is null. */
+  moveDinner: (week: string, from: { day: number; seen: Version }, to: { day: number; seen: Version }) =>
+    request<{ from: MealPlanEntry | null; to: MealPlanEntry | null }>("/meal-plan/move", {
+      method: "POST",
+      body: JSON.stringify({ week, fromDay: from.day, fromMealType: "dinner", fromVersion: from.seen, toDay: to.day, toMealType: "dinner", toVersion: to.seen }),
+    }),
   clearMealPlanSlot: (week: string, day: number, mealType: MealType, version?: Version) =>
     request<void>(`/meal-plan/${week}/${day}/${mealType}${seenAs(version)}`, { method: "DELETE" }),
 
