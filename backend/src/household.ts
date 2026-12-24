@@ -209,7 +209,7 @@ function measureRecipe(id: number): { version: string; bytes: number } {
 function copyRecipes(from: number, to: number): { copied: number; doesNotFit: number } {
   const idsOf = db.prepare("SELECT id FROM recipe WHERE user_id = ? ORDER BY created_at DESC, id DESC").pluck();
   const present = idsOf.all(to) as number[];
-  const known = new Set(present.map((id) => measureRecipe(id).version));
+  const known = new Map(present.map((id) => [measureRecipe(id).version, id]));
   const recipeColumns = copiedColumns("recipe", ["id", "user_id"]);
   const lineColumns = copiedColumns("recipe_ingredient", ["id", "recipe_id"]);
   const copyRecipe = db.prepare(
@@ -219,19 +219,29 @@ function copyRecipes(from: number, to: number): { copied: number; doesNotFit: nu
     `INSERT INTO recipe_ingredient (recipe_id, ${lineColumns})
      SELECT ?, ${lineColumns} FROM recipe_ingredient WHERE recipe_id = ? ORDER BY id`,
   );
+  const photoColumns = copiedColumns("recipe_photo", ["recipe_id"]);
+  const copyPhoto = db.prepare(
+    `INSERT OR IGNORE INTO recipe_photo (recipe_id, ${photoColumns}) SELECT ?, ${photoColumns} FROM recipe_photo WHERE recipe_id = ?`,
+  );
   let places = recipeCap() - present.length;
   let bytesLeft = storageBytesCap() - storedRecipeBytes(to);
   let copied = 0;
   let doesNotFit = 0;
   for (const id of idsOf.all(from) as number[]) {
     const { version, bytes } = measureRecipe(id);
-    if (known.has(version)) continue;
-    known.add(version);
+    const same = known.get(version);
+    if (same !== undefined) {
+      copyPhoto.run(same, id); // unless theirs has one
+      continue;
+    }
     if (places <= 0 || bytes > bytesLeft) {
       doesNotFit += 1;
       continue;
     }
-    copyLines.run(copyRecipe.run(to, id).lastInsertRowid, id);
+    const copy = Number(copyRecipe.run(to, id).lastInsertRowid);
+    known.set(version, copy);
+    copyLines.run(copy, id);
+    copyPhoto.run(copy, id); // the same file, so it takes no room on the disk
     places -= 1;
     bytesLeft -= bytes;
     copied += 1;

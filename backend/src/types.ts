@@ -1,3 +1,5 @@
+import type { Photo } from "./photos.js";
+
 export interface ParsedIngredient {
   rawText: string;
   quantity: number | null;
@@ -30,6 +32,7 @@ export interface RecipeRow {
 export interface RecipeWithIngredients extends RecipeRow {
   ingredients: RecipeIngredientRow[];
   version: string;
+  photo: Photo | null;
 }
 
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner"] as const;

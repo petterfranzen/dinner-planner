@@ -9,7 +9,7 @@ const hashOf = (content: unknown[]) =>
   crypto.createHash("sha256").update(JSON.stringify(content)).digest("base64url").slice(0, 22);
 
 /** The same for two recipes exactly when a person would call them the same. */
-export function recipeVersion(recipe: Omit<RecipeWithIngredients, "version">): string {
+export function recipeVersion(recipe: Omit<RecipeWithIngredients, "version" | "photo">): string {
   return hashOf([
     recipe.title,
     recipe.servings,
