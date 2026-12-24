@@ -96,12 +96,12 @@
   .tonight { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; min-height: 21.5rem; padding: 0 var(--edge); text-align: left; }
   .tonight .hand { transform-origin: 0 100%; }
   .tonight .change .icon { display: none; }
-  .tonight h1 { font-size: 4.4rem; max-width: 11ch; }
-  .tonight h1[data-size="m"] { font-size: 3.9rem; max-width: 14ch; }
-  .tonight h1[data-size="s"] { font-size: 3.2rem; max-width: 16ch; }
+  .tonight h1 { font-size: min(4.4rem, 8vw); max-width: 11ch; }
+  .tonight h1[data-size="m"] { font-size: min(3.9rem, 7vw); max-width: 14ch; }
+  .tonight h1[data-size="s"] { font-size: min(3.2rem, 6vw); max-width: 16ch; }
   .tonight-actions { justify-content: flex-start; }
   .tonight-actions .btn { padding-inline: 1.5rem; }
-  .tonight-art { width: 20.5rem; margin: 0 auto; }
+  .tonight-art { width: min(20.5rem, 100%); margin: 0 auto; }
   .tonight .loose [data-place="1"] { --w: 5rem; left: 41%; top: 3%; }
   .tonight .loose [data-place="2"] { --w: 6rem; right: 6%; top: 6%; }
   .tonight .loose [data-place="3"] { --w: 6.4rem; right: 3.5%; bottom: 34%; }
@@ -114,7 +114,8 @@
   .week-head { padding: 1.4rem var(--edge) 1.1rem; }
   .week-head h2 { display: inline; font-size: 2.3rem; margin-right: 0.8rem; }
   .week-head p { display: inline; font-size: 1.15rem; }
-  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 1.6rem; padding: 0 var(--edge); }
+  /* Seven side by side, or fewer when the text is very large. */
+  .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5rem, (100% - 6 * 1.6rem) / 7 - 0.1px), 1fr)); gap: 1.6rem; padding: 0 var(--edge); }
   .day { display: flex; flex-direction: column; cursor: grab; }
   .day[data-empty] { cursor: default; }
   .day::after { inset: -0.6rem -0.7rem; }

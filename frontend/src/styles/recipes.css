@@ -14,8 +14,9 @@
 .menu [data-added] .tick { background: var(--action); color: var(--on-action); }
 @media (hover: hover) { .menu a:hover .plate, .menu button:hover:not(:disabled) .plate { rotate: -9deg; } }
 @media (min-width: 900px) {
-  .recipes .page-head { grid-template-columns: auto minmax(16rem, 30rem) 1fr; align-items: center; column-gap: 2rem; }
-  .filters { width: auto; margin: 0; padding: 0; justify-self: end; }
+  .recipes .page-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 2rem; }
+  .recipes .search { flex: 1 1 16rem; min-width: 0; max-width: 30rem; }
+  .filters { width: auto; max-width: 100%; margin: 0 0 0 auto; padding: 0; }
   .menu { grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); gap: 3rem 2.75rem; padding-bottom: 4rem; }
   .menu strong { font-size: 1.55rem; }
   .menu strong[data-size="s"] { font-size: 1.35rem; }

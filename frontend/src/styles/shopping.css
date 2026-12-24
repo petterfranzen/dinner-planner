@@ -52,7 +52,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; --soft: 4px; }
 @media (min-width: 900px) {
   @media (min-height: 501px) { .shopping { padding-bottom: 6rem; } }
-  .shopping .page-head { grid-template-columns: auto 1fr auto; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }
+  .shopping .page-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }
+  .shop-tools { margin-left: auto; }
   .aisles { columns: 3 19rem; column-gap: 1.5rem; padding: 0 calc(var(--edge) - 1.25rem); --edge: 1.25rem; }
   .shopping > .aisles { padding: 0 1.75rem; }
   .aisles .items li > button:first-child { min-height: 3.5rem; }
