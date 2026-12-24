@@ -60,12 +60,12 @@ export function photoFile(recipeId: number, owner: number | null, hash: string, 
     .get(recipeId, owner, hash) as Buffer | undefined;
 }
 
-/** Why there is no room for this picture on this recipe, or null when there is. */
-function roomError(recipeId: number, owner: number | null, bytes: number): string | null {
-  const total = db.prepare("SELECT COALESCE(SUM(bytes), 0) FROM photo").pluck().get() as number;
-  if (total + bytes > limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT)) {
-    return "This server has no room for more pictures.";
-  }
+class NoRoom extends Error {}
+
+const totalBytes = () => db.prepare("SELECT COALESCE(SUM(bytes), 0) FROM photo").pluck().get() as number;
+
+/** Why the household has no room for this picture on this recipe, or null when it has. */
+function householdRoomError(recipeId: number, owner: number | null, bytes: number): string | null {
   if (owner === null) return null; // no cap, as for recipes (see owner.ts)
   const theirs = db
     .prepare(
@@ -82,9 +82,10 @@ function roomError(recipeId: number, owner: number | null, bytes: number): strin
 /** Gives a recipe this picture, in place of any it had. Returns why not, or null once it is stored. */
 export function savePhoto(recipeId: number, owner: number | null, picture: Picture): string | null {
   const { width, height, small, large } = picture;
-  return db.transaction(() => {
-    const error = roomError(recipeId, owner, small.length + large.length);
-    if (error) return error;
+  const save = db.transaction(() => {
+    const error = householdRoomError(recipeId, owner, small.length + large.length);
+    if (error) throw new NoRoom(error);
+    const before = totalBytes();
     const hash = crypto.createHash("sha256").update(large).digest("base64url").slice(0, 22);
     db.prepare("DELETE FROM recipe_photo WHERE recipe_id = ?").run(recipeId);
     db.prepare(
@@ -92,8 +93,19 @@ export function savePhoto(recipeId: number, owner: number | null, picture: Pictu
        ON CONFLICT (hash) DO NOTHING`,
     ).run(hash, width, height, small.length + large.length, small, large);
     db.prepare("INSERT INTO recipe_photo (recipe_id, photo_id) SELECT ?, id FROM photo WHERE hash = ?").run(recipeId, hash);
+    // Measured afterwards: the old picture may be gone, and the new one may be stored already.
+    const after = totalBytes();
+    if (after > before && after > limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT)) {
+      throw new NoRoom("This server has no room for more pictures.");
+    }
+  });
+  try {
+    save();
     return null;
-  })();
+  } catch (err) {
+    if (err instanceof NoRoom) return err.message;
+    throw err;
+  }
 }
 
 export function removePhoto(recipeId: number, owner: number | null): boolean {
