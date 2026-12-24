@@ -12,6 +12,7 @@ import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
 import { pantryRouter } from "./routes/pantryRoute.js";
+import { removeOldShopping } from "./services/shoppingState.js";
 import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 import { requestBodyLimit } from "./bodyLimit.js";
 
@@ -57,6 +58,8 @@ export function createApp(): express.Express {
 
   // Open: they do their own authentication.
   app.use(authRouter(login));
+
+  removeOldShopping();
 
   // Every other /api route. With a login: a session or the API_TOKEN. Without:
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.

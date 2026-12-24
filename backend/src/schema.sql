@@ -202,3 +202,46 @@ BEGIN
         SELECT 'household', CAST(id AS TEXT), '' FROM household WHERE owner_id = OLD.id;
     UPDATE household SET owner_id = last_insert_rowid() WHERE owner_id = OLD.id;
 END;
+
+-- The shared shopping list: what is ticked, and what people wrote on it themselves,
+-- per household and week. user_id is the household's owner, as in the tables above,
+-- or NULL for the data that belongs to no user.
+--
+-- `at` is when the person tapped (milliseconds), and the newest tap wins. That is
+-- why a tick that was taken back, or an item that was removed, keeps its row: a phone
+-- that was offline may still send something older. A removed item keeps no text. Rows
+-- go eight weeks after their week (see services/shoppingState.ts).
+CREATE TABLE IF NOT EXISTS shopping_tick (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER REFERENCES user(id) ON DELETE CASCADE,
+    week_start_date TEXT NOT NULL,
+    key             TEXT NOT NULL,          -- the app's own name for a row of the list
+    ticked          INTEGER NOT NULL,
+    bought          TEXT,                   -- JSON: the amounts it had when it was ticked
+    at              INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_tick_key
+    ON shopping_tick(IFNULL(user_id, 0), week_start_date, key);
+
+CREATE TABLE IF NOT EXISTS shopping_item (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER REFERENCES user(id) ON DELETE CASCADE,
+    week_start_date TEXT NOT NULL,
+    item_id         TEXT NOT NULL,          -- made by the app, so that sending twice adds once
+    text            TEXT NOT NULL,
+    ticked          INTEGER NOT NULL,
+    removed         INTEGER NOT NULL DEFAULT 0,
+    at              INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_item_id
+    ON shopping_item(IFNULL(user_id, 0), week_start_date, item_id);
+
+-- Beside household_rows_follow_owner, which a database from before this already has.
+CREATE TRIGGER IF NOT EXISTS shopping_rows_follow_owner
+AFTER UPDATE OF owner_id ON household WHEN OLD.owner_id <> NEW.owner_id
+BEGIN
+    UPDATE shopping_tick SET user_id = NEW.owner_id WHERE user_id = OLD.owner_id;
+    UPDATE shopping_item SET user_id = NEW.owner_id WHERE user_id = OLD.owner_id;
+END;

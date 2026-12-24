@@ -247,6 +247,10 @@ function claimLegacyData(provider: string, subject: string, userId: number): voi
       owner,
     );
     db.prepare("DELETE FROM pantry_have").run();
+    for (const table of ["shopping_tick", "shopping_item"]) {
+      db.prepare(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id IS NULL`).run(owner);
+      db.prepare(`DELETE FROM ${table} WHERE user_id IS NULL`).run();
+    }
   });
   claim();
 }

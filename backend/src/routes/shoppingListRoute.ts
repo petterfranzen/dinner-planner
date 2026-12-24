@@ -5,6 +5,7 @@ import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { buildShoppingList, shoppingListBytes } from "../services/shoppingList.js";
 import { toCsv, toPlainText } from "../services/icaExport.js";
+import { applyOps, opsError, ShoppingFullError, shoppingState, stateBytes, tooOld, type Op } from "../services/shoppingState.js";
 
 export const shoppingListRouter = Router();
 
@@ -36,6 +37,30 @@ shoppingListRouter.get("/", roomForList, (req, res) => {
   // The raw lines behind each item would triple the response, and no client uses them.
   const items = buildShoppingList(planned).map(({ sources: _sources, ...item }) => item);
   res.json({ weekStartDate: week, items });
+});
+
+const roomForState = memoryBudget.reserve((req) => stateBytes(ownerId(req), weekOf(req)));
+
+// GET /api/shopping-list/state?week=YYYY-MM-DD
+// What is ticked, and what people wrote on the list themselves.
+shoppingListRouter.get("/state", roomForState, (req, res) => {
+  res.json(shoppingState(ownerId(req), weekOf(req)));
+});
+
+// POST /api/shopping-list/state?week=YYYY-MM-DD   { ops: Op[] }
+// All of them or none. Answers with everything as it is afterwards. After a 400, or
+// a 429 with `full`, sending the same again can't help.
+shoppingListRouter.post("/state", roomForState, (req, res) => {
+  const week = weekOf(req);
+  const error = opsError(req.body?.ops) ?? (tooOld(week) ? "That week is too long ago to change." : null);
+  if (error) return res.status(400).json({ error });
+  try {
+    applyOps(ownerId(req), week, req.body.ops as Op[]);
+  } catch (refused) {
+    if (refused instanceof ShoppingFullError) return res.status(429).json({ error: refused.message, full: true });
+    throw refused;
+  }
+  res.json(shoppingState(ownerId(req), week));
 });
 
 // GET /api/shopping-list/export?week=YYYY-MM-DD&format=txt|csv
