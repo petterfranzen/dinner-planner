@@ -5,9 +5,9 @@ import type { Picture } from "./services/pictureLimits.js";
 /** Bytes of pictures one user's household may keep: room for about 200. */
 const HOUSEHOLD_DEFAULT = 50 * 1024 * 1024;
 
-// The server's disk is shared, and the nightly backup keeps 14 copies of the
-// database, pictures included.
-const TOTAL_DEFAULT = 500 * 1024 * 1024;
+// The backups are on the same disk and each holds the pictures too: up to 19 copies
+// (see deploy/README.md), so this is 4 GB with all of them.
+const TOTAL_DEFAULT = 200 * 1024 * 1024;
 
 function limit(name: string, fallback: number): number {
   const raw = Number(process.env[name]);

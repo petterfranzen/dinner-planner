@@ -34,6 +34,10 @@ export function PrivacyPage() {
           <p>What you make in the app is stored for your household. That is only you, until you share it with someone:</p>
           <ul>
             <li>the recipes you add by hand or import from a link or a copied page;</li>
+            <li>
+              the photos you put on recipes. The server keeps two smaller copies and not the file you sent. What a camera writes in
+              the file, such as the place, the time and the model, is removed;
+            </li>
             <li>your weekly meal plans;</li>
             <li>the pantry items you mark as &ldquo;have it&rdquo;.</li>
           </ul>
@@ -49,7 +53,7 @@ export function PrivacyPage() {
           <p>Nobody sees what you make unless you invite them or join them. If you do:</p>
           <ul>
             <li>
-              everyone in the household sees, changes and deletes the same recipes, weekly plans and pantry marks. They also
+              everyone in the household sees, changes and deletes the same recipes with their photos, weekly plans and pantry marks. Nobody else can open the photos. They also
               see your display name, whether you sign in with Google or GitHub, and when you joined;
             </li>
             <li>
@@ -62,7 +66,7 @@ export function PrivacyPage() {
               copies of your recipes, and the others keep those if you leave;
             </li>
             <li>
-              when you leave, you get copies of the shared recipes. The others get copies too if they leave. Nobody can remove
+              when you leave, you get copies of the shared recipes, photos included. The others get copies too if they leave, also of photos you added. Nobody can remove
               someone else from the household.
             </li>
           </ul>
@@ -100,6 +104,10 @@ export function PrivacyPage() {
             If you open an invitation, this tab remembers it while you sign in. It is gone when you have answered, when you
             sign out, or when you close the tab.
           </p>
+          <p>
+            Recipe photos you have looked at are kept in the browser&rsquo;s ordinary cache, like pictures from any site. Signing out
+            doesn&rsquo;t empty that cache; clearing your browsing data does.
+          </p>
         </section>
 
         <section aria-labelledby="hosting">
@@ -121,7 +129,7 @@ export function PrivacyPage() {
           <p>
             The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. So when you
             delete something it disappears from the live database at once, but a copy may still sit in a backup taken
-            before that for up to two weeks, until it ages out.
+            before that for up to two weeks, until it ages out. That goes for photos too.
           </p>
         </section>
 
@@ -129,11 +137,11 @@ export function PrivacyPage() {
           <h2 id="delete">Deleting everything</h2>
           <p>
             Sign in, open your settings (the person at the top), and press <strong>Delete my account</strong>. That removes your
-            account and everything it owns &mdash; your recipes, meal plans, pantry marks and sessions &mdash; in one
+            account and everything it owns &mdash; your recipes and their photos, meal plans, pantry marks and sessions &mdash; in one
             step, and it cannot be undone. Signing out ends the session on this device.
           </p>
           <p>
-            If you share a household, you leave it. The recipes, plans and pantry marks you share stay with the others, also the
+            If you share a household, you leave it. The recipes, photos, plans and pantry marks you share stay with the others, also the
             ones you added. If you had something of your own before you joined, it is removed. To take a shared recipe away for everyone, delete it first.
           </p>
         </section>

@@ -141,7 +141,16 @@ a non-Docker run).
   instructions, ingredient lines, source fields) one signed-in user's household may store,
   besides the recipe count. Default `26214400` (25 MiB), counted as UTF-8; a
   create or import over it returns `413`. Without login there is no cap.
-- One signed-in user may have 10 requests open at once (not configurable); one
+- `MAX_PHOTO_BYTES_PER_HOUSEHOLD` — how many bytes of recipe pictures one signed-in
+  user's household may keep. Default `52428800` (50 MiB, about 200 pictures); an upload over
+  it returns `429`. Without login only the next cap counts.
+- `MAX_PHOTO_BYTES_TOTAL` — the same for everyone together. Default `209715200`
+  (200 MiB). Every backup holds the pictures too, so look at
+  [the disk](deploy/README.md#back-up) before raising it.
+- A picture may be 8 MB and 25 million pixels, and one user may send 60 in 15 minutes
+  (not configurable).
+- One signed-in user may have 10 requests open at once, besides pictures being
+  shown (not configurable); one
   more returns `429`. It bounds what their responses take in memory.
 - Over all users, request bodies and responses larger than 64 KB share 24 MB (not
   configurable), so that many users at once can't fill the backend's 256 MB.
@@ -292,6 +301,27 @@ shared household all of it, the others what they had before they joined. If the
 first member has left, that version shows the shared data to nobody until the next
 upgrade. Upgrading again brings the sharing back.
 
+### Recipe pictures
+
+A recipe can have one picture, sent by someone in the household
+(`PUT /api/recipes/:id/photo`, the file as the body; `DELETE` takes it away). Importing
+a recipe never fetches one.
+
+- **Checks:** the server goes by the file's own first bytes, not its name, and takes JPEG, PNG
+  and WebP. A process of its own decodes it, with limits on time and memory and no
+  access to the database.
+- **What is kept:** two new WebP files, at most 480 and 1600 pixels. The original isn't, nor is
+  anything written in it, such as the place, time and camera.
+- **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
+  same picture on several recipes is stored once, and goes with the last of them.
+- **Who sees it:** only the household; anyone else gets a `404`. The address changes with the
+  picture, so the browser may keep it.
+- **Leaving a household:** the copies of the recipes keep their pictures.
+
+**Rolling back** to the version before pictures works on the same file. It shows the drawn plates and keeps the
+pictures for the next upgrade. Deleting a recipe or an account there deletes its pictures too.
+Someone who leaves a household meanwhile gets their copies without pictures.
+
 ## ICA export research findings
 
 I looked (actual web search, not assumption) for any real, documented way
@@ -346,12 +376,17 @@ ordinary log lines.
 - `backend/src/schema.sql` — the whole SQLite schema (`recipe`,
   `recipe_ingredient`, `meal_plan_entry` and `pantry_have` for the household,
   `user_meal_plan_entry` and `user_pantry_have` for signed-in users, `user`,
-  `session`, `legacy_claim`, and `household`, `household_member` and
-  `household_invite`); see [Per-user data](#per-user-data).
+  `session`, `legacy_claim`, `household`, `household_member` and
+  `household_invite`, and `photo` and `recipe_photo`); see [Per-user data](#per-user-data).
 - `backend/src/migrate.ts` — brings an existing database up to that schema.
 - `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
 - `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
 - `backend/src/household.ts` — who shares what: inviting, joining, leaving.
+- `backend/src/photos.ts` — recipe pictures in the database, and the caps on them;
+  the routes are in `routes/photos.ts`.
+- `backend/src/services/pictureProcess.ts` — converts each picture in a process of its own
+  (`pictureProcessMain.ts`, `pictureConvert.ts`), with [sharp](https://sharp.pixelplumbing.com).
+- `backend/src/services/turns.ts` — the line that imports and pictures wait in.
 - `backend/src/session.ts` — session cookies and rows.
 - `backend/src/middleware/sessionGate.ts` — session cookie gate;
   accepts either a valid session or a valid `API_TOKEN` bearer.
@@ -468,7 +503,7 @@ Read this before trusting the app with real weekly planning:
   (`ingredientParser.ts`), not a real product/ingredient database.
   Anything not matching a keyword lands in "Other" — expect to see that
   bucket used often, especially for less common ingredients.
-- **No image/photo handling, no nutrition info, no multi-week planning UI
+- **No nutrition info, no multi-week planning UI
   beyond next/previous week, no printing stylesheet.** All intentionally
   out of scope for a v1 MVP.
 

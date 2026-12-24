@@ -202,6 +202,11 @@ file:
 The copies are on the same disk as the database; copy them elsewhere to survive
 losing the server.
 
+Recipe pictures are in the database, so every copy holds them. They may take 200 MB in all
+(`MAX_PHOTO_BYTES_TOTAL`), at about 0.1 to 0.3 MB each. When that is full, the database, 14 nightly
+copies and the 5 from automatic updates take about 4 GB, and a backup needs room for one copy more
+while it runs. A deleted picture is gone from the copies when they age out.
+
 ## Restore
 
 Restore stops the backend (a restore into a live database is not safe), puts the

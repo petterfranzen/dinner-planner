@@ -57,9 +57,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # Hard cap, not a request: the process never needs more than a few tens of
-    # MB, so 256 MB is headroom, not a budget. Over the cap the kernel OOM-kills
-    # it, which `restart: unless-stopped` then restarts.
+    # Hard cap, not a request. The server itself needs a few tens of MB; an import
+    # or a picture runs in a process of its own beside it, a large picture in about
+    # 130 MB. Over the cap the kernel stops that process first, and only then
+    # the server, which `restart: unless-stopped` then restarts.
     mem_limit: 256m
     logging:
       driver: json-file
