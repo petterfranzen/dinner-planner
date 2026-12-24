@@ -123,7 +123,8 @@ export function createApp(): express.Express {
     const status = (err as { status?: number; statusCode?: number })?.status ??
       (err as { statusCode?: number })?.statusCode;
     if (typeof status === "number" && status >= 400 && status < 500) {
-      res.status(status).json({ error: status === 413 ? "Request body too large" : "Bad request" });
+      const messages: Record<number, string> = { 401: "Unauthorized", 413: "Request body too large" };
+      res.status(status).json({ error: messages[status] ?? "Bad request" });
       return;
     }
     console.error(err);

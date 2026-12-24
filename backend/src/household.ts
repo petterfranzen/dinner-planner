@@ -50,6 +50,8 @@ function householdOf(userId: number): Membership {
   );
   const found = find.get(userId) as Membership | undefined;
   if (found) return found;
+  // The account can be deleted while a slow request of its own, such as a picture, is read.
+  if (!db.prepare("SELECT 1 FROM user WHERE id = ?").get(userId)) throw new HouseholdError(401, "Unauthorized");
   db.transaction(() => {
     db.prepare("INSERT INTO household_member (user_id, household_id) VALUES (?, ?)").run(userId, homeOf(userId));
   })();

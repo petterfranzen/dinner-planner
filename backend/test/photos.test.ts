@@ -146,6 +146,22 @@ describe("a recipe's picture", () => {
     expect([count("photo"), count("recipe_photo")]).toEqual([0, 0]);
   });
 
+  it("is refused when the account is deleted while it is sent", async () => {
+    const anna = await person("Anna");
+    const { id } = await add(anna, "Soup");
+    const body = Readable.from(
+      (async function* () {
+        yield jpeg.subarray(0, 1000);
+        expect((await anna.fetch("/api/auth/account", { method: "DELETE" })).status).toBeLessThan(300);
+        yield jpeg.subarray(1000);
+      })(),
+    );
+    const headers = { "content-type": "image/jpeg" };
+    const res = await anna.fetch(`/api/recipes/${id}/photo`, { method: "PUT", headers, body: Readable.toWeb(body), duplex: "half" } as RequestInit);
+    expect([res.status, await res.json()]).toEqual([401, { error: "Unauthorized" }]);
+    expect([count("user"), count("household"), count("photo")]).toEqual([0, 0, 0]);
+  });
+
   it("is only for the household, and follows its copies", async () => {
     const [anna, bo, cy] = [await person("Anna"), await person("Bo"), await person("Cy")];
     const { id } = await add(anna, "Soup");
