@@ -11,7 +11,7 @@ const LOGO: Record<string, IconName> = { google: "google", github: "github" };
 const AROUND = ["tomat", "dill", "citron", "blåbär", "rödlök", "basilika", "chili", "potatis", "lingon", "champinjon", "morot", "vitlök"];
 const SERVED = [STARTERS[2], STARTERS[0], STARTERS[1]];
 
-export function SignIn({ providers, failed }: { providers: AuthProvider[]; failed: boolean }) {
+export function SignIn({ providers, failed, invited }: { providers: AuthProvider[]; failed: boolean; invited: boolean }) {
   return (
     <main className="sign-in">
       <Loose foods={AROUND} places={12} />
@@ -20,7 +20,11 @@ export function SignIn({ providers, failed }: { providers: AuthProvider[]; faile
         <h1>
           What&rsquo;s for dinner <span className="hand">this week?</span>
         </h1>
-        <p className="lead">Decide once, on the sofa. Then cook from your own recipes and shop from one list.</p>
+        <p className="lead">
+          {invited
+            ? "You’ve been invited to plan dinners with someone. Sign in to see who it is; nothing is shared until you say yes."
+            : "Decide once, on the sofa. Then cook from your own recipes and shop from one list."}
+        </p>
         {failed && (
           <p className="error" role="alert">
             Sign-in didn&rsquo;t work. Please try again.

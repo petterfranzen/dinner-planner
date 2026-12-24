@@ -112,3 +112,65 @@ CREATE TABLE IF NOT EXISTS session (
     expires_at  TEXT NOT NULL,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+-- Households. Everyone is in exactly one, made silently (see household.ts).
+--
+-- What a household has (recipes, plan, pantry) is not stored under the
+-- household's id but under one user's, owner_id: at first the person it was made
+-- for, whose rows are already where they belong. So nothing had to move, and the
+-- version before households still finds everything after a rollback. When that
+-- person leaves or deletes their account, the rows move to a stand-in: a user
+-- row with provider 'household', which nobody can sign in as.
+CREATE TABLE IF NOT EXISTS household (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id    INTEGER NOT NULL UNIQUE REFERENCES user(id) ON DELETE CASCADE,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+-- user_id is the key, so nobody can be in two. Someone who joined another
+-- household keeps their own row in the table above, without members, and with it
+-- everything they had.
+CREATE TABLE IF NOT EXISTS household_member (
+    user_id       INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    household_id  INTEGER NOT NULL REFERENCES household(id) ON DELETE CASCADE,
+    joined_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_household_member_household
+    ON household_member(household_id);
+
+-- Open invitations. token is the SHA-256 of the one in the link. Using or
+-- revoking one deletes the row.
+CREATE TABLE IF NOT EXISTS household_invite (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    household_id  INTEGER NOT NULL REFERENCES household(id) ON DELETE CASCADE,
+    created_by    INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    token         TEXT NOT NULL UNIQUE,
+    expires_at    TEXT NOT NULL,
+    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_household_invite_household
+    ON household_invite(household_id);
+
+-- Triggers rather than code, so that they also hold while the version before
+-- households runs after a rollback: there, too, deleting an account must not
+-- take the recipes of the others in the household with it.
+CREATE TRIGGER IF NOT EXISTS household_rows_follow_owner
+AFTER UPDATE OF owner_id ON household WHEN OLD.owner_id <> NEW.owner_id
+BEGIN
+    UPDATE recipe SET user_id = NEW.owner_id WHERE user_id = OLD.owner_id;
+    UPDATE user_meal_plan_entry SET user_id = NEW.owner_id WHERE user_id = OLD.owner_id;
+    UPDATE user_pantry_have SET user_id = NEW.owner_id WHERE user_id = OLD.owner_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS household_outlives_account
+BEFORE DELETE ON user WHEN EXISTS (
+    SELECT 1 FROM household h JOIN household_member m ON m.household_id = h.id
+    WHERE h.owner_id = OLD.id AND m.user_id <> OLD.id
+)
+BEGIN
+    INSERT INTO user (provider, provider_subject, display_name)
+        SELECT 'household', CAST(id AS TEXT), '' FROM household WHERE owner_id = OLD.id;
+    UPDATE household SET owner_id = last_insert_rowid() WHERE owner_id = OLD.id;
+END;

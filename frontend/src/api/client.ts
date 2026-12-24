@@ -1,5 +1,5 @@
 import { forOwner } from "../lib/session";
-import type { MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, Photo } from "../types";
+import type { Household, Invitation, MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, Photo } from "../types";
 
 let onUnauthorized: () => void = () => {};
 
@@ -13,10 +13,15 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The rest of the answer, such as how things are now when someone else was first. */
+    readonly body: Record<string, unknown> = {},
   ) {
     super(message);
   }
 }
+
+/** Someone else changed it first. */
+export const isConflict = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409;
 
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return forOwner(() => send<T>(path, init)).catch((error: unknown) => {
@@ -33,13 +38,14 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let body: Record<string, unknown> = {};
     try {
-      const body = await res.json();
-      if (body?.error) message = body.error;
+      body = (await res.json()) ?? {};
+      if (typeof body.error === "string") message = body.error;
     } catch {
       // ignore - non-JSON error body
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, body);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -68,6 +74,13 @@ export interface RecipeDraft {
   leftOut: string[];
 }
 
+/**
+ * What was on the screen when a change was made. The server answers 409 when it
+ * is something else by now. null = a free day; left out = nothing to compare with.
+ */
+export type Version = string | null | undefined;
+const seenAs = (version: Version) => (version ? `?version=${encodeURIComponent(version)}` : "");
+
 export const api = {
   listRecipes: () => request<Recipe[]>("/recipes"),
   getRecipe: (id: number) => request<RecipeWithIngredients>(`/recipes/${id}`),
@@ -84,6 +97,7 @@ export const api = {
       servings: number;
       instructions: string;
       ingredients: { quantity: number | null; unit: string | null; name: string }[];
+      version?: Version;
     },
   ) => request<RecipeWithIngredients>(`/recipes/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   importRecipe: (url: string) =>
@@ -95,7 +109,7 @@ export const api = {
   setPhoto: (id: number, photo: Blob) =>
     request<Photo>(`/recipes/${id}/photo`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
   removePhoto: (id: number) => request<void>(`/recipes/${id}/photo`, { method: "DELETE" }),
-  deleteRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: "DELETE" }),
+  deleteRecipe: (id: number, version?: Version) => request<void>(`/recipes/${id}${seenAs(version)}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>
     request<{ weekStartDate: string; entries: MealPlanEntry[] }>(`/meal-plan?week=${week}`),
@@ -103,34 +117,48 @@ export const api = {
     week: string,
     day: number,
     mealType: MealType,
-    body: { recipeId: number | null; servingsOverride: number | null; note: string | null },
+    body: { recipeId: number | null; servingsOverride: number | null; note: string | null; version?: Version },
   ) =>
     request<MealPlanEntry>(`/meal-plan/${week}/${day}/${mealType}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  /** Two dinners trade places; an empty day is null. */
-  moveDinner: (week: string, fromDay: number, toDay: number) =>
+  /** Two dinners trade places, unless one is no longer what was seen; an empty day is null. */
+  moveDinner: (week: string, from: { day: number; seen: Version }, to: { day: number; seen: Version }) =>
     request<{ from: MealPlanEntry | null; to: MealPlanEntry | null }>("/meal-plan/move", {
       method: "POST",
-      body: JSON.stringify({ week, fromDay, fromMealType: "dinner", toDay, toMealType: "dinner" }),
+      body: JSON.stringify({ week, fromDay: from.day, fromMealType: "dinner", fromVersion: from.seen, toDay: to.day, toMealType: "dinner", toVersion: to.seen }),
     }),
-  clearMealPlanSlot: (week: string, day: number, mealType: MealType) =>
-    request<void>(`/meal-plan/${week}/${day}/${mealType}`, { method: "DELETE" }),
+  clearMealPlanSlot: (week: string, day: number, mealType: MealType, version?: Version) =>
+    request<void>(`/meal-plan/${week}/${day}/${mealType}${seenAs(version)}`, { method: "DELETE" }),
 
   getShoppingList: (week: string) =>
     request<{ weekStartDate: string; items: ShoppingListItem[] }>(`/shopping-list?week=${week}`),
 
   getPantry: () =>
     request<{ names: string[] }>("/shopping-list/pantry"),
-  setPantry: (name: string) =>
+  /** Says what it should be, so that two people marking the same thing agree. */
+  setPantry: (name: string, have: boolean) =>
     request<{ have: boolean }>("/shopping-list/pantry", {
       method: "PUT",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, have }),
     }),
   clearPantry: () =>
     request<{}>("/shopping-list/pantry", { method: "DELETE" }),
   exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}`,
+
+  /** 404 when the app runs without a login: there is nobody to share with. */
+  household: () => request<Household>("/household"),
+  /** The token is only told now; the server keeps a hash of it. */
+  invite: () => request<{ id: number; token: string; expiresAt: string }>("/household/invites", { method: "POST" }),
+  takeBack: (id: number) => request<void>(`/household/invites/${id}`, { method: "DELETE" }),
+  /** Who an invitation is from. Changes nothing. */
+  lookUp: (token: string) => request<Invitation>("/household/invites/lookup", { method: "POST", body: JSON.stringify({ token }) }),
+  join: (token: string, bringRecipes: boolean) =>
+    request<{ household: Household; recipesCopied: number }>("/household/join", { method: "POST", body: JSON.stringify({ token, bringRecipes }) }),
+  /** `leaveBehind`: go even if some of the shared recipes don't fit in the person's own household. */
+  leave: (leaveBehind: boolean) =>
+    request<{ household: Household; recipesCopied: number; recipesLeftBehind: number }>("/household/leave", { method: "POST", body: JSON.stringify({ leaveBehind }) }),
 
   /** The offered sign-in providers; empty means the app runs without a login. */
   providers: () => request<{ providers: AuthProvider[] }>("/auth/providers").then((body) => body.providers),

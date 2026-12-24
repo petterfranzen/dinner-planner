@@ -177,3 +177,59 @@ describe("migrating a database from before per-user data", () => {
     db.close();
   });
 });
+
+// The version before households keeps each user's rows under their own id, and
+// knows nothing of the triggers. After a rollback it must still find them, and
+// must not take a shared household's recipes along with a deleted account.
+describe("rolling back from households to the version before", () => {
+  const titles = (db: Database.Database, user: number) =>
+    db.prepare("SELECT title FROM recipe r WHERE r.user_id IS ? ORDER BY id").pluck().all(user);
+
+  function sharedDatabase() {
+    const db = open(file);
+    migrate(db);
+    db.exec(`
+      INSERT INTO user (id, provider, provider_subject, display_name) VALUES (1, 'google', 'a', 'Anna'), (2, 'github', 'b', 'Bo');
+      INSERT INTO household (id, owner_id) VALUES (10, 1), (20, 2);
+      INSERT INTO household_member (user_id, household_id) VALUES (1, 10), (2, 10);
+      INSERT INTO recipe (id, user_id, title) VALUES (101, 1, 'Shared soup'), (102, 2, 'Bo alone');
+      INSERT INTO user_meal_plan_entry (user_id, week_start_date, day_of_week, recipe_id) VALUES (1, '2026-11-02', 1, 101), (2, '2026-11-02', 1, 102);
+      INSERT INTO user_pantry_have (user_id, name) VALUES (1, 'salt'), (2, 'salt');
+    `);
+    return db;
+  }
+
+  it("shows each person the rows under their own id, and new ones are there after upgrading again", () => {
+    const db = sharedDatabase();
+    expect(titles(db, 1)).toEqual(["Shared soup"]);
+    expect(titles(db, 2)).toEqual(["Bo alone"]);
+    // That version's writes, for someone who signs up meanwhile and for Anna.
+    db.prepare(
+      `INSERT INTO user (provider, provider_subject, display_name) VALUES (?, ?, ?)
+       ON CONFLICT (provider, provider_subject) DO UPDATE SET display_name = excluded.display_name RETURNING id`,
+    ).get("google", "c", "Cy");
+    db.prepare("INSERT INTO recipe (user_id, title, servings, instructions, source_url, source_site) VALUES (?, ?, 4, '', NULL, NULL)").run(1, "Meanwhile");
+    migrate(db);
+    expect(titles(db, 1)).toEqual(["Shared soup", "Meanwhile"]);
+    db.close();
+  });
+
+  it("keeps the shared household when its first member deletes their account there", () => {
+    const db = sharedDatabase();
+    db.prepare("DELETE FROM user WHERE id = ?").run(1); // word for word
+    const owner = db.prepare("SELECT owner_id FROM household WHERE id = 10").pluck().get() as number;
+    expect(db.prepare("SELECT provider, display_name FROM user WHERE id = ?").get(owner)).toEqual({ provider: "household", display_name: "" });
+    expect(titles(db, owner)).toEqual(["Shared soup"]);
+    expect(db.prepare("SELECT user_id, recipe_id FROM user_meal_plan_entry ORDER BY id").all()).toEqual([
+      { user_id: owner, recipe_id: 101 },
+      { user_id: 2, recipe_id: 102 },
+    ]);
+    expect(db.prepare("SELECT COUNT(*) FROM user_pantry_have").pluck().get()).toBe(2);
+    // Nobody else is in the other one, so it goes with its person.
+    db.prepare("DELETE FROM user WHERE id = ?").run(2);
+    expect(titles(db, 2)).toEqual([]);
+    expect(db.prepare("SELECT id FROM household").pluck().all()).toEqual([10]);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    db.close();
+  });
+});

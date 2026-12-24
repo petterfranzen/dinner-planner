@@ -1,9 +1,13 @@
 import type { Request } from "express";
 import { db } from "./db.js";
+import { dataOwnerOf } from "./household.js";
 
 /**
- * The id of the user whose data this request may touch, or null for the
- * household's shared data.
+ * The user id whose rows this request may touch: the one that the signed-in
+ * user's household stores its data under (see household.ts). Null for the data
+ * that belongs to no user, called "the household's" here since before there were
+ * users. Every query on recipes, plans and pantry marks is scoped by this. Ask
+ * again after an await: the person may have joined or left a household since.
  *
  * Only the session gate sets req.user (see middleware/sessionGate.ts). With no
  * login configured, or under the API_TOKEN bearer, there is no user and the
@@ -15,10 +19,10 @@ import { db } from "./db.js";
  * ones, which the version before per-user data still reads and writes.
  */
 export function ownerId(req: Request): number | null {
-  return req.user?.id ?? null;
+  return req.user ? dataOwnerOf(req.user.id) : null;
 }
 
-/** Most meal plan slots one user may keep. */
+/** Most meal plan slots one user's household may keep. */
 const MAX_ROWS_PER_USER = 5000;
 
 /** True when a user may not add another row. The household has no limit. */

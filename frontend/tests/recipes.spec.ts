@@ -202,8 +202,12 @@ test("a recipe that is saved is not saved twice when the list can't be fetched a
 
 test("a recipe that can't be fetched says so and can be tried again, a deleted one is gone", async ({ page, server }) => {
   server.answers["GET /api/recipes/1"] = { status: 503, json: { error: "Busy" } };
+  let refused = 0;
+  page.on("response", (res) => void (res.status() === 503 && (refused += 1)));
   await page.goto("/recipes/1");
   await expect(page.getByRole("alert")).toContainText("no answer from the server");
+  // The page's own request and the one that fetches ahead: a late one would bring the recipe back before the click.
+  await expect.poll(() => refused).toBe(2);
   delete server.answers["GET /api/recipes/1"];
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");

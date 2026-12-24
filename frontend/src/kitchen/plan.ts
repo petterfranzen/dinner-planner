@@ -1,5 +1,6 @@
-import { api } from "../api/client";
+import { api, isConflict, type Version } from "../api/client";
 import { addDays } from "../dateUtils";
+import { currentTurn } from "../lib/session";
 import { read, useStored, write } from "../lib/store";
 import { toast } from "../ui/toast";
 import type { MealPlanEntry, MealType } from "../types";
@@ -12,12 +13,36 @@ export const useWeek = (week: string) => useStored<MealPlanEntry[] | null>(keyOf
 /** Counts changes, so that an answer asked for before a change doesn't undo it on screen. */
 let changes = 0;
 
-export async function loadWeek(week: string): Promise<MealPlanEntry[]> {
+/**
+ * Changes go one at a time. Each says which version it saw, and the one before
+ * decides what that is: two quick taps would else look like two people.
+ */
+let line: Promise<unknown> = Promise.resolve();
+let lineOf = currentTurn();
+
+function inTurn<T>(change: () => Promise<T>): Promise<T> {
+  // What was asked for before the page changed hands may never be answered.
+  if (lineOf !== currentTurn()) {
+    line = Promise.resolve();
+    lineOf = currentTurn();
+  }
+  changes++;
+  const result = line.then(change);
+  line = result.catch(() => {});
+  return result;
+}
+
+async function fetchWeek(week: string): Promise<MealPlanEntry[]> {
   const before = changes;
   const { entries } = await api.getMealPlan(week);
-  if (before !== changes) return loadWeek(week);
+  if (before !== changes) return fetchWeek(week);
   write(keyOf(week), entries);
   return entries;
+}
+
+export async function loadWeek(week: string): Promise<MealPlanEntry[]> {
+  if (lineOf === currentTurn()) await line;
+  return fetchWeek(week);
 }
 
 export interface Slot {
@@ -60,69 +85,96 @@ export const entryOn = (entries: MealPlanEntry[] | null, day: number, meal: Meal
 const slotOf = (entry: MealPlanEntry | undefined): Slot | null =>
   entry ? { recipeId: entry.recipe_id, servingsOverride: entry.servings_override, note: entry.note } : null;
 
-async function put(week: string, day: number, slot: Slot | null, meal: MealType = "dinner"): Promise<void> {
-  changes++;
+const showing = (week: string, day: number, meal: MealType = "dinner") => entryOn(read(keyOf(week), NOTHING), day, meal);
+
+/** A free day is seen as null. Entries kept by an older version of the app have none, and are not compared. */
+const versionOf = (entry: MealPlanEntry | undefined): Version => (entry ? entry.version : null);
+
+/** Saves one slot, unless it is no longer what was `seen`, and gives what to send with the next change of it. */
+async function put(week: string, day: number, slot: Slot | null, seen: Version, meal: MealType = "dinner"): Promise<Version> {
   const others = () => read(keyOf(week), NOTHING).filter((e) => !(e.day_of_week === day && e.meal_type === meal));
-  if (slot === null) {
-    await api.clearMealPlanSlot(week, day, meal);
-    write(keyOf(week), others());
-  } else {
-    const saved = await api.setMealPlanSlot(week, day, meal, slot);
-    write(keyOf(week), [...others(), saved]);
-  }
   changes++;
+  let saved: MealPlanEntry | undefined;
+  if (slot === null) await api.clearMealPlanSlot(week, day, meal, seen);
+  else saved = await api.setMealPlanSlot(week, day, meal, { ...slot, version: seen });
+  write(keyOf(week), saved ? [...others(), saved] : others());
+  changes++;
+  return versionOf(saved);
 }
 
-const failed = (week: string) => {
-  toast("That wasn't saved. Check the connection and try again.");
+const failed = (week: string, error: unknown) => {
+  toast(isConflict(error) ? "Someone else changed that day just now. Here is how it is." : "That wasn't saved. Check the connection and try again.");
   loadWeek(week).catch(() => {});
 };
 
 /** Changes one day, with an undo that puts back exactly what was there. */
-export async function setDinner(week: string, day: number, slot: Slot | null, said?: string, meal: MealType = "dinner"): Promise<boolean> {
-  const before = slotOf(entryOn(read(keyOf(week), NOTHING), day, meal));
-  try {
-    await put(week, day, slot, meal);
-  } catch {
-    failed(week);
-    return false;
-  }
-  if (said) toast(said, { label: "Undo", run: () => void put(week, day, before, meal).catch(() => failed(week)) });
-  return true;
-}
+export const setDinner = (week: string, day: number, slot: Slot | null, said?: string, meal: MealType = "dinner"): Promise<boolean> =>
+  inTurn(async () => {
+    const before = showing(week, day, meal);
+    try {
+      const saved = await put(week, day, slot, versionOf(before), meal);
+      const undo = () => inTurn(() => put(week, day, slotOf(before), saved, meal));
+      if (said) toast(said, { label: "Undo", run: () => void undo().catch((error) => failed(week, error)) });
+      return true;
+    } catch (error) {
+      failed(week, error);
+      return false;
+    }
+  });
 
 /** Changes several days as one thing: one message, and one undo for all of it. */
-export async function setDinners(week: string, wanted: [day: number, slot: Slot | null][], said: string): Promise<void> {
-  const before = wanted.map(([day]): [number, Slot | null] => [day, slotOf(entryOn(read(keyOf(week), NOTHING), day))]);
-  const putAll = async (days: typeof wanted) => {
-    for (const [day, slot] of days) await put(week, day, slot);
-  };
-  try {
-    await putAll(wanted);
-  } catch {
-    return failed(week);
-  }
-  toast(said, { label: "Undo", run: () => void putAll(before).catch(() => failed(week)) });
+export const setDinners = (week: string, wanted: [day: number, slot: Slot | null][], said: string): Promise<void> =>
+  inTurn(async () => {
+    const back: [day: number, slot: Slot | null, seen: Version][] = [];
+    try {
+      for (const [day, slot] of wanted) {
+        const before = showing(week, day);
+        back.push([day, slotOf(before), await put(week, day, slot, versionOf(before))]);
+      }
+    } catch (error) {
+      return failed(week, error);
+    }
+    const undo = async () => {
+      for (const [day, slot, seen] of back) await put(week, day, slot, seen);
+    };
+    toast(said, { label: "Undo", run: () => void inTurn(undo).catch((error) => failed(week, error)) });
+  });
+
+interface Side {
+  day: number;
+  seen: Version;
 }
 
 /** Swaps what two days hold; moving to an empty day is a swap with nothing. The server does it in one step. */
-export async function swapDinners(week: string, a: number, b: number, said: string, undoable = true): Promise<void> {
-  const entries = read(keyOf(week), NOTHING);
-  const isDinnerOn = (e: MealPlanEntry) => e.meal_type === "dinner" && (e.day_of_week === a || e.day_of_week === b);
-  const others = () => read(keyOf(week), NOTHING).filter((e) => !isDinnerOn(e));
+export const swapDinners = (week: string, a: number, b: number, said: string): Promise<void> =>
+  inTurn(async () => {
+    const seen = (day: number): Side => ({ day, seen: versionOf(showing(week, day)) });
+    const swapped = await swap(week, seen(a), seen(b));
+    // Back again, if both days are still as this left them.
+    if (swapped) toast(said, { label: "Undo", run: () => void inTurn(() => swap(week, ...swapped)) });
+  });
+
+async function swap(week: string, a: Side, b: Side): Promise<[a: Side, b: Side] | null> {
+  const isOneOfThem = (e: MealPlanEntry) => e.meal_type === "dinner" && (e.day_of_week === a.day || e.day_of_week === b.day);
+  const others = () => read(keyOf(week), NOTHING).filter((e) => !isOneOfThem(e));
+  const before = read(keyOf(week), NOTHING).filter(isOneOfThem);
   changes++;
   // Shown at once: a drop that jumps back while the server answers feels broken.
-  write(keyOf(week), [...others(), ...entries.filter(isDinnerOn).map((e) => ({ ...e, day_of_week: e.day_of_week === a ? b : a }))]);
+  write(keyOf(week), [...others(), ...before.map((e) => ({ ...e, day_of_week: e.day_of_week === a.day ? b.day : a.day }))]);
   try {
     const { from, to } = await api.moveDinner(week, a, b);
     write(keyOf(week), [...others(), ...[from, to].filter((e) => e !== null)]);
     changes++;
-  } catch {
-    write(keyOf(week), [...others(), ...entries.filter(isDinnerOn)]);
+    return [
+      { day: a.day, seen: versionOf(from ?? undefined) },
+      { day: b.day, seen: versionOf(to ?? undefined) },
+    ];
+  } catch (error) {
+    write(keyOf(week), [...others(), ...before]);
     changes++;
-    return failed(week);
+    failed(week, error);
+    return null;
   }
-  if (undoable) toast(said, { label: "Undo", run: () => void swapDinners(week, a, b, "", false) });
 }
 
 const PAST_WEEKS = 4;

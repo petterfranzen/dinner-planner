@@ -131,7 +131,7 @@ test("a swap is one request, and one that fails changes nothing", async ({ page,
   await swap();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linssoppa");
   await expect.poll(() => server.week.find((e) => e.day_of_week === 3)?.recipe_id).toBe(1);
-  expect(server.writes).toEqual([{ method: "POST", path: "/api/meal-plan/move", body: { week: WEEK, fromDay: 3, fromMealType: "dinner", toDay: 2, toMealType: "dinner" } }]);
+  expect(server.writes).toEqual([{ method: "POST", path: "/api/meal-plan/move", body: { week: WEEK, fromDay: 3, fromMealType: "dinner", fromVersion: expect.any(String), toDay: 2, toMealType: "dinner", toVersion: expect.any(String) } }]);
 });
 
 test("a week that isn't loaded offers nothing to change, and can be tried again", async ({ page, server }) => {
