@@ -1,0 +1,212 @@
+import type { Page } from "@playwright/test";
+import { expect, expectNoSidewaysScroll, expectThumbSized, memberOf, SIZES, test, WEEK } from "./kitchen";
+
+const tonight = (page: Page, title: string) => expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+const together = { members: [memberOf("Kim Test", "google", true), memberOf("Alex Prov", "github")], invites: [], canLeave: true };
+/** Coming back to the tab. */
+const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+for (const size of SIZES) {
+  test(`an invitation says who it is from, and nothing is joined before a yes, at ${size.width} px`, async ({ page, server }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await tonight(page, "Ugnslax med potatis");
+    await page.goto("/join#good-token");
+    await expect(page.getByRole("heading", { name: "Plan dinners with Alex Prov?" })).toBeVisible();
+    await expect(page.getByText("signs in with GitHub")).toBeVisible();
+    await expect(page.getByText("Alex Prov and Mika")).toBeVisible();
+    // Out of the address, the history and what is kept for longer than this tab.
+    expect(page.url()).not.toContain("good-token");
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("good-token");
+    expect(server.writes.filter((w) => !w.path.endsWith("/lookup"))).toEqual([]);
+    await expectThumbSized(page);
+    await expectNoSidewaysScroll(page);
+
+    await page.getByRole("button", { name: "Join the household" }).click();
+    await tonight(page, "Alex gryta");
+    await expect(page.getByText("You now plan together with Alex Prov and Mika.")).toBeVisible();
+    expect(server.writes.at(-1)!.body).toEqual({ token: "good-token", bringRecipes: true });
+    await page.getByRole("link", { name: "Recipes" }).first().click();
+    await expect(page.getByText("Alex gryta").first()).toBeVisible();
+    await expect(page.getByText("Linssoppa")).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  });
+}
+
+test("an invitation waits while the person signs in", async ({ page, server }) => {
+  server.signedIn = false;
+  await page.goto("/join#good-token");
+  await expect(page.getByText("You’ve been invited")).toBeVisible();
+  expect(server.writes).toEqual([]);
+  server.signedIn = true;
+  await page.goto("/"); // where the sign-in comes back to
+  await expect(page.getByRole("heading", { name: "Plan dinners with Alex Prov?" })).toBeVisible();
+  await page.getByRole("button", { name: "No, thanks" }).click();
+  await tonight(page, "Ugnslax med potatis");
+  await page.reload();
+  await tonight(page, "Ugnslax med potatis");
+  expect(server.writes.some((w) => w.path.endsWith("/join"))).toBe(false);
+});
+
+test("a used or made-up link says so, and a new one opens in the same tab", async ({ page }) => {
+  await page.goto("/join#old-token");
+  await expect(page.getByText("This invitation is no longer valid. Ask for a new link.")).toBeVisible();
+  await page.goto("/join#good-token");
+  await expect(page.getByRole("heading", { name: "Plan dinners with Alex Prov?" })).toBeVisible();
+});
+
+test("recipes there is no room for can stay behind", async ({ page, server }) => {
+  server.answers["POST /api/household/join"] = { status: 409, json: { error: "No room", doesNotFit: 2 } };
+  await page.goto("/join#good-token");
+  await page.getByRole("button", { name: "Join the household" }).click();
+  await expect(page.getByRole("alert")).toContainText("room for 2 of your recipes");
+  delete server.answers["POST /api/household/join"];
+  await page.getByRole("button", { name: "Join the household" }).click();
+  await tonight(page, "Alex gryta");
+  expect(server.writes.at(-1)!.body.bringRecipes).toBe(false);
+});
+
+test("someone who already shares a household has to leave it first", async ({ page, server }) => {
+  server.household = structuredClone(together);
+  await page.goto("/join#good-token");
+  await expect(page.getByRole("heading", { name: "One household at a time" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join the household" })).toHaveCount(0);
+});
+
+for (const size of SIZES) {
+  test(`someone is invited from the settings, and the link can be taken back, at ${size.width} px`, async ({ page, server }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    await expect(page.getByLabel("Send this link to one person")).toHaveValue(/^http:\/\/localhost:\d+\/join#token-1$/);
+    await expect(page.getByText("It works once, for 7 days.")).toBeVisible();
+    await expectThumbSized(page);
+    await expectNoSidewaysScroll(page);
+    await page.getByRole("button", { name: "Take back this link" }).click();
+    await expect(page.getByLabel("Send this link to one person")).toHaveCount(0);
+    expect(server.household.invites).toEqual([]);
+  });
+}
+
+test("the settings say who shares, and nobody can take someone else out", async ({ page, server }) => {
+  server.household = structuredClone(together);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByText("You plan together with Alex Prov.")).toBeVisible();
+  await expect(page.locator(".members")).toContainText("Alex Prov GitHub");
+  await expect(page.getByRole("button", { name: /remove/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByRole("alert")).toContainText("stay with Alex Prov");
+});
+
+test("leaving asks first, then shows the person's own week", async ({ page, server }) => {
+  server.household = structuredClone(together);
+  await page.goto("/shopping");
+  await expect(page.getByText("röda linser")).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Leave the household" }).click();
+  expect(server.writes).toEqual([]);
+  server.answers["POST /api/household/leave"] = { status: 409, json: { error: "No room", doesNotFit: 1 } };
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Not everything fits.");
+  delete server.answers["POST /api/household/leave"];
+  await page.getByRole("button", { name: "Leave without them" }).click();
+  await tonight(page, "Linssoppa");
+  expect(server.writes.map((w) => w.body)).toEqual([{ leaveBehind: false }, { leaveBehind: true }]);
+  await expect(page.getByText("You plan on your own again.")).toBeVisible();
+});
+
+test("without a login there is no household", async ({ page, server }) => {
+  server.answers["GET /api/auth/providers"] = { json: { providers: [] } };
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByText("No sign-in here")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Household" })).toHaveCount(0);
+});
+
+const thursday = (page: Page) => page.locator(".day").filter({ hasText: /Thursday|Thu/ }).first();
+
+test("a dinner someone else just changed is not overwritten, but shown", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(page.getByText("Linssoppa").first()).toBeVisible();
+  server.week.find((e) => e.day_of_week === 3)!.recipe_id = 3;
+  await page.getByRole("button", { name: /Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
+  await expect(page.getByText("Pannkakor").first()).toBeVisible();
+  expect(server.week.find((e) => e.day_of_week === 3)!.recipe_id).toBe(3);
+});
+
+test("undo leaves alone what someone else did after", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  server.week.push({ day_of_week: 3, meal_type: "dinner", recipe_id: 3, servings_override: null, note: null });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
+  expect(server.week.filter((e) => e.day_of_week === 3).map((e) => e.recipe_id)).toEqual([3]);
+});
+
+test("quick taps by one person are not two people", async ({ page, server }) => {
+  server.delay = 150;
+  await page.goto("/");
+  await page.getByRole("button", { name: /Linssoppa/ }).first().click();
+  const more = page.getByRole("dialog").getByRole("button", { name: /more|one more/i }).first();
+  await more.click();
+  await more.click();
+  await expect.poll(() => server.writes.length).toBe(2);
+  await page.waitForTimeout(400);
+  await expect(page.getByText("Someone else changed")).toHaveCount(0);
+});
+
+test("a move that meets someone else's change halfway gives the other day its dinner back", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Linssoppa/ }).first().click();
+  server.delay = 100;
+  // Between the two writes, someone takes the soup away and plans pancakes instead.
+  await page.route(`**/api/meal-plan/${WEEK}/2/dinner*`, async (route) => {
+    if (route.request().method() !== "GET" && !server.answers.done) {
+      server.answers.done = { json: null };
+      server.week = [...server.week.filter((e) => e.day_of_week !== 3), { day_of_week: 3, meal_type: "dinner", recipe_id: 3, servings_override: null, note: null }];
+    }
+    await route.fallback();
+  });
+  await page.getByRole("dialog").getByRole("button", { name: /Wed/ }).click();
+  await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
+  const on = (day: number) => server.week.filter((e) => e.day_of_week === day).map((e) => e.recipe_id);
+  await expect.poll(() => [on(2), on(3)]).toEqual([[1], [3]]);
+});
+
+test("a recipe someone else saved meanwhile is shown before it is replaced", async ({ page, server }) => {
+  await page.goto("/recipes/2/edit");
+  await page.getByLabel("Name of the dish").fill("Linssoppa med spenat");
+  Object.assign(server.recipes[1], { servings: 6 });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("alert")).toContainText("Someone changed this recipe while you had it open.");
+  await expect(page.getByText("This recipe was changed somewhere else")).toBeVisible();
+  expect(server.recipes[1].title).toBe("Linssoppa");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: "Linssoppa med spenat" })).toBeVisible();
+  expect(server.recipes[1].title).toBe("Linssoppa med spenat");
+});
+
+test("a recipe someone else just changed is not deleted unseen", async ({ page, server }) => {
+  await page.goto("/recipes/2");
+  await expect(page.getByRole("heading", { name: "Linssoppa" })).toBeVisible();
+  server.recipes[1].title = "Linssoppa med kokos";
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: /Delete/ }).click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByRole("heading", { name: "Linssoppa med kokos" })).toBeVisible();
+  expect(server.recipes).toHaveLength(3);
+});
+
+test("what someone else did shows when the person comes back to the page", async ({ page, server }) => {
+  await page.goto("/recipes");
+  await expect(page.getByText("Pannkakor").first()).toBeVisible();
+  server.recipes[2].title = "Plättar";
+  await comeBack(page);
+  await expect(page.getByText("Plättar").first()).toBeVisible();
+});

@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { api, isConflict } from "../api/client";
 import { read, useStored, write } from "../lib/store";
 import { stepsOf } from "../lib/text";
 import { roughMinutes } from "../lib/timers";
@@ -18,14 +18,18 @@ export const useDetails = () => useStored<Details>("details", NONE)[0];
 const keep = (found: RecipeWithIngredients[]) =>
   write("details", { ...read("details", NONE), ...Object.fromEntries(found.map((r) => [r.id, r])) });
 
-/** Loads the list, then the ingredients of any recipe not seen on this device yet. */
+/** Whether the list says the copy here is old. It has no version, but someone else's change usually shows in it. */
+const isOld = (recipe: Recipe, copy: RecipeWithIngredients) =>
+  recipe.title !== copy.title || recipe.servings !== copy.servings || (recipe.ingredient_count ?? copy.ingredients.length) !== copy.ingredients.length;
+
+/** Loads the list, then the ingredients of any recipe not seen on this device yet, or changed by someone else. */
 export async function loadRecipes(): Promise<Recipe[]> {
   const recipes = await api.listRecipes();
   write("recipes", recipes);
   const known = read("details", NONE);
   const current: Details = Object.fromEntries(recipes.flatMap((r) => (known[r.id] ? [[r.id, known[r.id]]] : [])));
   if (Object.keys(current).length !== Object.keys(known).length) write("details", current);
-  void loadAhead(recipes.filter((r) => !current[r.id]).slice(0, AHEAD));
+  void loadAhead(recipes.filter((r) => !current[r.id] || isOld(r, current[r.id])).slice(0, AHEAD));
   return recipes;
 }
 
@@ -49,6 +53,18 @@ function keepSaved(saved: RecipeWithIngredients): void {
   loadRecipes().catch(() => {});
 }
 
+/** Runs a change of a recipe. If someone else was first, what they made of it is kept here, to be shown. */
+async function unlessChanged<T>(change: Promise<T>): Promise<T> {
+  try {
+    return await change;
+  } catch (error) {
+    if (isConflict(error) && error.body.current) keep([error.body.current as RecipeWithIngredients]);
+    throw error;
+  }
+}
+
+const versionOf = (id: number) => read("details", NONE)[id]?.version;
+
 /** Puts a photo on a recipe, or takes it off. */
 export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
   const now = photo ? await api.setPhoto(id, photo) : (await api.removePhoto(id), null);
@@ -59,7 +75,7 @@ export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
 export type RecipeInput = Parameters<typeof api.createRecipe>[0];
 
 export async function saveRecipe(input: RecipeInput, id: number | null): Promise<RecipeWithIngredients> {
-  const saved = id === null ? await api.createRecipe(input) : await api.updateRecipe(id, input);
+  const saved = id === null ? await api.createRecipe(input) : await unlessChanged(api.updateRecipe(id, { ...input, version: versionOf(id) }));
   keepSaved(saved);
   return saved;
 }
@@ -71,7 +87,7 @@ export async function importLink(url: string) {
 }
 
 export async function deleteRecipe(id: number): Promise<void> {
-  await api.deleteRecipe(id);
+  await unlessChanged(api.deleteRecipe(id, versionOf(id)));
   write("recipes", read<Recipe[]>("recipes", []).filter((r) => r.id !== id));
   loadRecipes().catch(() => {});
 }

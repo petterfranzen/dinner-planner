@@ -3,11 +3,12 @@ import { addDays, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils"
 import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
 import { loadWeek, setDinner, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf } from "../kitchen/useKitchen";
-import { ApiError } from "../api/client";
+import { ApiError, isConflict } from "../api/client";
 import { atHome } from "../lib/aisles";
 import { formatAmount } from "../lib/ingredients";
 import { readyToSend } from "../lib/photo";
 import { back, go } from "../lib/router";
+import { useReturn } from "../lib/useReturn";
 import { cap, count, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Loose } from "../plate/Loose";
@@ -29,6 +30,7 @@ export function RecipeScreen({ id }: { id: number }) {
     loadRecipe(id).catch((error) => setFailed(error instanceof ApiError && error.status === 404 ? "missing" : "unreachable"));
   }, [id]);
   useEffect(load, [load]);
+  useReturn(load);
 
   if (failed === "missing" || (recipes && !recipe && !recipes.some((r) => r.id === id) && failed)) {
     return <Gone />;
@@ -192,7 +194,11 @@ export function RecipeScreen({ id }: { id: number }) {
                     go("/recipes", true);
                     toast(`${recipe.title} was deleted.`);
                   },
-                  () => toast("It wasn't deleted. Try again."),
+                  (error) => {
+                    // Someone made it better a moment ago: look before it is gone for everyone.
+                    if (isConflict(error)) setSheet(null);
+                    toast(isConflict(error) ? "Someone else just changed this recipe, so it wasn't deleted. Here is how it is now." : "It wasn't deleted. Try again.");
+                  },
                 )
               }
             >

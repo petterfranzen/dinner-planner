@@ -265,7 +265,8 @@ transaction. What they share with others stays with those.
 ### Households
 
 Everyone is in exactly one household, made silently. Recipes, plan and pantry
-belong to it. The code is in `backend/src/household.ts`.
+belong to it. The code is in `backend/src/household.ts`. In the app it is under Settings →
+Household, and an invitation link is `/join#<token>`.
 
 - **Inviting:** any member makes a link (`POST /api/household/invites`). It holds a
   random token, stored only as a hash, works once, for 7 days, and can be taken
