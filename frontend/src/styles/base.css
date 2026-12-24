@@ -1,10 +1,10 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: 8rem; background: var(--paper); }
 html.sheet-open { overflow: hidden; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 var(--t-body) / 1.45 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 var(--t-body) / 1.45 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; overflow-wrap: break-word; }
 h1, h2, h3, p, ul, ol, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 ul, ol { list-style: none; }
-h1, h2, h3 { font: 400 var(--t-2) / 1.08 var(--serif); letter-spacing: -0.018em; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
+h1, h2, h3 { font: 400 var(--t-2) / 1.08 var(--serif); letter-spacing: -0.018em; text-wrap: balance; hyphens: auto; }
 h1:focus, #main:focus { outline: none; }
 button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
@@ -33,7 +33,7 @@ legend { padding: 0; }
 .btn.soft { background: var(--card); color: var(--ink); }
 .btn.soft[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
 .btn.danger-btn { background: #a32a14; color: #fff; }
-.round { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 3rem; height: 3rem; border-radius: 50%; transition: transform 0.15s var(--ease), background 0.15s; }
+.round { display: inline-flex; align-items: center; justify-content: center; flex: none; width: min(3rem, 18vw); height: min(3rem, 18vw); border-radius: 50%; transition: transform 0.15s var(--ease), background 0.15s; }
 .round.filled { background: var(--action); color: var(--on-action); }
 .round:disabled { opacity: 0.35; }
 .text-btn { min-height: 2.75rem; padding: 0 0.4rem; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px; font-weight: 600; }
@@ -45,11 +45,11 @@ legend { padding: 0; }
   .round.filled:hover { background: color-mix(in srgb, var(--action) 86%, var(--paper)); }
 }
 .stepper { display: inline-flex; align-items: center; min-height: 3rem; border-radius: 3rem; background: var(--card); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.stepper button { width: 2.9rem; height: 3rem; display: grid; place-items: center; border-radius: 50%; }
+.stepper button { width: min(2.9rem, 18vw); height: 3rem; display: grid; place-items: center; border-radius: 50%; }
 .stepper button:disabled { opacity: 0.3; }
 .stepper span { min-width: 1.2rem; text-align: center; }
-.segments { display: inline-flex; padding: 3px; border-radius: 3rem; background: var(--paper-2); }
-.segments button { min-height: 2.75rem; padding: 0 1.05rem; border-radius: 3rem; font-weight: 600; font-size: var(--t-small); }
+.segments { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: calc(1.375rem + 3px); background: var(--paper-2); }
+.segments button { flex: 1 0 auto; min-height: 2.75rem; padding: 0 1.05rem; border-radius: 3rem; font-weight: 600; font-size: var(--t-small); }
 .segments [aria-pressed="true"] { background: var(--action); color: var(--on-action); }
 .search { display: flex; align-items: center; gap: 0.65rem; padding: 0 1.1rem; border-radius: 3rem; background: var(--card); }
 .search input { flex: 1; min-width: 0; height: 3.1rem; border: 0; background: none; outline: none; }
@@ -84,8 +84,8 @@ legend { padding: 0; }
 .app { min-height: 100dvh; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom)); }
 .top { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; height: 4rem; padding: 0 0.7rem 0 var(--edge); }
 .top > a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; }
-.wordmark { display: inline-flex; align-items: center; gap: 0.6rem; font: 400 1.25rem/1 var(--serif); letter-spacing: -0.01em; }
-.mark { width: 1.9rem; height: 1.9rem; }
+.wordmark { display: inline-flex; align-items: center; gap: 0.6rem; font: 400 min(1.25rem, 8vw)/1 var(--serif); letter-spacing: -0.01em; }
+.mark { width: min(1.9rem, 12vw); height: min(1.9rem, 12vw); }
 .top nav { position: fixed; z-index: 20; inset: auto 0 0; display: flex; background: var(--card); padding: 0 0.5rem env(safe-area-inset-bottom); }
 .top nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-width: 0; height: var(--bar); font-size: min(0.8125rem, 4.2vw); font-weight: 600; color: var(--ink-2); text-decoration: none; }
 .top nav a[aria-current] { color: var(--ink); }

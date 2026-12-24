@@ -170,16 +170,19 @@ export const lineOf = (i: { quantity: number | null; unit: string | null; name: 
 
 /**
  * The editor's lines, read back. A recipe's own units ("stor burk") are not in
- * the table above, so a line nobody changed stays exactly what is stored, and a
- * changed one keeps the unit it had.
+ * the table above, so a line nobody changed stays exactly what is stored, with
+ * the words it was written in, and a changed one keeps the unit it had.
  */
-export function readLines(lines: string[], stored: { quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
-  const before = new Map(stored.map((i) => [lineOf(i).trim(), i]));
+export function readLines(lines: string[], stored: { raw_text: string; quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
+  const before = new Map<string, typeof stored>();
+  for (const i of stored) before.set(lineOf(i).trim(), [...(before.get(lineOf(i).trim()) ?? []), i]);
   const own = stored.flatMap(({ unit: u }) => (u && !Object.hasOwn(UNITS, u.toLowerCase()) ? [u] : [])).sort((a, b) => b.length - a.length);
   return lines.map((line) => {
     const read = parseLine(line);
-    const same = before.get(line.trim());
-    if (same) return { rawText: read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
+    // Two lines can read the same and have been written differently: each takes its own.
+    const alike = before.get(line.trim());
+    const same = alike && alike.length > 1 ? alike.shift() : alike?.[0];
+    if (same) return { rawText: same.raw_text || read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
     const kept = read.unit === null && own.find((u) => read.name.toLowerCase().startsWith(`${u.toLowerCase()} `));
     return kept ? { ...read, unit: kept, name: read.name.slice(kept.length).trim() } : read;
   });

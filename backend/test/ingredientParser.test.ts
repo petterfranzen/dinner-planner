@@ -96,6 +96,18 @@ describe("categorize", () => {
     expect(categorize("makaroner")).toBe("Pantry");
   });
 
+  test("goes by what the food is, not by what is in it", () => {
+    expect(categorize("cheddarkorv")).toBe("Meat & Fish");
+    expect(categorize("korv med cheddar")).toBe("Meat & Fish");
+    expect(categorize("korvbröd")).toBe("Bakery");
+    expect(categorize("spenat- och ricottaravioli")).toBe("Pantry");
+    expect(categorize("ricottaravioli")).toBe("Pantry");
+    expect(categorize("fryst mozzarella")).toBe("Frozen");
+    expect(categorize("frysta ärtor")).toBe("Frozen");
+    expect(categorize("frystorkad lök")).toBe("Pantry");
+    expect(categorize("ricotta")).toBe("Dairy");
+  });
+
   it("falls back to Other", () => {
     expect(categorize("unobtainium")).toBe("Other");
   });

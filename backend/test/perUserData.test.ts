@@ -160,6 +160,11 @@ describe("two users' data never cross", () => {
     expect(aAfter.entries).toHaveLength(1);
   });
 
+  it("refuses a day that doesn't exist, for the list, the export and the plan", async () => {
+    for (const path of ["/api/shopping-list", "/api/shopping-list/export", "/api/meal-plan"])
+      for (const day of ["2026-02-30", "not-a-date"]) expect((await a.fetch(`${path}?week=${day}`)).status).toBe(400);
+  });
+
   it("builds the shopping list and the export from the user's own plan", async () => {
     await b.fetch("/api/recipes", post(recipeBody("B's pie", "apple")));
     const recipeB = one(await b.json("/api/recipes"))[0];

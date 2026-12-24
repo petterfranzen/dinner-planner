@@ -167,6 +167,12 @@ describe("POST /api/meal-plan/move", () => {
     [{ week: WEEK, fromDay: "0", fromMealType: "dinner", toDay: 1, toMealType: "dinner" }, "day"],
     [{ week: WEEK, fromDay: 0, fromMealType: "brunch", toDay: 1, toMealType: "dinner" }, "mealType"],
     [{ week: WEEK, fromDay: 0, fromMealType: "dinner", toDay: 1, toMealType: "DINNER" }, "mealType"],
+    [{ week: WEEK, fromDay: 0, fromMealType: { toString: "x" }, toDay: 1, toMealType: "dinner" }, "mealType"],
+    [{ week: WEEK, fromDay: 0, fromMealType: "dinner", toDay: 1, toMealType: ["dinner"] }, "mealType"],
+    [{ week: WEEK, fromDay: 0, fromMealType: null, toDay: 1, toMealType: "dinner" }, "mealType"],
+    [{ week: WEEK, fromDay: [0], fromMealType: "dinner", toDay: 1, toMealType: "dinner" }, "day"],
+    [{ week: [WEEK], fromDay: 0, fromMealType: "dinner", toDay: 1, toMealType: "dinner" }, "date"],
+    [{ week: "2026-02-30", fromDay: 0, fromMealType: "dinner", toDay: 1, toMealType: "dinner" }, "date"],
   ])("refuses %j with 400", async (body, hint) => {
     const res = await move(bases.household, body);
     expect(res.status).toBe(400);

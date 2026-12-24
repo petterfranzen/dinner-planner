@@ -43,7 +43,7 @@
 .recipe-hero .loose [data-place="5"] { --w: 9rem; left: -4.6rem; bottom: -0.5rem; --soft: 5px; --k: -0.24; --time: 15s; }
 .recipe-hero .loose [data-place="6"] { --w: 5rem; right: 0.2rem; bottom: 0; --k: -0.16; --turn: 50deg; }
 .recipe-hero .loose [data-place="7"], .recipe-hero .loose [data-place="8"] { display: none; }
-.recipe-body { padding: 2.75rem var(--edge) 4rem; display: grid; gap: 2.75rem; }
+.recipe-body { padding: 2.75rem var(--edge) 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.75rem; }
 .ingredients header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
 /* With large text what doesn't fit beside the name goes below it. */
 .ingredients li, .amounts li { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: baseline; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
@@ -51,9 +51,14 @@
 .amounts li { font-size: 1.2rem; }
 .amount + span { flex: 1 1 4.5rem; min-width: 0; overflow-wrap: anywhere; }
 .amount { flex: 0 0 min(5.4rem, 40%); text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ingredients ul { container-type: inline-size; }
+@container (max-width: 14rem) {
+  .ingredients .amount { flex-basis: 100%; text-align: left; }
+  .ingredients .amount:empty { display: none; }
+}
 .have { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ink-2); font-size: var(--t-small); }
-.method ol { counter-reset: step; margin-top: 1.1rem; display: grid; gap: 1.6rem; }
-.method li { counter-increment: step; position: relative; padding-left: 2.8rem; font-size: 1.1875rem; line-height: 1.5; max-width: 40rem; text-wrap: pretty; }
+.method ol { counter-reset: step; margin-top: 1.1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+.method li { counter-increment: step; position: relative; padding-left: min(2.8rem, 16vw); font-size: 1.1875rem; line-height: 1.5; max-width: 40rem; text-wrap: pretty; }
 .method li::before { content: counter(step); position: absolute; left: 0; top: -0.1rem; font: 400 2.2rem/1 var(--serif); color: var(--accent); }
 .add-photo { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem; margin-top: 0.75rem; border-radius: 3rem; color: var(--ink-2); font-size: var(--t-small); font-weight: 600; }
 
@@ -119,7 +124,9 @@
 .cook-step { padding: 1.5rem var(--edge) 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1.4rem; max-width: 60rem; width: 100%; margin: 0 auto; }
 .cook-step h1 { font: 700 1.1rem/1.2 var(--sans); letter-spacing: 0; }
 .cook-step h1 span { font-weight: 400; color: var(--ink-2); }
-.cook-text { font: 400 clamp(2rem, 8.2vw, 3.3rem)/1.17 var(--serif); letter-spacing: -0.015em; text-wrap: pretty; hyphens: manual; }
+.cook-text { font: 400 clamp(2rem, 8.2vw, 3.3rem)/1.17 var(--serif); letter-spacing: -0.015em; text-wrap: pretty; hyphens: manual; overflow-wrap: anywhere; }
+.cook-step { container-type: inline-size; }
+@container (max-width: 14rem) { .cook-text { hyphens: auto; } }
 .cook-text[data-long] { font-size: clamp(1.65rem, 6.9vw, 2.8rem); line-height: 1.2; }
 .cook-text strong { font-weight: 400; color: var(--accent); }
 .timer-btn { min-height: 3.75rem; padding-inline: 1.6rem; font-size: 1.2rem; }
@@ -132,7 +139,7 @@
 .cook-timers strong { font: 400 2rem/1 var(--serif); font-variant-numeric: tabular-nums; margin-right: 0.5rem; }
 .cook-timers [data-over] { background: var(--accent); color: var(--paper); }
 .cook-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); gap: 0.6rem; padding: 0.6rem 1rem 0; }
-.cook-nav button { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 5.25rem; border-radius: 1.75rem; background: var(--card); font: 400 1.75rem/1 var(--serif); }
+.cook-nav button { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 5.25rem; border-radius: 1.75rem; background: var(--card); font: 400 min(1.75rem, 12vw)/1 var(--serif); }
 .cook-nav button:disabled { opacity: 0.45; }
 .cook-nav .cook-next { background: var(--action); color: var(--on-action); }
 .cook-awake { text-align: center; font-size: 0.8125rem; color: var(--ink-2); padding: 0.5rem 0 calc(0.6rem + env(safe-area-inset-bottom)); }
@@ -154,11 +161,17 @@
 .add-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .add-box .notice { margin: 0; }
 .add section > h2 { padding: 0 var(--edge) 1.4rem; }
-.edit-hero { position: relative; overflow-x: clip; display: grid; gap: 0.5rem; align-content: start; justify-items: start; padding: 0.75rem var(--edge) 1.5rem; }
+.edit-hero { position: relative; overflow-x: clip; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; align-content: start; justify-items: start; padding: 0.75rem var(--edge) 1.5rem; }
 .edit-hero .hero-bar { width: calc(100% + 1.5rem); }
 .edit-hero label { position: relative; z-index: 1; display: block; width: calc(100% - 7.5rem); margin-top: 0.5rem; }
 .edit-hero label span { font-weight: 600; }
 .edit-hero textarea { display: block; width: 100%; padding: 0.3rem 0; border: 0; border-bottom: 2px solid var(--ink); background: none; font: 400 1.9rem/1.08 var(--serif); letter-spacing: -0.018em; resize: none; field-sizing: content; min-height: 2.9rem; border-radius: 0; }
+/* Very large text: the name needs the plate's place. */
+.edit form { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .edit-hero > .art { display: none; }
+  .edit-hero label { width: 100%; }
+}
 .edit-hero .stepper { position: relative; z-index: 1; margin-top: 0.6rem; }
 .edit-hero > .art { position: absolute; width: 10rem; right: -1.6rem; top: 3.6rem; }
 .edit-body { display: grid; gap: 1.75rem; padding: 0.75rem var(--edge) 1.5rem; }
@@ -236,9 +249,9 @@
 }
 .privacy header { padding: 1rem var(--edge); }
 .privacy header a { text-decoration: none; display: inline-flex; align-items: center; min-height: 2.75rem; }
-.privacy main { max-width: 44rem; padding: 1.5rem var(--edge) 5rem; display: grid; gap: 2rem; }
+.privacy main { max-width: 44rem; padding: 1.5rem var(--edge) 5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .privacy h1 { font-size: var(--t-1); }
-.privacy section { display: grid; gap: 0.75rem; }
+.privacy section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .privacy main ul { list-style: disc; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
 
 /* The household: in the settings, and where an invitation leads */

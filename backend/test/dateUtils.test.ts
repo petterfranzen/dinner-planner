@@ -24,5 +24,6 @@ describe("mondayOf", () => {
 
   it("throws on an invalid date", () => {
     expect(() => mondayOf("not-a-date")).toThrow(/invalid date/i);
+    expect(() => mondayOf("2026-02-30")).toThrow(/invalid date/i);
   });
 });
