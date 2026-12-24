@@ -1,0 +1,77 @@
+import type { ShoppingListItem } from "../types";
+import { formatAmount, isMarked, stem } from "./ingredients";
+
+/** The aisles in the order most Swedish supermarkets put them, from the door to the till. */
+export const AISLES = ["Produce", "Bakery", "Meat & Fish", "Dairy", "Pantry", "Frozen", "Other"] as const;
+export type Aisle = (typeof AISLES)[number];
+
+export const AISLE_NAME: Record<Aisle, string> = {
+  Produce: "Fruit and vegetables",
+  Bakery: "Bread and baking",
+  "Meat & Fish": "Meat and fish",
+  Dairy: "Dairy and eggs",
+  Pantry: "Cupboard",
+  Frozen: "Frozen",
+  Other: "Everything else",
+};
+
+/** Common words for things written on the list by hand, which the server never sorts. */
+const EVERYDAY: [RegExp, Aisle][] = [
+  [/mjölk|\bfil\b|yoghurt|\bost\b|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
+  [/bröd|fralla|knäcke|limpa|bread|buns?\b/i, "Bakery"],
+  [/kyckling|färs|korv|skinka|bacon|\blax|\bfisk|räkor|kött|chicken|mince|ham\b|fish\b/i, "Meat & Fish"],
+  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|apples?\b|bananas?\b|fruit/i, "Produce"],
+  [/fryst|glass\b|frozen|ice cream/i, "Frozen"],
+  [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
+];
+export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";
+
+/** Words the server files under the wrong aisle, or under none. */
+const CORRECTIONS: [RegExp, Aisle][] = [
+  [/avokado|haricots|sparris|koriander|coriander|mynta|\bmint|timjan|thyme|fänkål|fennel|aubergine|rosmarin|gräslök|chives|spring onion/i, "Produce"],
+  [/gräddfil|crème|halloumi|parmesan|pecorino|mozzarella|feta/i, "Dairy"],
+  [/kokosmjölk|coconut milk|krossade tomater|chopped tomatoes|tomatpuré|passata|currypasta|spiskummin|paprikapulver|linser|ärtor|bönor|olivolja|sylt|senap|soja|miso|saffran|sesam|oliver|spaghetti|peppar|ströbröd|buljong|vin\b/i, "Pantry"],
+  [/torsk|räkor|falukorv|pancetta|biff/i, "Meat & Fish"],
+];
+
+const FREE = /^(?:kallt |varmt |kokande |cold |boiling )?(?:vatten|water)$/i;
+
+export interface Row {
+  key: string;
+  name: string;
+  amount: string;
+  parts: Part[];
+  aisle: Aisle;
+}
+
+function aisleOf(item: ShoppingListItem): Aisle {
+  const fixed = CORRECTIONS.find(([words]) => words.test(item.name));
+  if (fixed) return fixed[1];
+  return AISLES.find((aisle) => aisle === item.category) ?? "Other";
+}
+
+/** One of the amounts a row is made of. */
+export interface Part {
+  quantity: number | null;
+  unit: string | null;
+}
+export const amountOf = (parts: Part[]) =>
+  parts
+    .map((part) => formatAmount(part.quantity, part.unit))
+    .filter(Boolean)
+    .join(" + ");
+
+/** One row per food, with its amounts added up or, when units differ, side by side. */
+export function toRows(items: ShoppingListItem[]): Row[] {
+  const rows = new Map<string, Row>();
+  for (const item of items) {
+    if (FREE.test(item.name.trim())) continue;
+    const key = stem(item.name);
+    const part = { quantity: item.quantity, unit: item.unit };
+    const parts = [...(rows.get(key)?.parts ?? []), part];
+    rows.set(key, { key, name: item.name, aisle: aisleOf(item), ...rows.get(key), parts, amount: amountOf(parts) });
+  }
+  return [...rows.values()];
+}
+
+export const atHome = (pantry: string[], name: string) => pantry.some((mark) => isMarked(mark, name));

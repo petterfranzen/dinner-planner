@@ -1,0 +1,72 @@
+# The redesign
+
+The interface of Dinner planner: what it is after, and what comes next.
+
+## The idea
+
+1. **Tonight first.** The app opens on what you eat tonight. The rest of the week follows, and the past comes last.
+2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos and no grey placeholders. On the recipe's own page a real photograph takes over when there is one.
+3. **Atmosphere where you choose, calm where you work.** Loose ingredients and paint belong to tonight, recipe pages, sign-in and empty states. The week, cooking and shopping are plain, fast and large.
+4. **The app suggests, you decide.** Ideas come from your own recipes: not had lately, mostly at home, quick on weekdays. Nothing is saved before you say so.
+5. **One hand, messy hands, bad reception.** 44 px targets everywhere, one step at a time when cooking, and a list that works offline.
+
+## Where the old app failed
+
+- On a phone it opened on Monday, not today, and never showed the week at once. On a laptop Sunday was off screen.
+- Nothing helped you decide what to eat, which is the actual job.
+- Three forms shared one 3,400 px page. A delete button sat beside every recipe, and 19 controls (34 on a laptop) were smaller than a thumb.
+- A recipe was a block of text with no way to cook from it. The shopping list had nothing to tick, and it told you to buy water.
+
+## Tokens
+
+In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both themes.
+
+| Token | Light | Dark | For |
+| --- | --- | --- | --- |
+| `--paper` | `#f7efe1` | `#22151a` | the page |
+| `--card` | `#fffaf0` | `#3d2b32` | what you press or write in |
+| `--ink`, `--ink-2` | `#35141f`, `#6c4e55` | `#faeede`, `#c9b1b0` | text, quieter text |
+| `--action` | `#4d1a30` | `#f3c552` | the main button |
+| `--accent` | `#b5311a` | `#ff9b7f` | the handwritten word, times, progress |
+| `--g` | eight food colours | the same, thinner | the wash behind a plate, never under text |
+
+- **Type:** Hedvig Letters Serif for names and headings, Familjen Grotesk for everything you use, Covered By Your Grace for one handwritten phrase per page. All self-hosted, SIL Open Font License (licences in `src/fonts`).
+- **Icons:** Phosphor (MIT), as paths in `src/ui/iconPaths.ts`.
+- **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` lights it. They are SVG images in data URLs, so the CSP is unchanged.
+- **Motion:** a slow drift and a little parallax, off for people who ask for less motion.
+
+## Release 1: the new interface on today's API
+
+- **Dinners only.** New breakfasts and lunches can't be planned. The ones people already have stay on their day, still count on the shopping list, and have a button that removes them (with undo). `src/screens/Others.tsx` can go once none are left.
+- **No dinner is lost.** The server swaps two days in two requests. What remains to be done is written down first and finished later if the connection breaks (`src/kitchen/plan.ts`).
+- **No recipe is overwritten unseen.** Editing starts from the server's newest version, and says so if someone changed the recipe meanwhile. Unsaved recipes survive leaving the page and an ended session.
+- **Kept in this browser for now:** ticks with the amount that was ticked, things added to the list by hand, running timers, unsaved recipes, and copies of the week, list and recipes for when there is no connection. Signing out removes them. Everything is kept per person: an answer that comes back after someone else has signed in, also in another tab, is dropped (`src/lib/session.ts`).
+- **A tick is for an amount.** If the plan grows and more is needed than was ticked, the item comes back to the list and says how much is already in the basket (`src/kitchen/shopping.ts`).
+- **Timers belong to the kitchen, not the page.** They run on outside cooking mode and through a reload, and are shown on every page (`src/kitchen/timers.ts`).
+- **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
+- **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
+- **Hidden until the server can do it:** photos and sharing.
+
+## The photograph
+
+One large picture on the recipe's page, its edge brushed into the paper. Lists, the week and shopping keep the drawn plate. If a photo won't load, the plate comes back.
+
+The page is built and tested against `photo` in the [API contract](https://github.com/petterfranzen/dinner-planner/pull/33#issuecomment-8002567855), and shows what the server says:
+
+| `photo` on the recipe | The page shows |
+| --- | --- |
+| absent (today) | the plate |
+| `null` | the plate, and a quiet "Add a photo" |
+| a photo | the photograph, with a small link to its source when it came with an import |
+
+The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. Still to do with the storage: nginx refuses bodies over 1 MB (`client_max_body_size`), and the privacy page and backups have to name photos.
+
+## What comes next
+
+The server's side of each step is in the contract.
+
+1. **Release 2: photos,** and import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
+2. **Release 3: one household.** Invitations, a shared plan and list, ticks and own items on the server. The app then drops its copies in the browser for those, sends `version` with changes and `have` with pantry marks.
+3. **More starter recipes** from the server: Swedish, English classics and some from further off. Until then the six in `src/starters.ts` are used.
+
+Not in the contract, and wished for: ingredient names in the recipe list. The app fetches each recipe once to draw its plate.

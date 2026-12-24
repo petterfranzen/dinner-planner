@@ -1,4 +1,4 @@
-import { at, blob, circle, line, lit, path, PIECES, type Piece, type PieceName, type Rng } from "./pieces";
+import { at, blob, circle, line, lit, n, path, PIECES, type Piece, type PieceName, type Rng } from "./pieces";
 import { randomFrom, type Serving } from "./read";
 
 const TURN = 137.5;
@@ -153,6 +153,34 @@ function pie(serving: Serving, r: Rng): string {
   return lit(0, 0, 0, crust + circle(0, 0, 134, "#c4822f")) + circle(0, 0, 126, "#f7d57d") + scatter(serving.food, 104, r, (name) => several(name) + 2) + scatter(serving.garnish, 60, r, () => 2);
 }
 
+/** Cottage pie and its like: gravy at the edges, and mash forked into furrows over the rest. */
+function mash(serving: Serving, r: Rng): string {
+  const edge = Array.from({ length: 26 }, (_, i) => {
+    const t = (i / 26) * Math.PI * 2;
+    // Along the inside of the dish, which is a rounded rectangle.
+    const [x, y] = [Math.cos(t), Math.sin(t)].map((v) => Math.sign(v) * Math.abs(v) ** 0.45);
+    const name = serving.food[i % Math.max(1, serving.food.length)];
+    if (!name || i % 3) return lit(x * 143, y * 99, 0, circle(0, 0, 9 + r() * 5, i % 2 ? "#7d4322" : "#93532b"));
+    return lit(x * 142, y * 98, r() * 360, PIECES[name].draw(r), Math.min(1, 22 / PIECES[name].size));
+  }).join("");
+  // The mash is one soft sheet with a lumpy edge.
+  const lumps = Array.from({ length: 24 }, (_, i) => {
+    const t = (i / 24) * Math.PI * 2;
+    const [x, y] = [Math.cos(t), Math.sin(t)].map((v) => Math.sign(v) * Math.abs(v) ** 0.5);
+    return circle(x * 110, y * 68, 17 + r() * 8, "#f8e2a0");
+  }).join("");
+  const sheet = lit(0, 0, 0, `<rect x="-118" y="-76" width="236" height="152" rx="34" fill="#f8e2a0"/>${lumps}`);
+  // The fork went across it in waves, and the oven browned the ridges.
+  const wave = (y: number, by: number) => `M-108 ${y}q18 ${by} 36 0t36 0 36 0 36 0 36 0 36 0`;
+  const ridges = Array.from({ length: 6 }, (_, i) => {
+    const y = -62 + i * 25;
+    const by = i % 2 ? 15 : 19;
+    const browned = [0, 1, 2].map(() => `<path d="${wave(y, -by)}" fill="none" stroke="${r() > 0.5 ? "#c98432" : "#dfa650"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${n(14 + r() * 26)} 300" stroke-dashoffset="${n(-r() * 200)}"/>`).join("");
+    return lit(0, 0, 0, line(wave(y, -by), "#fdf0c4", 15) + browned);
+  }).join("");
+  return `<rect x="-158" y="-114" width="316" height="228" rx="34" fill="#6f3a1d"/>${edge}${sheet}${ridges}${scatter(serving.garnish, 60, r, () => 2)}`;
+}
+
 function served(serving: Serving, r: Rng): string {
   const { food, garnish } = serving;
   const room = RADIUS[serving.vessel];
@@ -193,12 +221,12 @@ function served(serving: Serving, r: Rng): string {
 export function drawPlate(title: string, serving: Serving): string {
   const r = randomFrom(title);
   const below = serving.vessel === "dish" ? '<rect x="-184" y="-126" width="368" height="280" rx="56" class="below"/>' : '<circle cx="5" cy="16" r="178" class="below"/>';
-  const body = { liquid, pasta, pancakes, tacos, pie, none: served }[serving.base];
+  const body = { liquid, pasta, pancakes, tacos, pie, mash, none: served }[serving.base];
   return below + vessel(serving.vessel, r) + (isBare(serving) ? "" : body(serving, r));
 }
 
 /** Nothing in the recipe's words could be drawn: the plate gets the dish's initial instead. */
-export const isBare = (serving: Serving) => serving.food.length === 0 && (serving.base === "none" || serving.base === "pie");
+export const isBare = (serving: Serving) => serving.missing || (serving.food.length === 0 && (serving.base === "none" || serving.base === "pie"));
 
 /** An empty plate with the dish's own border: while the recipe loads, and under an initial. */
 export const drawBarePlate = (title: string) => '<circle cx="5" cy="16" r="178" class="below"/>' + vessel("plate", randomFrom(title));

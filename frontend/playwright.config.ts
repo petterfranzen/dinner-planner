@@ -9,6 +9,8 @@ const executablePath = process.env.PW_CHROMIUM_PATH;
 export default defineConfig({
   testDir: "tests",
   use: {
+    // offline.spec.ts turns it on: elsewhere it would answer before the tests' own /api does.
+    serviceWorkers: "block",
     baseURL: `http://localhost:${port}`,
     ...(executablePath ? { launchOptions: { executablePath } } : { channel: "chrome" }),
   },

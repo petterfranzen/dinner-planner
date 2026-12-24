@@ -17,7 +17,7 @@ export interface Piece {
   draw: (r: Rng) => string;
 }
 
-const n = (value: number) => Math.round(value * 10) / 10;
+export const n = (value: number) => Math.round(value * 10) / 10;
 const pick = <T,>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 
 export const circle = (x: number, y: number, radius: number, fill: string, extra = "") =>

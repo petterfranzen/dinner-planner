@@ -1,0 +1,62 @@
+/* All under the SIL Open Font License, texts in src/fonts. The first two are by Swedish foundries. */
+@font-face { font-family: "Hedvig Letters Serif"; src: url("../fonts/hedvig-letters-serif-latin-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Hedvig Letters Serif"; src: url("../fonts/hedvig-letters-serif-latin-ext-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: "Familjen Grotesk"; src: url("../fonts/familjen-grotesk-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Familjen Grotesk"; src: url("../fonts/familjen-grotesk-latin-ext-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; }
+@font-face { font-family: "Covered By Your Grace"; src: url("../fonts/covered-by-your-grace-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+
+:root {
+  --serif: "Hedvig Letters Serif", Georgia, serif;
+  --sans: "Familjen Grotesk", "Segoe UI", system-ui, sans-serif;
+  /* The one handwritten word on a page. Never for anything that has to be read to use the app. */
+  --hand: "Covered By Your Grace", cursive;
+
+  /* Never so large that one long word no longer fits, however large the reader has set the text. */
+  --t-hero: min(15vw, clamp(2.7rem, 12vw, 3.6rem));
+  --t-1: min(15vw, clamp(2.6rem, 10vw, 3.8rem));
+  --t-2: 1.8rem;
+  --t-body: 1.0625rem;
+  --t-small: 0.9375rem;
+
+  --edge: 1.5rem;
+  --bar: 4.25rem;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
+  --paper: #f7efe1;
+  --paper-2: #ece1cd;
+  --card: #fffaf0;
+  --ink: #35141f;
+  --ink-2: #6c4e55;
+  --line: #dccdb5;
+  --action: #4d1a30;
+  --on-action: #fff8ec;
+  --accent: #b5311a;
+  --focus: #1f5fa8;
+  --wash: 1;
+}
+
+/* A dish's colour. It is only ever paint: a wash behind the plate, never the ground for text. */
+[data-ground] { --g: #dcccb0; }
+[data-ground="butter"] { --g: #f4c650; }
+[data-ground="sky"] { --g: #a3c8dc; }
+[data-ground="pea"] { --g: #bccb6a; }
+[data-ground="salmon"] { --g: #f5a78e; }
+[data-ground="lilac"] { --g: #cbb3da; }
+[data-ground="tomato"] { --g: #ee7f60; }
+[data-ground="mint"] { --g: #9fd0b4; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #22151a;
+  --paper-2: #33232a;
+  --card: #3d2b32;
+  --ink: #faeede;
+  --ink-2: #c9b1b0;
+  --line: #4c383f;
+  --action: #f3c552;
+  --on-action: #35141f;
+  --accent: #ff9b7f;
+  --focus: #9ccbff;
+  --wash: 0.62;
+}

@@ -1,0 +1,200 @@
+import { expect, expectNoSidewaysScroll, expectThumbSized, SIZES, test, WEEK } from "./kitchen";
+
+const PUT = (day: number) => `/api/meal-plan/${WEEK}/${day}/dinner`;
+
+for (const viewport of SIZES) {
+  test.describe(`${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("the week opens on tonight, and every page fits the screen and the thumb", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
+      await expect(page.getByRole("link", { name: "Start cooking" })).toBeInViewport();
+      for (const path of ["/", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/check", "/shopping"]) {
+        await page.goto(path);
+        await expect(page.locator("main button, main a").first()).toBeVisible();
+        await expectNoSidewaysScroll(page);
+        await expectThumbSized(page);
+      }
+    });
+
+    test("a dinner is moved from its sheet, and the move can be undone", async ({ page, server }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: /^Thursday: Linssoppa/ }).click();
+      await page.getByRole("group", { name: "Move or swap with" }).getByRole("button", { name: /Fri/ }).click();
+      await expect(page.getByRole("button", { name: /^Friday: Linssoppa/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Thursday: Mormor/ })).toBeVisible();
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect(page.getByRole("button", { name: /^Thursday: Linssoppa/ })).toBeVisible();
+      await expect.poll(() => server.week.find((e) => e.day_of_week === 4)?.note).toBe("Eating out: Mormor");
+    });
+
+    test("a dinner is dragged to another day", async ({ page, server }) => {
+      await page.goto("/");
+      const from = page.locator('.days [data-day="3"]');
+      const handle = viewport.width < 900 ? from.locator(".grip") : from.locator(".day-art");
+      await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const a = (await handle.boundingBox())!;
+      const b = (await page.locator('.days [data-day="4"]').boundingBox())!;
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(() => server.week.find((e) => e.day_of_week === 4)?.recipe_id).toBe(2);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+  });
+}
+
+test("a free day is filled with a recipe, leftovers or a meal out", async ({ page, server }) => {
+  await page.goto("/");
+  const saturday = page.locator('.days [data-day="5"]');
+  await saturday.getByRole("button", { name: /^Choose/ }).click();
+  await page.getByRole("searchbox", { name: "Search your recipes" }).fill("ägg");
+  await page.getByRole("button", { name: /Pannkakor/ }).click();
+  await expect.poll(() => server.writes.at(-1)).toMatchObject({ method: "PUT", path: PUT(5), body: { recipeId: 3 } });
+
+  await page.locator('.days [data-day="6"]').getByRole("button", { name: /^Choose/ }).click();
+  await page.getByRole("button", { name: "Leftovers", exact: true }).click();
+  await page.getByRole("button", { name: "Whatever is left" }).click();
+  await expect.poll(() => server.writes.at(-1)).toMatchObject({ path: PUT(6), body: { recipeId: null, note: "Leftovers" } });
+});
+
+test("ideas come from the person's own recipes and go in only when they say so", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Give me ideas" }).click();
+  await expect(page.locator(".ideas li")).toHaveCount(3); // three recipes, no repeats
+  expect(server.writes).toEqual([]);
+  await page.getByRole("button", { name: "Put these 3 in the week" }).click();
+  await expect.poll(() => server.writes.length).toBe(3);
+});
+
+test("a change the server refuses is taken back and said", async ({ page, server }) => {
+  await page.goto("/");
+  server.answers[`PUT ${PUT(2)}`] = { status: 500, json: { error: "No" } };
+  await page.locator(".tonight").getByRole("button", { name: "More servings" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
+});
+
+test("a new kitchen starts with recipes added by a tap", async ({ page, server }) => {
+  server.recipes = [];
+  server.week = [];
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Welcome, Kim" })).toBeVisible();
+  expect(server.writes).toEqual([]); // nothing is put there for them
+  await expect(page.getByRole("button", { name: "Skip to the week" })).toBeVisible();
+  await page.getByRole("button", { name: "Add Röd linssoppa med kokos" }).click();
+  await page.getByRole("button", { name: "Plan my week with 1 recipe" }).click();
+  await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
+  expect(server.recipes.map((r) => r.title)).toEqual(["Röd linssoppa med kokos"]);
+});
+
+test("signed out, the page offers the providers and the privacy page", async ({ page, server }) => {
+  server.signedIn = false;
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/api/auth/login/google");
+  await expectThumbSized(page);
+  await page.getByRole("link", { name: "How your data is handled" }).click();
+  await expect(page.getByRole("heading", { name: "Hosting and server logs" })).toBeVisible();
+  await expect(page.getByText("your IP address")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kept in your browser" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "privacy@marblehouse.tech" })).toHaveAttribute("href", "mailto:privacy@marblehouse.tech");
+});
+
+test("breakfasts and lunches planned before stay until they are taken away", async ({ page, server }) => {
+  const meal = (day: number, meal_type: string, recipe_id: number | null, note: string | null) => ({ day_of_week: day, meal_type, recipe_id, servings_override: null, note });
+  server.week.push(meal(2, "lunch", 2, null), meal(5, "breakfast", null, "Gröt"));
+  await page.goto("/");
+  await expect(page.locator(".tonight")).toContainText("Lunch: Linssoppa");
+  await expect(page.locator('.days [data-day="5"]')).toContainText("Breakfast: Gröt"); // also on a day without a dinner
+  await page.getByRole("button", { name: "Remove Saturday's breakfast, Gröt" }).click();
+  await expect(page.getByText("Breakfast: Gröt")).toHaveCount(0);
+  expect(server.writes).toEqual([{ method: "DELETE", path: `/api/meal-plan/${WEEK}/5/breakfast`, body: null }]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator('.days [data-day="5"]')).toContainText("Breakfast: Gröt");
+});
+
+test("a swap that is cut in two is finished later, and no dinner is lost", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Thursday: Linssoppa/ }).click();
+  server.answers[`PUT ${PUT(3)}`] = { status: 503, json: { error: "Busy" } };
+  await page.getByRole("group", { name: "Move or swap with" }).getByRole("button", { name: /Wed/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
+  delete server.answers[`PUT ${PUT(3)}`];
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linssoppa");
+  await expect.poll(() => server.week.find((e) => e.day_of_week === 3)?.recipe_id).toBe(1);
+});
+
+test("a week that isn't loaded offers nothing to change, and can be tried again", async ({ page, server }) => {
+  server.answers["GET /api/meal-plan"] = { status: 503, json: { error: "Busy" } };
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The week couldn’t be loaded");
+  await expect(page.getByRole("button", { name: /Choose|Give me ideas/ })).toHaveCount(0);
+  delete server.answers["GET /api/meal-plan"];
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
+});
+
+test("the first visit can be left without choosing, and never hides a planned week", async ({ page, server }) => {
+  server.recipes = [];
+  server.week = [];
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip to the week" }).click();
+  await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
+  await page.evaluate(() => localStorage.clear());
+  server.week = [{ day_of_week: 3, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Soup from the freezer" }];
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Thursday: Soup from the freezer/ })).toBeVisible();
+});
+
+test("an ended session leads to sign-in, and what was being written is still there after", async ({ page, server }) => {
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn");
+  server.signedIn = false;
+  server.answers["POST /api/recipes"] = { status: 401, json: { error: "Sign in" } };
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  server.signedIn = true;
+  delete server.answers["POST /api/recipes"];
+  await page.goto("/add/check");
+  await expect(page.getByLabel("Name of the dish")).toHaveValue("Gröt");
+});
+
+test("signing out takes everything off this device", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  server.answers["POST /api/auth/logout"] = { json: { ok: true } };
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key !== "dinner:theme"))).toEqual([]);
+});
+
+test("the week works from the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  const friday = page.getByRole("button", { name: /^Friday: Mormor/ });
+  await friday.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: /^Friday/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(friday).toBeFocused();
+  await page.getByRole("link", { name: "Recipes", exact: true }).press("Enter");
+  await expect(page).toHaveTitle("Recipes · Dinner planner");
+  await expect(page.locator("#main")).toBeFocused();
+});
+
+test.describe("less motion", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("nothing drifts for those who ask", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".loose img").first()).toBeAttached();
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  });
+});
