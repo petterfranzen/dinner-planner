@@ -33,7 +33,7 @@ export function PrivacyPage() {
           <p>Your email address is never requested or stored.</p>
           <p>What you make in the app is stored for your household. That is only you, until you share it with someone:</p>
           <ul>
-            <li>the recipes you add by hand or import from a link or a copied page;</li>
+            <li>the recipes you add by hand or import from a link, a copied page or a file;</li>
             <li>
               the photos you put on recipes. The server keeps two smaller copies and not the file you sent. What a camera writes in
               the file, such as the place, the time and the model, is removed;
@@ -122,7 +122,7 @@ export function PrivacyPage() {
           </p>
           <p>
             When you import a recipe from a link, the server fetches the page itself, so that site sees the server and not you. Text
-            you paste is read on this server and not kept; only the recipe you save is. Your
+            you paste is read on this server and not kept; only the recipe you save is. A file of recipes is read in your browser, and only the recipes you save are sent. Your
             data is not sold, and not given to anyone but the people you share a household with.
           </p>
         </section>

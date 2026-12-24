@@ -1,7 +1,8 @@
 # Dinner Planner
 
 A small weekly meal-planning app for two people sharing a household:
-add recipes (manually, from a link, or from a copied page), assign them to a
+add recipes (manually, from a link, from a copied page, or many
+at once from a file), assign them to a
 Mon–Sun plan together, and generate one consolidated, categorized
 shopping list for the week — plus a realistic (not fake) "export to ICA"
 option. See [Honest limitations](#honest-limitations--assumptions) below
