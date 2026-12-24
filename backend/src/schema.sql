@@ -153,6 +153,34 @@ CREATE TABLE IF NOT EXISTS household_invite (
 CREATE INDEX IF NOT EXISTS idx_household_invite_household
     ON household_invite(household_id);
 
+-- Recipe pictures, in the database so that a backup of it is a backup of them, and
+-- deleting a recipe deletes its picture. Each file is stored once, however many
+-- households have a copy of the recipe; the last recipe to go takes it along.
+-- small comes before large: SQLite reads through a long value to reach the next.
+CREATE TABLE IF NOT EXISTS photo (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    hash    TEXT NOT NULL UNIQUE,           -- of large; part of the address
+    width   INTEGER NOT NULL,               -- of large
+    height  INTEGER NOT NULL,
+    bytes   INTEGER NOT NULL,               -- small and large together
+    small   BLOB NOT NULL,
+    large   BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recipe_photo (
+    recipe_id   INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
+    photo_id    INTEGER NOT NULL REFERENCES photo(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_recipe_photo_photo ON recipe_photo(photo_id);
+
+CREATE TRIGGER IF NOT EXISTS photo_goes_with_its_last_recipe
+AFTER DELETE ON recipe_photo
+WHEN NOT EXISTS (SELECT 1 FROM recipe_photo WHERE photo_id = OLD.photo_id)
+BEGIN
+    DELETE FROM photo WHERE id = OLD.photo_id;
+END;
+
 -- Triggers rather than code, so that they also hold while the version before
 -- households runs after a rollback: there, too, deleting an account must not
 -- take the recipes of the others in the household with it.

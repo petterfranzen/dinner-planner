@@ -3,6 +3,7 @@ import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
 import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../requestBody.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
+import { PHOTO_BYTES, PHOTO_COLUMNS, PHOTO_JOIN, photoOf, withPhoto, type PhotoRow } from "../photos.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
 import { importRecipeFromUrl, readPastedRecipe } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
@@ -115,14 +116,14 @@ function getRecipeWithIngredients(id: number, owner: number | null): RecipeWithI
   const ingredients = db
     .prepare(`SELECT * FROM recipe_ingredient WHERE recipe_id = ? ORDER BY position`)
     .all(id) as RecipeIngredientRow[];
-  return { ...recipe, ingredients, version: recipeVersion({ ...recipe, ingredients }) };
+  return { ...recipe, ingredients, version: recipeVersion({ ...recipe, ingredients }), photo: photoOf(id) };
 }
 
 const roomForAll = memoryBudget.reserve((req) => {
   const { bytes } = db
     .prepare(
       `SELECT COALESCE(SUM(${sentBytes("title", RECIPE_LIMITS.titleMax)}
-                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES}), 0) AS bytes
+                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES + PHOTO_BYTES}), 0) AS bytes
        FROM recipe WHERE user_id IS ?`,
     )
     .get(ownerId(req)) as { bytes: number };
@@ -146,15 +147,16 @@ const roomForOne = memoryBudget.reserve((req) => {
 recipesRouter.get("/", roomForAll, (req, res) => {
   const recipes = db
     .prepare(
-      `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count
+      `SELECT ${RECIPE_LIST_COLUMNS}, COUNT(ri.id) AS ingredient_count, ${PHOTO_COLUMNS}
        FROM recipe r
+       ${PHOTO_JOIN}
        LEFT JOIN recipe_ingredient ri ON ri.recipe_id = r.id
        WHERE r.user_id IS ?
        GROUP BY r.id
        ORDER BY r.created_at DESC`,
     )
-    .all(ownerId(req));
-  res.json(recipes);
+    .all(ownerId(req)) as (PhotoRow & { id: number })[];
+  res.json(recipes.map(withPhoto));
 });
 
 recipesRouter.get("/:id", roomForOne, (req, res) => {

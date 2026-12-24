@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
-import { writeFile } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { duringPhase } from "../phase.js";
 import { assertSupportedUrl } from "./recipeImport.js";
 import { PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
 import type { RecipeDraft } from "./recipeText.js";
+import { createLine, stopFirst } from "./turns.js";
 
 // Each import, from the name lookup to the recipe, runs in a short-lived process
 // of its own. The server only starts it, takes a small answer and stops it at a
@@ -32,7 +32,7 @@ export interface ImportOptions {
 // import, not the server (see oom_score_adj below).
 const MAX_RUNNING = 2;
 
-/** Imports one user, or the household, may have under way at once. */
+/** Imports one user's household may have under way at once. */
 const MAX_PER_OWNER = 2;
 
 // In line, an import is only its URL and an open request.
@@ -100,55 +100,17 @@ function runProcess<T extends PageRecipe | RecipeDraft>(
     // Without a listener, a process that ends before it has read it all would take the server down.
     child.stdin?.on("error", () => {});
     child.stdin?.end("pasted" in input ? input.pasted : "");
-    // Makes this process the one Linux stops when the container is out of memory.
-    writeFile(`/proc/${child.pid}/oom_score_adj`, "1000", () => {});
+    stopFirst(child.pid);
   });
 }
 
-/** An import that waits (`start` begins it) or runs, in order of arrival. */
-interface Import {
-  owner: number | null;
-  running: boolean;
-  start: () => void;
-}
-const imports: Import[] = [];
-
-/** One owner's imports run one at a time, so a slow one doesn't take every place. */
-function startNext(): void {
-  const running = imports.filter((entry) => entry.running);
-  if (running.length >= MAX_RUNNING) return;
-  const next = imports.find((entry) => !entry.running && !running.some(({ owner }) => owner === entry.owner));
-  if (!next) return;
-  next.running = true;
-  next.start();
-}
-
-/** Runs `work` when there is a place for it, or refuses. */
-async function inTurn<T>(owner: number | null, waitMs: number, work: () => Promise<T>): Promise<T> {
-  if (imports.filter((entry) => entry.owner === owner).length >= MAX_PER_OWNER) {
-    throw new RecipeImportError(
-      `You already have ${MAX_PER_OWNER} imports under way. Wait for one to finish, then try again.`,
-      429,
-    );
-  }
-  if (imports.length >= MAX_RUNNING + MAX_WAITING) throw new RecipeImportError(BUSY_MESSAGE, 503);
-  const entry: Import = { owner, running: false, start: () => {} };
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new RecipeImportError(BUSY_MESSAGE, 503)), waitMs);
-      entry.start = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      imports.push(entry);
-      startNext();
-    });
-    return await work();
-  } finally {
-    imports.splice(imports.indexOf(entry), 1);
-    startNext();
-  }
-}
+const inTurn = createLine({
+  maxRunning: MAX_RUNNING,
+  maxPerOwner: MAX_PER_OWNER,
+  maxWaiting: MAX_WAITING,
+  busy: BUSY_MESSAGE,
+  tooMany: `You already have ${MAX_PER_OWNER} imports under way. Wait for one to finish, then try again.`,
+});
 
 /** Imports the recipe at `rawUrl` for `owner` (null: the household). */
 export async function importRecipeFromUrl(

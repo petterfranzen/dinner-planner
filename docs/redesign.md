@@ -46,7 +46,6 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 - **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
 - **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
 - **One household:** people invite, leave and take links back in the settings (`src/screens/HouseholdPart.tsx`). The link is `/join#<token>` (`src/screens/JoinScreen.tsx`). After the `#` it reaches no server or log; it leaves the address at once and waits in the tab during sign-in (`src/lib/invitation.ts`). Nothing is joined without a yes. Joining or leaving drops the copies in the browser and starts the page over.
-- **Hidden until the server can do it:** photos.
 
 ## The photograph
 
@@ -56,17 +55,17 @@ The page is built and tested against `photo` in the [API contract](https://githu
 
 | `photo` on the recipe | The page shows |
 | --- | --- |
-| absent (today) | the plate |
+| absent (a server from before photos) | the plate |
 | `null` | the plate, and a quiet "Add a photo" |
-| a photo | the photograph, with a small link to its source when it came with an import |
+| a photo | the photograph, with a small link to its source if the server names one (none yet) |
 
-The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. Still to do with the storage: nginx refuses bodies over 1 MB (`client_max_body_size`), and the privacy page and backups have to name photos.
+The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. The server does the same again for whatever it is sent. Only people in the household add photos; importing a recipe never fetches one. How they are stored is in the [README](../README.md#recipe-pictures).
 
 ## What comes next
 
 The server's side of each step is in the contract.
 
-1. **Release 2: photos,** and import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
+1. **Release 2.** Photos are done. Still to come: import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
 2. **Release 3: one household.** Invitations and shared recipes, plan and pantry are done. Still to come: ticks and own items on the server, so that two people in the shop see each other's. Until then those are kept per browser.
 3. **More starter recipes** from the server: Swedish, English classics and some from further off. Until then the six in `src/starters.ts` are used.
 

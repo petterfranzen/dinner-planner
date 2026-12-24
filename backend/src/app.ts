@@ -7,6 +7,7 @@ import { createRateLimiter } from "./middleware/rateLimit.js";
 import { createSessionGate } from "./middleware/sessionGate.js";
 import { createTokenGate } from "./middleware/tokenGate.js";
 import { householdRouter } from "./routes/household.js";
+import { photoFilesRouter, photoUploadRouter } from "./routes/photos.js";
 import { recipesRouter } from "./routes/recipes.js";
 import { mealPlanRouter } from "./routes/mealPlan.js";
 import { shoppingListRouter } from "./routes/shoppingListRoute.js";
@@ -61,8 +62,23 @@ export function createApp(): express.Express {
   // the optional bearer-token gate, a no-op when there is no API_TOKEN.
   app.use("/api", login ? createSessionGate(process.env.API_TOKEN) : createTokenGate(process.env.API_TOKEN));
 
+  // A signed-in request is keyed by user, so one person cannot spend another's
+  // allowance; an anonymous one falls back to the client IP.
+  const clientKey = (req: express.Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`);
+
+  // Before the limiter below: a page of recipes asks for all its pictures at once.
+  // nginx still bounds how many (see frontend/nginx.conf).
+  app.use("/api/recipes", photoFilesRouter);
+
   // After the gate, which sets the user, and before a body is read.
   app.use("/api", createInFlightLimiter());
+
+  // Before the memory budget: a picture passes through without being held here, and
+  // may wait in line for longer than the budget lets a body take.
+  const limitUploads = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60, key: clientKey });
+  app.put("/api/recipes/:id/photo", limitUploads);
+  app.use("/api/recipes", photoUploadRouter);
+
   app.use("/api", memoryBudget.track);
 
   // After the gates, so a request that isn't allowed in never has its body
@@ -74,10 +90,7 @@ export function createApp(): express.Express {
   app.use(express.json({ limit: requestBodyLimit() })); // over it is a 413 (see the error handler)
 
   // The URL importer is the one route that makes an outbound fetch, so it is the
-  // one place worth a cap. Other routes are cheap local reads/writes. A signed-in
-  // request is keyed by user, so one person's imports cannot spend another's
-  // allowance; an anonymous one falls back to the client IP.
-  const clientKey = (req: express.Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`);
+  // one place worth a cap. Other routes are cheap local reads/writes.
   const importLimiter = (perImport: number) =>
     createRateLimiter({
       windowMs: Number(process.env.IMPORT_RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
