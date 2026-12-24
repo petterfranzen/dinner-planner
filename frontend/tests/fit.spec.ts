@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./kitchen";
-import { badText, brokenWords, longNames } from "./longNames";
+import { badText, brokenWithoutHyphen, brokenWords, longNames } from "./longNames";
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
@@ -214,16 +214,18 @@ for (const [width, height, large] of [[390, 844, null], [320, 640, null], [1280,
         await expect(page.locator("dialog[open]")).toBeVisible();
       }
       await page.evaluate(() => document.fonts.ready);
-      // Not every browser can hyphenate Swedish.
-      await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important; animation: none !important; transition: none !important }"));
+      await page.evaluate(() => document.styleSheets[0].insertRule("* { animation: none !important; transition: none !important }"));
       if (large === "letters")
         await page.evaluate(() => {
           const all = [...document.querySelectorAll<HTMLElement>("body, body *")].filter((e) => e.style).map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
           for (const [e, size] of all) e.style.setProperty("font-size", `${size * 2}px`, "important");
         });
       if (large === "root") await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      if (large !== "letters") expect.soft(await brokenWithoutHyphen(page), `${name}, hyphens`).toEqual([]);
+      // Not every browser can hyphenate Swedish. A very long word may then break near its end.
+      await page.evaluate(() => document.styleSheets[0].insertRule("* { hyphens: manual !important }"));
       expect.soft(await badText(page), name).toEqual([]);
-      if (large !== "letters") expect.soft(await brokenWords(page), `${name}, words in one piece`).toEqual([]);
+      if (large !== "letters") expect.soft(await brokenWords(page, 8), `${name}, words in one piece`).toEqual([]);
       if (name === "choosing a dinner") {
         const room = await page.locator(".shortcuts button").evaluateAll((all) =>
           all.map((button) => {

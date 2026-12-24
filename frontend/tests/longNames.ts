@@ -18,9 +18,9 @@ export function longNames(server: Server): void {
   server.household.members = [memberOf(server.user.displayName, "google", true), memberOf("Bartholomeus Oxenstierna-Lagerkrantz", "github")];
 }
 
-/** Words broken in the middle after a few letters: their column is too narrow. A very long word may break near its end. */
-export const brokenWords = (page: Page) =>
-  page.evaluate(() => {
+/** Words broken in the middle, before letter number `within`: their column is too narrow, or their letters too large. */
+export const brokenWords = (page: Page, within = Infinity) =>
+  page.evaluate((within) => {
     const root = document.querySelector("dialog[open]") ?? document.body;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const out = new Set<string>();
@@ -35,11 +35,20 @@ export const brokenWords = (page: Page) =>
           return range.getBoundingClientRect();
         });
         const first = letters.findIndex((box, i) => i > 0 && box.left < letters[i - 1].left && box.top > letters[i - 1].top + 3);
-        if (first > 0 && first < 8) out.add(`${word[0].slice(0, first)}|${word[0].slice(first)}`);
+        if (first > 0 && first < within) out.add(`${word[0].slice(0, first)}|${word[0].slice(first)}`);
       }
     }
     return [...out];
-  });
+  }, within);
+
+/** Words broken without a hyphen, in a browser that can hyphenate: what is left when words may only break at a hyphen. */
+export async function brokenWithoutHyphen(page: Page): Promise<string[]> {
+  const all = await brokenWords(page);
+  await page.evaluate(() => document.styleSheets[0].insertRule("* { overflow-wrap: normal !important; word-break: normal !important }"));
+  const hyphenated = await brokenWords(page);
+  await page.evaluate(() => document.styleSheets[0].deleteRule(0));
+  return all.filter((word) => !hyphenated.includes(word));
+}
 
 /** Words that lie on other words, leave the screen, or are cut by the box they are in. */
 export const badText = (page: Page) =>

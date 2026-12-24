@@ -127,6 +127,12 @@ describe("categorize", () => {
     expect(categorize("disksvamp")).toBe("Other");
   });
 
+  test("champinjoner are not ham", () => {
+    for (const name of ["champinjoner", "champinjoner i skivor", "kantareller"]) expect(categorize(name)).toBe("Produce");
+    for (const name of ["ham", "smoked ham, sliced", "hamburgare"]) expect(categorize(name)).toBe("Meat & Fish");
+    for (const name of ["hamburgerbröd", "grahamsmjöl"]) expect(categorize(name)).toBe("Bakery");
+  });
+
   it("falls back to Other", () => {
     expect(categorize("unobtainium")).toBe("Other");
   });

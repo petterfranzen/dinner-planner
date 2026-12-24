@@ -5,7 +5,7 @@ import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping, ty
 import { loadTicks } from "../kitchen/ticks";
 import { AISLE_NAME, AISLES } from "../lib/aisles";
 import { useFoodUses } from "../kitchen/uses";
-import { cap, count } from "../lib/text";
+import { cap, count, langOf } from "../lib/text";
 import { Loose } from "../plate/Loose";
 import { Icon, Link, Sheet } from "../ui/bits";
 import { toast } from "../ui/toast";
@@ -56,12 +56,15 @@ export function ShoppingScreen() {
   const atHome = all.filter(home);
   const listed = checking ? all.filter((row) => !row.own) : left;
 
+  // One word alone rarely tells: "palsternackor" has no å, ä or ö.
+  const lang = langOf(all.map((item) => item.name).join(" "));
+
   const row = (item: ShopRow, on: boolean, press: () => void) => (
     <li key={item.key} data-on={on || undefined}>
       <button role="checkbox" aria-checked={on} onClick={press}>
         <span className="item-words">
           <span className="item-name">
-            {cap(item.name)}
+            <span lang={lang}>{cap(item.name)}</span>
             {!on && uses(item.name) && <small>{uses(item.name)}</small>}
             {!on && partly(item) && <small>{partly(item)} already in the basket</small>}
           </span>

@@ -15,7 +15,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .items li + li > button:first-child { background: linear-gradient(var(--line), var(--line)) var(--edge) 0 / calc(100% - 2 * var(--edge)) 1px no-repeat; }
 /* The amount goes below the name when the longest word doesn't fit beside it. */
 .item-words { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 1rem; overflow-wrap: anywhere; }
-.item-name { flex: 1 1 auto; width: min-content; min-width: 0; max-width: 100%; overflow-wrap: break-word; font-size: 1.25rem; line-height: 1.2; }
+.item-name { flex: 1 1 auto; width: min-content; min-width: 0; max-width: 100%; overflow-wrap: break-word; hyphens: auto; font-size: 1.25rem; line-height: 1.2; }
 .item-name small { display: block; margin-top: 0.1rem; font-size: 0.875rem; color: var(--ink-2); }
 .item-amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .items .tick { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink-2); color: transparent; }
