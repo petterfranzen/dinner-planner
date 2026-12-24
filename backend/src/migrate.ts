@@ -22,6 +22,9 @@ export function migrate(database: Database): void {
     if (!columns.some((column) => column.name === "user_id")) {
       database.exec("ALTER TABLE recipe ADD COLUMN user_id INTEGER REFERENCES user(id) ON DELETE CASCADE");
     }
+    if (!columns.some((column) => column.name === "import_key")) {
+      database.exec("ALTER TABLE recipe ADD COLUMN import_key TEXT");
+    }
     database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
   });
   run.immediate();

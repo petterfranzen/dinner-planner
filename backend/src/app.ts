@@ -100,10 +100,14 @@ export function createApp(): express.Express {
       max: perImport * Number(process.env.IMPORT_RATE_LIMIT_MAX ?? 10),
       key: clientKey,
     });
-  app.use("/api/recipes/import", importLimiter(1));
+  const limitLinks = importLimiter(1);
+  app.use("/api/recipes/import", limitLinks);
   // Reading a paste starts a process too, but asks no other site for anything, and
-  // copying the right part of a page can take a few tries.
-  app.use("/api/recipes/draft", importLimiter(3));
+  // copying the right part of a page can take a few tries. A link counts as an import.
+  const limitPastes = importLimiter(3);
+  app.use("/api/recipes/draft", (req, res, next) =>
+    ((req.body as { url?: unknown } | undefined)?.url === undefined ? limitPastes : limitLinks)(req, res, next),
+  );
 
   // Joining and leaving can copy a whole household's recipes.
   const limitHousehold = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60, key: clientKey });

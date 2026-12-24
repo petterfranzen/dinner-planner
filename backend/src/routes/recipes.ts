@@ -29,9 +29,9 @@ export const recipesRouter = Router();
 // the opened recipe. An older over-long title is shortened. The single-recipe
 // endpoint, which the UI opens on demand, returns everything as stored.
 const RECIPE_LIST_COLUMNS = `r.id, ${shortened("r.title", RECIPE_LIMITS.titleMax)} AS title, r.servings,
-  ${shortened("r.source_site", RECIPE_LIMITS.sourceSiteMax)} AS source_site, r.created_at`;
+  ${shortened("r.source_site", RECIPE_LIMITS.sourceSiteMax)} AS source_site, r.created_at, r.import_key`;
 const RECIPE_DETAIL_COLUMNS =
-  "r.id, r.title, r.servings, r.source_url, r.source_site, r.created_at, r.instructions";
+  "r.id, r.title, r.servings, r.source_url, r.source_site, r.created_at, r.import_key, r.instructions";
 
 interface ManualIngredientInput {
   rawText?: unknown;
@@ -48,6 +48,7 @@ interface NewRecipe {
   ingredients: ParsedIngredient[];
   sourceUrl: string | null;
   sourceSite: string | null;
+  importKey?: string | null;
 }
 
 const atRecipeLimit = (owner: number | null) => atRowLimit("recipe", owner, recipeCap());
@@ -68,12 +69,14 @@ function insertIngredients(recipeId: number, ingredients: ParsedIngredient[]): v
 function insertRecipe(recipe: NewRecipe, owner: number | null): number {
   const { title, servings, instructions, ingredients, sourceUrl, sourceSite } = recipe;
   const insertRecipeStmt = db.prepare(
-    `INSERT INTO recipe (user_id, title, servings, instructions, source_url, source_site)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO recipe (user_id, title, servings, instructions, source_url, source_site, import_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
 
   const txn = db.transaction(() => {
-    const info = insertRecipeStmt.run(owner, title, servings, instructions, sourceUrl, sourceSite);
+    const info = insertRecipeStmt.run(
+      owner, title, servings, instructions, sourceUrl, sourceSite, recipe.importKey ?? null,
+    );
     const recipeId = Number(info.lastInsertRowid);
     insertIngredients(recipeId, ingredients);
     return recipeId;
@@ -123,7 +126,7 @@ const roomForAll = memoryBudget.reserve((req) => {
   const { bytes } = db
     .prepare(
       `SELECT COALESCE(SUM(${sentBytes("title", RECIPE_LIMITS.titleMax)}
-                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + ${ROW_BYTES + PHOTO_BYTES}), 0) AS bytes
+                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + COALESCE(OCTET_LENGTH(import_key), 0) + ${ROW_BYTES + PHOTO_BYTES}), 0) AS bytes
        FROM recipe WHERE user_id IS ?`,
     )
     .get(ownerId(req)) as { bytes: number };
@@ -175,6 +178,13 @@ interface ManualRecipeBody {
   version?: unknown;
 }
 
+interface NewRecipeBody extends ManualRecipeBody {
+  /** Where the recipe comes from, for one drafted from a link or a file. */
+  sourceUrl?: unknown;
+  /** See import_key in schema.sql. */
+  importKey?: unknown;
+}
+
 const RECIPE_CHANGED = "Someone changed this recipe while you had it open.";
 
 function manualRecipeError(body: ManualRecipeBody): string | null {
@@ -221,17 +231,46 @@ function manualRecipe(
   };
 }
 
+/** The web address a recipe comes from; the site's name is read from it, never taken on trust. */
+function sourceOf(sourceUrl: unknown): { url: string | null; site: string | null } | null {
+  if (sourceUrl == null || sourceUrl === "") return { url: null, site: null };
+  if (typeof sourceUrl !== "string") return null;
+  const text = sourceUrl.trim();
+  const url = URL.canParse(text) ? new URL(text) : null;
+  if (url === null || !["http:", "https:"].includes(url.protocol)) return null;
+  return { url: text, site: url.hostname.replace(/^www\./, "") };
+}
+
+const IMPORT_KEY = /^[0-9a-f]{64}$/;
+
+function importedBefore(key: string, owner: number | null): RecipeWithIngredients | null {
+  const id = db.prepare(`SELECT MIN(id) FROM recipe WHERE import_key = ? AND user_id IS ?`).pluck().get(key, owner);
+  return id === null ? null : getRecipeWithIngredients(id as number, owner);
+}
+
+// POST /api/recipes
+// With an importKey the household already has, answers 200 with that recipe and adds
+// nothing: importing a file again, or after a lost answer, never makes a second copy.
 recipesRouter.post("/", (req, res) => {
-  const body = req.body as ManualRecipeBody;
+  const body = req.body as NewRecipeBody;
   const error = manualRecipeError(body);
   if (error) return res.status(400).json({ error });
+  const source = sourceOf(body.sourceUrl);
+  if (source === null) return res.status(400).json({ error: "sourceUrl must be a web address" });
+  const importKey = body.importKey ?? null;
+  if (importKey !== null && (typeof importKey !== "string" || !IMPORT_KEY.test(importKey))) {
+    return res.status(400).json({ error: "importKey must be a SHA-256 in hex" });
+  }
 
   const owner = ownerId(req);
+  // Before the limits: a full household can still finish a repeated import.
+  const already = importKey === null ? null : importedBefore(importKey, owner);
+  if (already) return res.json(already);
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
 
   try {
     const ingredients = (body.ingredients as ManualIngredientInput[]).map(toParsedIngredient);
-    const recipe = manualRecipe(body, ingredients);
+    const recipe = { ...manualRecipe(body, ingredients, source), importKey };
     const sizeError = recipeSizeError(recipe);
     if (sizeError) return res.status(400).json({ error: sizeError });
     if (overStorageLimit(owner, recipe)) return res.status(413).json({ error: STORAGE_LIMIT_MESSAGE });
@@ -305,10 +344,28 @@ recipesRouter.post("/import", async (req, res, next) => {
 });
 
 // POST /api/recipes/draft
-// Reads a recipe the person copied from a page in their own browser. Answers with a
-// draft for the form and saves nothing: they check it, and save it with POST /.
+// Reads a recipe from a link, or one the person copied from a page in their own
+// browser. Answers with a draft for the form and saves nothing: they check it, and
+// save it with POST /.
 recipesRouter.post("/draft", async (req, res, next) => {
-  const text = (req.body as { text?: unknown }).text;
+  const { url, text } = req.body as { url?: unknown; text?: unknown };
+  if (url !== undefined) {
+    if (typeof url !== "string" || !url.trim()) return res.status(400).json({ error: "url is required" });
+    const urlError = textError("Recipe source URL", url.trim(), RECIPE_LIMITS.sourceUrlMax);
+    if (urlError) return res.status(400).json({ error: urlError });
+    const owner = ownerId(req);
+    if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
+    try {
+      const { sourceUrl, sourceSite, ...recipe } = await importRecipeFromUrl(url.trim(), owner);
+      const sizeError = recipeSizeError({ ...recipe, sourceUrl, sourceSite });
+      if (sizeError) return res.status(400).json({ error: sizeError });
+      // Never a photo: the site's pictures aren't ours to copy.
+      return res.json({ ...recipe, leftOut: [], source: { url: sourceUrl, site: sourceSite }, photo: null });
+    } catch (err) {
+      if (err instanceof RecipeImportError) return res.status(err.status).json({ error: err.message });
+      return next(err);
+    }
+  }
   if (typeof text !== "string" || !text.trim()) {
     return res.status(400).json({ error: "Paste the recipe first." });
   }
