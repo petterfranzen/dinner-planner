@@ -34,8 +34,8 @@ const EVERYDAY: [RegExp, Aisle][] = [
   [/tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli/i, "Pantry"],
   [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
   [/bröd|fralla|knäcke|limpa|bread|buns?\b/i, "Bakery"],
-  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|räkor|kött|chicken|mince|ham\b|fish\b/i, "Meat & Fish"],
-  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
+  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|ham\b|fish\b/i, "Meat & Fish"],
+  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
   [/glass\b|ice cream/i, "Frozen"],
   [/kaffe|\bte\b|pasta|\bris\b|mjöl|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
 ];
@@ -64,7 +64,10 @@ function aisleOf(item: ShoppingListItem): Aisle {
   const fixed = CORRECTIONS.find(([words]) => words.test(item.name));
   if (fixed) return fixed[1];
   // Saved when the word alone was enough.
-  if (item.category === "Frozen" && /fryst|frozen/i.test(item.name)) return guessAisle(item.name);
+  if (item.category === "Frozen" && /fryst|frozen/i.test(item.name)) {
+    const guess = guessAisle(item.name);
+    return guess === "Other" ? "Frozen" : guess;
+  }
   return AISLES.find((aisle) => aisle === item.category) ?? "Other";
 }
 

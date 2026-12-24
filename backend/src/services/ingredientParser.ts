@@ -154,7 +154,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
     [
       "chicken", "kyckling", "beef", "nötkött", "pork", "fläsk", "bacon",
       "mince", /färs(?!k)/, "fish", "fisk", "salmon", "lax",
-      "shrimp", "räka", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
+      "shrimp", "prawn", "räka", "räkor", "torsk", "meat", "kött", "ham", "skinka", "turkey", "kalkon",
       "lamb", "lamm",
     ],
   ],

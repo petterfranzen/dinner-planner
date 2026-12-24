@@ -18,7 +18,7 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
 });
 
 test("only what must be frozen is in the freezer", () => {
-  const foods = { "frysta hallon": "Frozen", "hallon, färska eller frysta": "Produce", "färsk eller fryst lax": "Meat & Fish", "ej fryst lax": "Meat & Fish", "fresh or frozen blueberries": "Produce", nötfärs: "Meat & Fish", "färsk pasta": "Pantry" };
+  const foods = { "frysta hallon": "Frozen", "hallon, färska eller frysta": "Produce", "färsk eller fryst lax": "Meat & Fish", "ej fryst lax": "Meat & Fish", "fresh or frozen blueberries": "Produce", nötfärs: "Meat & Fish", "färsk pasta": "Pantry", "Färska räkor": "Meat & Fish", "färska eller frysta räkor": "Meat & Fish", "Färsk/fryst spenat": "Produce", "frozen or fresh spinach": "Produce" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);
