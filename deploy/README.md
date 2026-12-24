@@ -116,6 +116,11 @@ nginx limits requests in progress to 20 per client and 200 in total (429 above
 that). It takes the client from the last `X-Forwarded-For` entry, so the tunnel
 must append the visitor's address, as Cloudflare does.
 
+The backend may use 256 MB (`mem_limit` in `compose.yml`). The server itself needs a few tens
+of MB; an import or a picture runs in a process of its own beside it, a large picture in about
+130 MB. Over the limit the kernel stops that process first, and only then the server, which
+Docker restarts.
+
 ## Update
 
 CI tests and builds `main` and pushes both images as `sha-<short>` (when several
@@ -138,7 +143,9 @@ alone. It also starts the app again if it finds it down. `/api/health` shows the
   a check that is already running still finishes).
 - `compose.yml`, `backup.sh` and `auto-update.sh` run with root's rights on the
   host, so they never update themselves. A build that changes them waits until
-  someone has read the change and run the command above.
+  someone has read the change and run the command above. Even a changed comment
+  counts, and every later build waits too. So change them in a pull request of
+  their own, merged when someone can run `git pull` on the server.
 
 **By hand.** Edit `IMAGE_TAG` in `deploy/.env` and recreate:
 
