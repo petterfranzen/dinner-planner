@@ -4,7 +4,7 @@ import type { ShoppingListItem } from "../src/types";
 import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
-import { findTimes, roughMinutes } from "../src/lib/timers";
+import { findTimes, inWords, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "../src/starters";
 
 test("a food made of others is in its own aisle, in recipes, on saved lists and written by hand", () => {
@@ -18,12 +18,30 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
 });
 
 test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
-  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other" };
+  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);
     expect(toRows([{ name, category: "Other", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
   }
+});
+
+test("ham, flour and burger things are where the server puts them", () => {
+  const foods = { ham: "Meat & Fish", parmaham: "Meat & Fish", serranoham: "Meat & Fish", hamburgare: "Meat & Fish", hamburgerost: "Dairy", hamburgerbröd: "Bakery", grahamsmjöl: "Bakery", vetemjöl: "Bakery", champagne: "Other", mjölk: "Dairy" };
+  for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+});
+
+test("a word that is only part of another food doesn't decide its aisle", () => {
+  const foods = {
+    "mjölig potatis": "Produce", "mjöliga potatisar": "Produce", "fast eller mjölig potatis": "Produce",
+    "mjölad fisk": "Meat & Fish", "mjölade kycklingfiléer": "Meat & Fish", "floured fish": "Meat & Fish",
+    mjöl: "Bakery", vetemjöl: "Bakery", potatismjöl: "Bakery", "potato flour": "Bakery", majsmjöl: "Bakery", mjölmix: "Bakery", "plain flour": "Bakery", cornflour: "Bakery",
+    cauliflower: "Produce", graham: "Other", fullkornsgraham: "Other", grahamsbröd: "Bakery", champinjoner: "Produce", "iberico ham": "Meat & Fish",
+  };
+  for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+  expect(guessAisle("floury potatoes")).not.toBe("Bakery");
+  // A list made before the server learned it gets it right too.
+  expect(toRows([{ name: "potatismjöl", category: "Produce", quantity: 2, unit: "msk" } as ShoppingListItem])[0].aisle).toBe("Bakery");
 });
 
 test("what is fresh stays with the fresh things", () => {
@@ -154,6 +172,27 @@ test("steps and times are found in Swedish and English", () => {
   expect(stepsOf("1. Koka.\n\n2) Servera.")).toEqual(["Koka.", "Servera."]);
   expect(findTimes("Baka 20-25 minuter, vila i 1 timme.").map((t) => t.seconds)).toEqual([1500, 3600]);
   expect(findTimes("Simmer for 10 minutes").map((t) => t.seconds)).toEqual([600]);
+  const seconds = (text: string) => findTimes(text).map((t) => t.seconds);
+  for (const text of ["1 h 30 min", "1 tim 30 min", "1 hour 30 minutes", "1h30min", "1 timme och 30 minuter", "1 hour and 30 minutes", "1 tim. 30 min.", "1,5 timmar", "1½ timme", "1 1/2 hours", "1–1½ h", "1\u00a0h 30\u00a0min", "1h30", "1 h 20–30 min", "1 h 20 till 30 minuter"])
+    expect(seconds(`Baka ${text} i ugnen`), text).toEqual([5400]);
+  expect(seconds("Koka i 2 min 30 sek, vila 1/2 timme.")).toEqual([150, 1800]);
+  expect(seconds("Baka 1 h 30–40 min.")).toEqual([6000]);
+  for (const text of ["Baka 1 h 30.", "Baka 1 h 30", "Baka 1 h 30, vänd sedan."]) expect(seconds(text), text).toEqual([5400]);
+  expect(seconds("Baka 1 h 30 g smör")).toEqual([3600]);
+  // Two times, not one; and what only looks like a time.
+  expect(seconds("Stek 5 minuter, sedan 1 h. Efter 30 min är det klart.")).toEqual([300, 3600, 1800]);
+  expect(seconds("Tillsätt 2 hg smör, 1 hackad lök, 3 timjankvistar och 5 mintblad")).toEqual([]);
+  // A long run of digits is no time, and doesn't stop the page.
+  expect(seconds("Koka 123456 minuter")).toEqual([]);
+  for (const long of ["1", "1 ", "1 h ", "1/2 ", "1,", "1-", "1h", " "]) {
+    const start = performance.now();
+    findTimes(long.repeat(50_000 / long.length));
+    expect(performance.now() - start, `many "${long}"`).toBeLessThan(1000);
+  }
+  const [time] = findTimes("Baka 1 h 30 min.");
+  expect("Baka 1 h 30 min.".slice(time.start, time.end)).toBe("1 h 30 min");
+  expect([45, 150, 1080, 3600, 4500, 5400].map(inWords)).toEqual(["45\u00a0sec", "2\u00a0min 30\u00a0sec", "18\u00a0min", "1\u00a0h", "1\u00a0h 15\u00a0min", "1\u00a0h 30\u00a0min"]);
+  expect(roughMinutes("Baka 1 h 30 min.")).toBe(95);
   expect(roughMinutes("Rör om.")).toBeNull();
   expect(splitLeftovers("Koka.\nKommentarer (3)\nGott!")).toEqual({ method: "Koka.", leftOut: "Kommentarer (3)\nGott!" });
 });

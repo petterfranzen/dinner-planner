@@ -141,7 +141,7 @@ legend { padding: 0; }
 .picks { padding: 0 0.75rem; }
 .picks button { display: flex; align-items: center; gap: 1.1rem; width: 100%; padding: 0.4rem 0.75rem; border-radius: 1rem; text-align: left; }
 .picks .art { flex: none; width: 4.6rem; }
-.picks button > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.picks button > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .picks strong { display: block; font: 400 1.2rem/1.15 var(--serif); letter-spacing: -0.01em; }
 .ideas li { position: relative; display: flex; align-items: center; gap: 0.1rem; min-height: 7.4rem; padding: 0.6rem 0.6rem 0.6rem 8.9rem; }
 .ideas li > div { flex: 1; min-width: 0; display: grid; gap: 0.2rem; }
