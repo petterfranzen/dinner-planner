@@ -18,15 +18,16 @@ export function longNames(server: Server): void {
   server.household.members = [memberOf(server.user.displayName, "google", true), memberOf("Bartholomeus Oxenstierna-Lagerkrantz", "github")];
 }
 
-/** Words broken in the middle, before letter number `within`: their column is too narrow, or their letters too large. */
-export const brokenWords = (page: Page, within = Infinity) =>
-  page.evaluate((within) => {
+/** Words broken in the middle, before letter number `within`: their column is too narrow, or their letters too large. `unasked`: only in text that doesn't ask for hyphens in its language, which every browser can tell. */
+export const brokenWords = (page: Page, within = Infinity, unasked = false) =>
+  page.evaluate(([within, unasked]) => {
     const root = document.querySelector("dialog[open]") ?? document.body;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const out = new Set<string>();
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
       if (node.parentElement!.closest("svg, .art, .hidden, .loose, script, style, option") || !node.parentElement!.checkVisibility()) continue;
+      if (unasked && getComputedStyle(node.parentElement!).hyphens === "auto" && /^(?:sv|en)/.test(node.parentElement!.closest<HTMLElement>("[lang]")?.lang ?? "")) continue;
       for (const word of node.data.matchAll(/[\p{L}\d]{2,}/gu)) {
         const letters = [...word[0]].map((_, i) => {
           const range = document.createRange();
@@ -39,15 +40,29 @@ export const brokenWords = (page: Page, within = Infinity) =>
       }
     }
     return [...out];
-  }, within);
+  }, [within, unasked] as const);
 
-/** Words broken without a hyphen, in a browser that can hyphenate: what is left when words may only break at a hyphen. */
+/** Chromium has its dictionaries apart from the browser itself, and the one in CI comes without. */
+const canHyphenate = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.body.appendChild(document.createElement("div"));
+    box.lang = "sv";
+    box.textContent = "vetemjölstortillabröd";
+    box.style.cssText = "position: absolute; width: 5em; font-size: 16px; line-height: 20px; hyphens: auto; overflow-wrap: normal";
+    const lines = box.offsetHeight / 20;
+    box.remove();
+    return lines > 1;
+  });
+
+/** Words broken without a hyphen: those that don't ask for one, and those that ask but have too little room for it. */
 export async function brokenWithoutHyphen(page: Page): Promise<string[]> {
+  const unasked = await brokenWords(page, Infinity, true);
+  if (!(await canHyphenate(page))) return unasked;
   const all = await brokenWords(page);
   await page.evaluate(() => document.styleSheets[0].insertRule("* { overflow-wrap: normal !important; word-break: normal !important }"));
   const hyphenated = await brokenWords(page);
   await page.evaluate(() => document.styleSheets[0].deleteRule(0));
-  return all.filter((word) => !hyphenated.includes(word));
+  return [...new Set([...unasked, ...all.filter((word) => !hyphenated.includes(word))])];
 }
 
 /** Words that lie on other words, leave the screen, or are cut by the box they are in. */
