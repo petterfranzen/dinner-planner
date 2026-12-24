@@ -9,7 +9,7 @@ import { formatAmount } from "../lib/ingredients";
 import { readyToSend } from "../lib/photo";
 import { back, go } from "../lib/router";
 import { useReturn } from "../lib/useReturn";
-import { cap, count, langOf, stepsOf } from "../lib/text";
+import { cap, count, keepUnits, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
@@ -77,7 +77,7 @@ export function RecipeScreen({ id }: { id: number }) {
           <p className="facts">
             {time !== null && (
               <span>
-                <Icon name="clock" size={18} /> About {time} min
+                <Icon name="clock" size={18} /> About {time}&nbsp;min
               </span>
             )}
             <span>{count(recipe.ingredients.length, "ingredient")}</span>
@@ -228,7 +228,8 @@ export function Gone() {
 }
 
 /** A step with its times set in bold, the part a cook looks for. */
-export function Timed({ text }: { text: string }) {
+export function Timed({ text: written }: { text: string }) {
+  const text = keepUnits(written);
   const parts = [];
   let from = 0;
   for (const time of findTimes(text)) {

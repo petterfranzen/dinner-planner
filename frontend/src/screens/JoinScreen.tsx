@@ -99,10 +99,10 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
     setJoining(true);
     setError(null);
     try {
-      await yes();
+      const { lost } = await yes();
       dropInvitation();
       onJoined();
-      toast(`You now plan together with ${listNames(members)}.`);
+      toast(`You now plan together with ${listNames(members)}.${lost}`);
     } catch (e) {
       const left = doesNotFit(e);
       if (left > 0) setBring(false);

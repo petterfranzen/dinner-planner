@@ -3,7 +3,7 @@ import { api, ApiError } from "../api/client";
 import { changeHousehold } from "../lib/session";
 import { forgetCopies } from "../lib/store";
 import { useReturn } from "../lib/useReturn";
-import { sendLast } from "./ticks";
+import { sendLast, somethingWaits } from "./ticks";
 import type { Household } from "../types";
 
 const PROVIDERS: Record<string, string> = { google: "Google", github: "GitHub" };
@@ -34,11 +34,12 @@ export function useHousehold(on: boolean) {
   return { household, failed, load };
 }
 
-/** The recipes, weeks and list kept here are those of the household the person was in. */
-function moved<T>(answer: T): T {
+/** The recipes, weeks and list kept here are those of the household the person was in. `lost` says it when some taps never got to its list. */
+function moved<T>(answer: T): T & { lost: string } {
+  const lost = somethingWaits() ? " Changes that were waiting for the old shopping list were not saved." : "";
   changeHousehold();
   forgetCopies();
-  return answer;
+  return { ...answer, lost };
 }
 
 // What was ticked on the way here belongs to the list of the household one is still in.

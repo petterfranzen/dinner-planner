@@ -10,7 +10,7 @@ import { Icon, Sheet } from "../ui/bits";
 import { HouseholdPart } from "./HouseholdPart";
 
 const THEMES: [Theme, string][] = [
-  ["auto", "Like the phone"],
+  ["auto", "Like the device"],
   ["light", "Light"],
   ["dark", "Dark"],
 ];

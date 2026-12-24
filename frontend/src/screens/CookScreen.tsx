@@ -108,7 +108,7 @@ export function CookScreen({ id }: { id: number }) {
             <ul className="cook-foods" aria-label="For this step" lang={lang}>
               {foods.map((food) => (
                 <li key={food.id}>
-                  <strong>{amount(food)}</strong> {food.name}
+                  <strong>{amount(food)}</strong> <span>{food.name}</span>
                 </li>
               ))}
             </ul>

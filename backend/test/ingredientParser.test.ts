@@ -113,6 +113,20 @@ describe("categorize", () => {
     expect(categorize("ricotta")).toBe("Dairy");
   });
 
+  test("knows roots, sage, chuck and turmeric", () => {
+    for (const name of ["cauliflower", "palsternackor", "parsnip", "rödbetor", "jordärtskockor", "färsk salvia", "fresh sage"]) expect(categorize(name)).toBe("Produce");
+    expect(categorize("högrev")).toBe("Meat & Fish");
+    expect(categorize("ground turmeric")).toBe("Pantry");
+    expect(categorize("gurkmeja")).toBe("Pantry");
+    expect(categorize("sausages")).toBe("Meat & Fish");
+  });
+
+  test("knows dried herbs, stock and things only named after a food", () => {
+    for (const name of ["torkad basilika", "dried sage", "svampbuljong", "chicken stock", "prawn crackers"]) expect(categorize(name)).toBe("Pantry");
+    expect(categorize("färsk eller torkad basilika")).toBe("Produce");
+    expect(categorize("disksvamp")).toBe("Other");
+  });
+
   it("falls back to Other", () => {
     expect(categorize("unobtainium")).toBe("Other");
   });

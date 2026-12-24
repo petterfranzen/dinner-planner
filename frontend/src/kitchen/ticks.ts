@@ -170,6 +170,9 @@ export function useSending(): void {
   }, []);
 }
 
+/** Whether something tapped here never got to the server. */
+export const somethingWaits = () => read(WAITING, NONE).length > 0;
+
 /** Before signing out or moving: a last try, but nobody waits long for it. */
 export async function sendLast(): Promise<void> {
   adopt();

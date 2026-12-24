@@ -3,7 +3,7 @@ import { categorize, parseIngredientLine } from "../../backend/src/services/ingr
 import type { ShoppingListItem } from "../src/types";
 import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
-import { splitLeftovers, stepsOf } from "../src/lib/text";
+import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
 import { findTimes, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "../src/starters";
 
@@ -15,6 +15,20 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
     // Whatever was stored when the recipe was saved.
     for (const category of ["Dairy", "Meat & Fish", "Other"]) expect(toRows([{ name, category, quantity: 1, unit: null } satisfies ShoppingListItem])[0].aisle, name).toBe(aisle);
   }
+});
+
+test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
+  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other" };
+  for (const [name, aisle] of Object.entries(foods)) {
+    expect(categorize(name), name).toBe(aisle);
+    expect(guessAisle(name), name).toBe(aisle);
+    expect(toRows([{ name, category: "Other", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
+  }
+});
+
+test("what is fresh stays with the fresh things", () => {
+  for (const [name, aisle] of Object.entries({ "färsk eller torkad basilika": "Produce", basilika: "Produce", svamp: "Produce", prawns: "Meat & Fish", kyckling: "Meat & Fish" }))
+    for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
 });
 
 test("only what must be frozen is in the freezer", () => {
@@ -33,6 +47,12 @@ test("an ingredient line is read as the server reads it", () => {
     const { quantity, unit, name } = parseIngredientLine(line);
     expect(parseLine(line), line).toMatchObject({ quantity, unit, name });
   }
+});
+
+test("a number stays with its unit, and nothing else changes", () => {
+  expect(keepUnits("Koka 1½ dl ris i 18 minuter på 200 °C, 2 till 3 timmar")).toBe("Koka 1½\u00a0dl ris i 18\u00a0minuter på 200\u00a0°C, 2 till 3\u00a0timmar");
+  for (const same of ["4 små lökar", "2 lökar", "3 minimajs", "2 hela ägg", "Steg 2 och 3"]) expect(keepUnits(same)).toBe(same);
+  expect(findTimes(keepUnits("i 18 minuter"))).toEqual(findTimes("i 18 minuter"));
 });
 
 test("amounts read as a cook writes them", () => {

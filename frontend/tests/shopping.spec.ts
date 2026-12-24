@@ -194,7 +194,8 @@ test("a tap that is still on its way when the person joins doesn't land in the n
   });
   await page.getByRole("button", { name: "Join the household" }).click();
   await page.clock.runFor(4_500);
-  await expect(page.getByText("You now plan together with Alex Prov and Mika.")).toBeVisible();
+  // The household changed before the tap got through, so it is lost, and it says so.
+  await expect(page.getByText("You now plan together with Alex Prov and Mika. Changes that were waiting for the old shopping list were not saved.")).toBeVisible();
   letGo();
   await expect.poll(() => arrived).toEqual([{ status: 409, household: 1 }]);
   await page.goto("/shopping");

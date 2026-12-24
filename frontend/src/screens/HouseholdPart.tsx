@@ -47,9 +47,9 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
     });
   const go = () =>
     run(async () => {
-      const { recipesCopied } = await leave(tooMany > 0);
+      const { recipesCopied, lost } = await leave(tooMany > 0);
       onLeft();
-      toast(`You plan on your own again.${recipesCopied > 0 ? ` ${count(recipesCopied, "recipe")} came along.` : ""}`);
+      toast(`You plan on your own again.${recipesCopied > 0 ? ` ${count(recipesCopied, "recipe")} came along.` : ""}${lost}`);
     });
   const copy = (url: string) =>
     navigator.clipboard.writeText(url).then(
