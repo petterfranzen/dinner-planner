@@ -21,6 +21,10 @@ The interface is described in [docs/redesign.md](docs/redesign.md).
      you check and save yourself; until then it is kept as an unsaved recipe in
      your browser. It reads Swedish and
      English pages. A page's source or its JSON-LD works too.
+   - **From a file** with many recipes, photos included: "Add many from a file".
+     See [Many recipes from a file](#many-recipes-from-a-file).
+
+   Nothing is saved until you have checked it and pressed Save.
 
    Import from a link works by reading the `schema.org/Recipe` JSON-LD block those pages already embed
    for search engines and recipe apps (the same mechanism apps like
@@ -126,8 +130,8 @@ a non-Docker run).
 - `IMPORT_RATE_LIMIT_MAX` — how many `POST /api/recipes/import` calls one
   user may make per window (a signed-in request is counted per user, an
   anonymous one per client IP). Default `10`.
-  Reading a pasted recipe (`POST /api/recipes/draft`) has its own count, three
-  times as high.
+  Reading a pasted recipe (`POST /api/recipes/draft` with `text`) has its own
+  count, three times as high; reading a link there (`url`) counts as an import.
 - `IMPORT_RATE_LIMIT_WINDOW_MS` — the rate-limit window, in milliseconds.
   Default `900000` (15 minutes). Exceeding the limit returns `429`.
 - `SIGNIN_RATE_LIMIT_MAX` / `SIGNIN_RATE_LIMIT_WINDOW_MS` — the same cap on
@@ -163,6 +167,39 @@ a non-Docker run).
   far larger than anything the app should store.
 - `CLAIM_LEGACY_DATA_FOR` — `<provider>:<subject>` naming the user who adopts
   the pre-existing rows on sign-in; see [Per-user data](#per-user-data).
+
+### Many recipes from a file
+
+"Add recipe" has "Add many from a file". The browser reads the file, shows every
+recipe with its photo, and saves the ticked ones to the signed-in person's own
+household. The file is JSON, at most 150 MB and 500 recipes:
+
+```json
+{
+  "format": "dinner-planner-recipes",
+  "version": 1,
+  "recipes": [
+    {
+      "title": "Exempelsoppa",
+      "servings": 4,
+      "ingredients": ["3 dl vatten", "2 morötter", "salt"],
+      "instructions": ["Koka morötterna.", "Mixa och salta."],
+      "sourceUrl": "https://example.com/exempelsoppa",
+      "photo": { "type": "image/jpeg", "data": "<base64>" }
+    }
+  ]
+}
+```
+
+`instructions` may also be one text. `sourceUrl` and `photo` can be left out. A
+photo is JPEG, PNG or WebP, and is scaled down before it is sent.
+
+Recipes are saved one at a time. Each gets a key made from its title, link,
+ingredients and method as they stand in the file, and a household holds a key only
+once. So after an interruption, choose the same file again: what was saved is left
+alone, a photo that didn't make it is added, and the rest can be saved. The usual
+limits count, among them 60 pictures in 15 minutes; when one is reached the app
+says so, and saving goes on later.
 
 **Text limits.** Everything a client can store is held to caps no real use
 reaches. A recipe, typed in or imported: title 300 characters, at most 100

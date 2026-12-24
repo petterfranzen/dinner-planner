@@ -45,7 +45,7 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 - **Two people in the shop see each other's ticks and things.** Every tap shows at once, is written down with its time, and is sent when there is a connection, from any page. The list asks for the others' every 20 seconds while it is open. The newest tap on a thing wins (`src/kitchen/ticks.ts`). A tap that waited while the person moved to another household is dropped, with a message, and doesn't land on the new household's list. Two known limits: a tap made before this browser has ever heard from the server which household it is in goes to the one the person is in when it is sent, and of two tabs tapped within the same few milliseconds one tap can be lost.
 - **Timers belong to the kitchen, not the page.** They run on outside cooking mode and through a reload, and are shown on every page (`src/kitchen/timers.ts`).
 - **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
-- **A link is still saved at once** by the server, then opened for checking with "Don't keep it".
+- **Nothing is saved unseen:** a link, a pasted page and a file of recipes are all shown as drafts first. The file is read in the browser (`src/lib/recipeFile.ts`) and saved recipe by recipe (`src/kitchen/fileImport.ts`); it goes on while you look at other pages, but not after a reload. The format is in the [README](../README.md#many-recipes-from-a-file).
 - **One household:** people invite, leave and take links back in the settings (`src/screens/HouseholdPart.tsx`). The link is `/join#<token>` (`src/screens/JoinScreen.tsx`). After the `#` it reaches no server or log; it leaves the address at once and waits in the tab during sign-in (`src/lib/invitation.ts`). Nothing is joined without a yes. Joining or leaving drops the copies in the browser and starts the page over.
 
 ## The photograph
@@ -60,13 +60,13 @@ The page is built and tested against `photo` in the [API contract](https://githu
 | `null` | the plate, and a quiet "Add a photo" |
 | a photo | the photograph, with a small link to its source if the server names one (none yet) |
 
-The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. The server does the same again for whatever it is sent. Only people in the household add photos; importing a recipe never fetches one. How they are stored is in the [README](../README.md#recipe-pictures).
+The app scales a picture to 2000 px before sending it, which also drops the place and camera written in the file. The server does the same again for whatever it is sent. Only people in the household add photos; importing from a link never fetches one. A file of recipes can bring its own. How they are stored is in the [README](../README.md#recipe-pictures).
 
 ## What comes next
 
 The server's side of each step is in the contract.
 
-1. **Release 2.** Photos are done. Still to come: import from a link as a draft, as pasting already is. Then a removed breakfast or lunch can no longer be put back with undo.
+1. **Release 2.** Photos and drafts from a link are done. Still to come: the server turns down new breakfasts and lunches, so that a removed one can no longer be put back with undo.
 2. **Release 3: one household.** Done: invitations, shared recipes, plan and pantry, and one shopping list with everyone's ticks and own items.
 3. **More starter recipes** from the server: Swedish, English classics and some from further off. Until then the six in `src/starters.ts` are used.
 
