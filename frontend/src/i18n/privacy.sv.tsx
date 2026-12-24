@@ -121,8 +121,10 @@ export const privacySv: Privacy = {
         <>
           <p>
             Servern gör varje dag en säkerhetskopia av databasen och sparar de 14 senaste, alltså ungefär två veckor. Den sparar också kopiorna den gjorde före de 5 senaste
-            uppdateringarna av appen. När du tar bort något, även bilder, försvinner det genast ur databasen, men det kan finnas kvar i en säkerhetskopia från tiden innan. Ur de
-            dagliga är det borta efter ungefär två veckor, och ur de andra efter 5 uppdateringar till.
+            uppdateringarna av appen. Om en säkerhetskopia någon gång måste läggas tillbaka sparas databasen den ersatte lika länge som de
+            dagliga från samma tid. När du tar bort något, också foton, försvinner det alltså genast ur den riktiga databasen, men det kan
+            finnas kvar i en säkerhetskopia från tiden innan. Ur dem som gjordes före en uppdatering är det borta efter 5 uppdateringar
+            till, och ur de andra efter ungefär två veckor.
           </p>
         </>
       ),
