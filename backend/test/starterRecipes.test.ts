@@ -1,0 +1,86 @@
+import { describe, expect, it } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// The starter recipes new accounts begin with. The file ships as JSON next to
+// the code, so read it from disk instead of importing it (JSON imports need
+// assertions under ESM and would tie the test to the loader).
+
+type Language = "sv" | "en";
+
+interface Dish {
+  title: string;
+  ingredients: string[];
+  steps: string[];
+}
+
+interface Recipe {
+  id: string;
+  minutes: number;
+  servings: number;
+  sv: Dish;
+  en: Dish;
+}
+
+const path = fileURLToPath(new URL("../src/starter/recipes.json", import.meta.url));
+const recipes = JSON.parse(readFileSync(path, "utf8")) as Recipe[];
+const languages: Language[] = ["sv", "en"];
+
+describe("starter recipes", () => {
+  it("ships the full starter set", () => {
+    expect(recipes.length).toBe(24);
+  });
+
+  it("gives every recipe a unique, url-safe id", () => {
+    const ids = recipes.map((recipe) => recipe.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+
+  it("describes a real dinner: positive servings and minutes", () => {
+    for (const recipe of recipes) {
+      expect(recipe.servings).toBeGreaterThan(0);
+      expect(recipe.minutes).toBeGreaterThan(0);
+    }
+  });
+
+  it("has both languages, each with a title, ingredients and steps", () => {
+    for (const recipe of recipes) {
+      for (const language of languages) {
+        const dish = recipe[language];
+        expect(dish.title.trim().length).toBeGreaterThan(0);
+        expect(dish.ingredients.length).toBeGreaterThan(0);
+        expect(dish.steps.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("lists the same number of ingredients in Swedish and English", () => {
+    for (const recipe of recipes) {
+      expect(recipe.en.ingredients.length).toBe(recipe.sv.ingredients.length);
+    }
+  });
+
+  it("gives each dish four to eight steps", () => {
+    for (const recipe of recipes) {
+      for (const language of languages) {
+        const steps = recipe[language].steps.length;
+        expect(steps).toBeGreaterThanOrEqual(4);
+        expect(steps).toBeLessThanOrEqual(8);
+      }
+    }
+  });
+
+  it("keeps every ingredient line and step non-empty", () => {
+    for (const recipe of recipes) {
+      for (const language of languages) {
+        const lines = [...recipe[language].ingredients, ...recipe[language].steps];
+        for (const line of lines) {
+          expect(line.trim().length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+});
