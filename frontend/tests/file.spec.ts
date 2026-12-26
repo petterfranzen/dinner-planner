@@ -69,17 +69,49 @@ test("saving that is cut off goes on where it stopped", async ({ page, server })
   await expect(card(page, "Morotssoppa")).toContainText("In your recipes, but without this photo.");
   expect(saves(server)).toHaveLength(1);
 
-  // The server says no more for now, and for how long.
+  // No more photos for now. The recipes are saved all the same, and it says what is left and for how long.
   await page.unroute("**/api/recipes/*/photo");
-  server.answers["PUT /api/recipes/53/photo"] = { status: 429, json: { error: "Too many requests" }, headers: { "Retry-After": "540" } };
+  server.answers["PUT /api/recipes/54/photo"] = { status: 429, json: { error: "Too many requests" }, headers: { "Retry-After": "540" } };
   await page.getByRole("button", { name: "Save 2 recipes and 1 photo" }).click();
-  await expect(page.getByRole("alert")).toContainText("Try again in 9 minutes.");
+  await expect(page.getByRole("alert")).toContainText("Only so many photos can be saved at once: 1 was saved now, and 2 are left. Try again in 9 minutes.");
+  expect(saves(server)).toHaveLength(4); // the first one was asked for again, and is there once
 
   server.answers = {};
-  await page.getByRole("button", { name: "Save 2 recipes and 1 photo" }).click();
+  await page.getByRole("button", { name: "Save 2 photos" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
   expect(server.recipes.map((r) => r.title).slice(3)).toEqual(["Morotssoppa", "Broccolisoppa", "Tomatsoppa"]);
   expect(server.recipes.slice(3).every((r) => r.photo)).toBe(true);
+});
+
+test("the file says which part of a photo the round picture shows, also for a recipe that is there already", async ({ page, server }) => {
+  const crop = { x: 0.4, y: 0.6, radius: 0.3 };
+  await page.goto("/add/file");
+  await choose(page, fileOf([{ ...SOUPS[0], photo: { ...PHOTO, crop } }, SOUPS[1], SOUPS[2]]));
+  await page.getByRole("button", { name: "Save 3 recipes" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
+  expect(photos(server).map((w) => w.query)).toEqual(["?x=0.4&y=0.6&radius=0.3", undefined, undefined]);
+
+  // Later the file knows it for all three. The last one was given another photo here meanwhile.
+  await page.route("**/api/recipes/55/photo", (route) => (route.request().method() === "GET" ? route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="100"><path fill="#00f" d="M0 0h150v100H0z"/></svg>' }) : route.fallback()));
+  await page.goto("/add/file");
+  await choose(page, fileOf(SOUPS.map((soup) => ({ ...soup, photo: { ...PHOTO, crop } }))));
+  await page.getByRole("button", { name: "Save 2 round pictures" }).click();
+  await expect(card(page, "Tomatsoppa")).toContainText("Its photo has been changed since, so its round picture stays as it is.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
+  expect(server.writes.filter((w) => w.path.endsWith("/crop"))).toEqual([expect.objectContaining({ path: "/api/recipes/54/photo/crop", body: crop })]);
+  expect(saves(server)).toHaveLength(3);
+  expect(photos(server)).toHaveLength(3);
+});
+
+test("a file can't make a recipe for a million", async ({ page, server }) => {
+  await page.goto("/add/file");
+  await choose(page, fileOf([{ ...SOUPS[0], servings: 1_000_000_000 }, { ...SOUPS[1], servings: 999 }]));
+  await expect(card(page, "Morotssoppa")).toContainText("The file says it serves more than 999, so it is 4 for now.");
+  await page.getByRole("button", { name: "Check Broccolisoppa" }).click();
+  await expect(card(page, "Broccolisoppa").getByRole("button", { name: "More servings" })).toBeDisabled();
+  await page.getByRole("button", { name: "Save 2 recipes" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
+  expect(saves(server).map((w) => w.body.servings)).toEqual([4, 999]);
 });
 
 test("one that can't be saved doesn't hold up the others", async ({ page, server }) => {
@@ -196,4 +228,19 @@ for (const size of SIZES)
     await expectNoSidewaysScroll(page);
     await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
     await expectNoSidewaysScroll(page);
+  });
+
+for (const size of [{ width: 390, height: 844 }, { width: 320, height: 700 }])
+  test(`why saving stopped doesn't cover the list with large text, ${size.width} wide`, async ({ page, server }) => {
+    await page.setViewportSize(size);
+    await page.goto("/add/file");
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    await choose(page, fileOf(SOUPS));
+    server.answers["PUT /api/recipes/53/photo"] = { status: 429, json: { error: "Too many requests" }, headers: { "Retry-After": "540" } };
+    await page.getByRole("button", { name: "Save 3 recipes" }).click();
+    await expect(page.getByRole("alert")).toBeInViewport();
+    await card(page, "Morotssoppa").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    // However far the list is scrolled, the bar leaves at least half of the screen to it.
+    const free = await page.locator(".edit-foot").evaluate((el) => Math.min(innerHeight, Math.max(0, el.getBoundingClientRect().top)));
+    expect(free).toBeGreaterThan(size.height / 2);
   });

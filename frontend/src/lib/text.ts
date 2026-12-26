@@ -4,6 +4,9 @@ export const langOf = (text: string): "sv" | "en" =>
 
 export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** As many as a recipe can be for: the same limit as the server's. */
+export const MOST_SERVINGS = 999;
+
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const UNIT = "sek(?:und|under)?|sec(?:onds?|s)?|min(?:ut|uter|utes?|s)?|tim(?:me|mar)?|h(?:ours?|rs?)?|grader|degrees|°C?|[kmh]?g|[dcm]?l|msk|tsk|krm|tbsp|tsp|cups?|oz|lbs?|[cm]m";

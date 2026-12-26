@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import sharp from "sharp";
 import { Browser, post, put } from "./browser.js";
 import { CLIENT_ID, CLIENT_SECRET, startFakeProvider } from "./fakeProvider.js";
-import { pictureFromUpload } from "../src/services/pictureProcess.js";
+import { dishFromPhoto, pictureFromUpload } from "../src/services/pictureProcess.js";
 
 jest.setTimeout(30_000); // each picture starts a process, here through tsx
 
@@ -93,6 +93,7 @@ describe("a recipe's picture", () => {
     expect(photo).toEqual({
       small: expect.stringMatching(new RegExp(`^/api/recipes/${id}/photo/[\\w-]{22}/small$`)),
       large: expect.stringMatching(/\/large$/),
+      cropped: false,
       width: 800,
       height: 1600,
       credit: null,
@@ -219,6 +220,112 @@ describe("a recipe's picture", () => {
   });
 });
 
+const DISH_ROOM = 80 * 1024; // what photos.ts keeps free for a dish that isn't painted yet
+
+describe("the painted dish", () => {
+  let paintDishes: typeof import("../src/dishes.js").paintDishes;
+  beforeAll(async () => ({ paintDishes } = await import("../src/dishes.js")));
+  const photoOf = async (who: Browser, id: number) => (await who.json(`/api/recipes/${id}`)).photo;
+  const webp = (color: string) =>
+    sharp({ create: { width: 8, height: 8, channels: 3, background: color } }).webp({ lossless: true }).toBuffer();
+  const crop = { x: 0.5, y: 0.25, radius: 0.2 };
+
+  it("is made from the photo, for the household only, and goes with it", async () => {
+    const [anna, bo] = [await person("Anna"), await person("Bo")];
+    const { id } = await add(anna, "Soup");
+    await upload(anna, id, jpeg);
+    expect(await photoOf(anna, id)).not.toHaveProperty("dish"); // not made yet
+    expect(await paintDishes()).toBe(true);
+    const { dish } = await photoOf(anna, id);
+    expect((await anna.json("/api/recipes"))[0].photo.dish).toBe(dish);
+    const got = await anna.fetch(dish);
+    expect([got.status, got.headers.get("cache-control")]).toEqual([200, "private, max-age=31536000, immutable"]);
+    expect(await sharp(await fileOf(got)).metadata()).toMatchObject({ format: "webp", width: 560, height: 560 });
+    expect((await bo.fetch(dish)).status).toBe(404);
+    await anna.fetch(`/api/recipes/${id}/photo`, { method: "DELETE" });
+    expect([(await anna.fetch(dish)).status, count("dish")]).toEqual([404, 0]);
+  });
+
+  it("follows the part that is shown, and leaves none behind", async () => {
+    const anna = await person("Anna");
+    const { id } = await add(anna, "Soup");
+    const res = await anna.fetch(`/api/recipes/${id}/photo?x=0.5&y=0.25&radius=0.2`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: new Uint8Array(jpeg) });
+    expect(await res.json()).toMatchObject({ cropped: true });
+    const asked: unknown[] = [];
+    const paint = async (_photo: Buffer, part: unknown) => (asked.push(part), webp(asked.length === 1 ? "red" : "blue"));
+    await paintDishes(paint);
+    const first = (await photoOf(anna, id)).dish;
+    const moved = await anna.fetch(`/api/recipes/${id}/photo/crop`, put({ x: 0.4, y: 0.4, radius: 0.3 }));
+    expect([moved.status, await moved.json()]).toEqual([200, expect.not.objectContaining({ dish: expect.anything() })]);
+    await paintDishes(paint);
+    await paintDishes(paint); // nothing left to do
+    expect(asked).toEqual([crop, { x: 0.4, y: 0.4, radius: 0.3 }]);
+    expect((await photoOf(anna, id)).dish).not.toBe(first);
+    expect([(await anna.fetch(first)).status, count("dish")]).toEqual([404, 1]);
+
+    for (const bad of [{ ...crop, radius: 0 }, { ...crop, radius: 0.6 }, { ...crop, x: -1 }, { ...crop, y: "0.5" }, { x: 0.5 }, []]) {
+      expect((await anna.fetch(`/api/recipes/${id}/photo/crop`, put(bad))).status).toBe(400);
+    }
+    for (const bad of ["x=0.5", "x=&y=0.5&radius=0.3", "x=0.5&y=%20&radius=0.3", "x=a&y=0&radius=0.1", "x=0.5&y=0.5&radius=2"]) {
+      expect((await anna.fetch(`/api/recipes/${id}/photo?${bad}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: new Uint8Array(jpeg) })).status).toBe(400);
+    }
+    const bare = await add(anna, "Bare");
+    expect((await anna.fetch(`/api/recipes/${bare.id}/photo/crop`, put(crop))).status).toBe(404);
+  });
+
+  it("follows the copy of someone who leaves, made once", async () => {
+    const [anna, bo] = [await person("Anna"), await person("Bo")];
+    const { id } = await add(anna, "Soup");
+    await upload(anna, id, jpeg);
+    await anna.fetch(`/api/recipes/${id}/photo/crop`, put(crop));
+    const { token } = await anna.json("/api/household/invites", post({}));
+    await bo.fetch("/api/household/join", post({ token, bringRecipes: false }));
+    await bo.fetch("/api/household/leave", post({}));
+    let times = 0;
+    await paintDishes(async () => (times++, webp("red")));
+    const [copy] = await bo.json("/api/recipes");
+    expect(copy.photo.cropped).toBe(true);
+    expect([(await bo.fetch(copy.photo.dish)).status, times]).toEqual([200, 1]);
+  });
+
+  it("may fail, or have to wait, without harm to the photo or the others", async () => {
+    const anna = await person("Anna");
+    const [soup, pie] = [await add(anna, "Soup"), await add(anna, "Pie")];
+    await upload(anna, soup.id, await noise(300, 300).jpeg().toBuffer());
+    await upload(anna, pie.id, jpeg);
+    const { RecipeImportError } = await import("../src/services/recipePage.js");
+    const busy = async () => Promise.reject(new RecipeImportError("Busy", 503));
+    expect(await paintDishes(busy)).toBe(false);
+    expect(count("dish")).toBe(0);
+
+    const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    let first = true;
+    const paint = async () => (first ? ((first = false), Promise.reject(new Error("no"))) : webp("red"));
+    expect(await paintDishes(paint)).toBe(true);
+    quiet.mockRestore();
+    expect(await photoOf(anna, pie.id)).toMatchObject({ dish: null, width: 800 });
+    expect((await photoOf(anna, soup.id)).dish).toEqual(expect.any(String));
+  });
+
+  it("is counted, and isn't made when the server is full", async () => {
+    const anna = await person("Anna");
+    const [soup, pie] = [await add(anna, "Soup"), await add(anna, "Pie")];
+    await upload(anna, soup.id, jpeg);
+    const stored = db.prepare("SELECT bytes FROM photo").pluck().get() as number;
+    process.env.MAX_PHOTO_BYTES_TOTAL = String(stored + 10);
+    await paintDishes(() => webp("red"));
+    expect(count("dish")).toBe(0);
+    delete process.env.MAX_PHOTO_BYTES_TOTAL;
+    await paintDishes(async () => Buffer.concat([await webp("red"), Buffer.alloc(100_000)]));
+    const another = await flat(500, 500).jpeg().toBuffer();
+    for (const name of CAPS) {
+      process.env[name] = String(stored + DISH_ROOM + 50_000); // enough, but for the dish
+      expect((await upload(anna, pie.id, another)).status).toBe(429);
+      delete process.env[name];
+    }
+  });
+});
+
 describe("a picture that is refused", () => {
   let anna: Browser;
   let id = 0;
@@ -278,7 +385,7 @@ describe("a picture that is refused", () => {
     const other = await add(bo, "Pie");
     expect((await upload(anna, id, jpeg)).status).toBe(200);
     const stored = db.prepare("SELECT bytes FROM photo").pluck().get() as number;
-    process.env.MAX_PHOTO_BYTES_PER_HOUSEHOLD = String(stored + 10);
+    process.env.MAX_PHOTO_BYTES_PER_HOUSEHOLD = String(stored + DISH_ROOM + 10);
     expect((await upload(anna, id, jpeg)).status).toBe(200); // in place of itself
     const second = await add(anna, "Second");
     expect((await upload(anna, second.id, await flat(500, 500).jpeg().toBuffer())).status).toBe(429);
@@ -340,6 +447,8 @@ const built = new URL("../dist/services/pictureProcess.js", import.meta.url);
   it("works, and cannot read the server's data", async () => {
     const run = (await import(built.href)) as { pictureFromUpload: typeof pictureFromUpload };
     expect(await run.pictureFromUpload(Readable.from([jpeg]), 1)).toMatchObject({ width: 800, height: 1600 });
+    const dish = await (run as unknown as { dishFromPhoto: typeof dishFromPhoto }).dishFromPhoto(await flat(700, 500).webp().toBuffer(), null);
+    expect(await sharp(dish).metadata()).toMatchObject({ width: 560, height: 560 });
     const dir = fs.mkdtempSync(new URL("../dist/", import.meta.url).pathname);
     const nosy = path.join(dir, "nosy.mjs");
     fs.writeFileSync(

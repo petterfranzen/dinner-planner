@@ -84,6 +84,14 @@ function sprig(r: Rng, colour: string): string {
 const slab = (w: number, h: number, bend = 0.3) =>
   `M${-w / 2} ${n(-h * 0.2)}C${-w / 2} ${-h / 2} ${-w * bend} ${-h / 2} 0 ${-h / 2}C${w * 0.35} ${-h / 2} ${w / 2} ${n(-h * 0.35)} ${w / 2} ${n(h * 0.05)}C${w / 2} ${n(h * 0.4)} ${w * 0.3} ${h / 2} 0 ${h / 2}C${-w * 0.35} ${h / 2} ${-w / 2} ${n(h * 0.35)} ${-w / 2} ${n(-h * 0.2)}Z`;
 
+/** A cube seen a little from above. */
+const cube = (side: string, front: string, top: string, seared = "") =>
+  path("M-24 -12L6 -24 26 -8V14L-2 27 -24 10Z", side) + path("M-24 -12L-2 3V27L-24 10Z", front) + path("M-24 -12L6 -24 26 -8 -2 3Z", top) + (seared && line("M-15 -11L5 -19M-4 -5L15 -13", seared, 3.4));
+
+const legume = (fill: string, shine: string) => () => path("M-13 2C-15 -8 -6 -11 0 -7C6 -11 15 -8 13 2C11 11 -11 11 -13 2Z", fill) + line("M-7 -4Q-4 -7 0 -4", shine, 2.4);
+
+const chopped = path(slab(84, 60), "#b87a3c", 'transform="translate(0 4)"') + path(slab(84, 57), "#f6e2c0") + path(slab(70, 44), "#dc9c66") + line("M-20 -11L-9 12M-3 -14L9 14M15 -12L24 8", "#a9622c", 4.2);
+
 export const PIECES = {
   salmon: {
     size: 78, pack: 0.8, max: 2, bundle: true,
@@ -123,6 +131,26 @@ export const PIECES = {
     size: 58, pack: 0.8, max: 4, bundle: true,
     draw: () => path(slab(80, 46), "#4c2518") + path(slab(67, 34), "#b5524a") + path(slab(48, 20), "#d4766a"),
   },
+  stewbeef: {
+    size: 38, pack: 0.9, max: 7,
+    draw: (r) => path(blob(r, 23, 0.14, 6), "#4c2518") + path(blob(r, 19, 0.14, 6), "#7d4028", 'transform="translate(-1 -2.5)"') + line("M-9 -5L7 -8M-7 4L9 1", "#a8623f", 3),
+  },
+  mince: {
+    size: 26, pack: 0.72, max: 24,
+    draw: (r) => path(blob(r, 13, 0.24, 7), pick(r, ["#6b3a22", "#7f482b", "#935a37"])) + circle(-3, -3, 3.4, "#b67a50"),
+  },
+  kebab: {
+    size: 44, pack: 0.66, max: 11,
+    draw: (r) => {
+      const w = 50 + r() * 16;
+      return path(slab(w, 25, 0.1), "#74391f") + path(slab(w - 7, 17, 0.1), pick(r, ["#a9623a", "#bb7447"]), 'transform="translate(-1 -2)"') + line(`M${n(-w * 0.3)} -4L${n(w * 0.22)} -6M-8 4L${n(w * 0.3)} 2`, "#d39a68", 2.6);
+    },
+  },
+  chop: {
+    size: 84, pack: 0.82, max: 2,
+    draw: () => line("M30 -14Q48 -34 64 -36", "#fbf1dc", 12) + circle(65, -37, 8, "#fbf1dc") + chopped,
+  },
+  pork: { size: 62, pack: 0.84, max: 4, draw: () => chopped },
   sausage: {
     size: 34, pack: 0.95, max: 9,
     draw: (r) => `<rect x="-24" y="-9" width="48" height="18" rx="8" fill="#b8493a"/><rect x="-24" y="-9" width="48" height="13" rx="6.5" fill="${pick(r, ["#e07a63", "#e58a70"])}"/>`,
@@ -135,6 +163,12 @@ export const PIECES = {
   halloumi: {
     size: 56, pack: 0.86, max: 5,
     draw: () => '<rect x="-32" y="-19" width="64" height="42" rx="7" fill="#c98d2f"/><rect x="-32" y="-23" width="64" height="41" rx="7" fill="#f7dc93"/>' + line("M-19 -14L-9 11M-3 -15L7 12M13 -14L22 10", "#b87a22", 5),
+  },
+  tofu: { size: 42, pack: 0.95, max: 8, draw: () => cube("#d9b77c", "#e9cf9b", "#fff6e2", "#dcb478") },
+  paneer: { size: 42, pack: 0.95, max: 8, draw: () => cube("#cf8126", "#f0b14d", "#ffe7a6", "#c8761f") },
+  gnocchi: {
+    size: 34, pack: 0.92, max: 14,
+    draw: () => path("M-21 0C-21 -13 -9 -14 0 -14C9 -14 21 -13 21 0C21 13 9 14 0 14C-9 14 -21 13 -21 0Z", "#dba94f") + path("M-19 -2C-19 -13 -8 -14 0 -14C8 -14 19 -13 19 -2C19 9 8 10 0 10C-8 10 -19 9 -19 -2Z", "#fbe2a0") + line("M-10 -10Q-6 -2 -10 6M0 -11Q4 -2 0 7M10 -10Q14 -2 10 6", "#d9a748", 2.8),
   },
   egg: {
     size: 48, pack: 1, max: 3,
@@ -177,6 +211,9 @@ export const PIECES = {
     },
   },
   blackbean: { size: 22, pack: 0.9, max: 24, draw: () => ellipse(0, 0, 12.5, 8.5, "#2c1f2a") + line("M-5 -3Q0 -6 5 -3", "#8f7f91", 2.4) },
+  kidney: { size: 23, pack: 0.9, max: 22, draw: legume("#8c2433", "#dd8790") },
+  whitebean: { size: 23, pack: 0.9, max: 22, draw: legume("#f1e2bf", "#fffaf0") },
+  chickpea: { size: 20, pack: 0.93, max: 26, draw: (r) => path(blob(r, 10.5, 0.06), "#d9a857") + circle(-2, -2.5, 5, "#f2cf8a") + line("M4 6L7 9", "#b27f35", 3) },
   lentil: { size: 17, pack: 0.95, max: 26, draw: (r) => circle(0, 0, 7.5, pick(r, ["#d9642b", "#ec8a3e", "#c9531f"])) },
   pea: { size: 18, pack: 0.92, max: 34, draw: (r) => circle(0, 0, 9, pick(r, ["#7ba23b", "#8db54a"])) + line("M-3.5 -3Q-1 -5.5 2 -5", "#cfe08f", 2.2) },
   corn: { size: 17, pack: 0.92, max: 24, draw: () => '<rect x="-7" y="-7" width="14" height="14" rx="5" fill="#f3b92c"/>' },
@@ -208,6 +245,21 @@ export const PIECES = {
       path("M-7 4L7 4 11 30Q0 36 -11 30Z", "#a9c46a") +
       [[-15, 0, 14], [15, 0, 14], [0, -13, 16], [-9, -6, 13], [9, -6, 13]].map(([x, y, s]) => circle(x, y, s, "#4d7a34")).join("") +
       Array.from({ length: 9 }, () => circle(-20 + r() * 40, -23 + r() * 24, 2.7, "#86ac4e")).join(""),
+  },
+  cauliflower: {
+    size: 52, pack: 0.86, max: 6,
+    draw: (r) =>
+      path("M-7 4L7 4 11 30Q0 36 -11 30Z", "#d9e0a8") +
+      [[-15, 0, 14], [15, 0, 14], [0, -13, 16], [-9, -6, 13], [9, -6, 13]].map(([x, y, s]) => circle(x, y, s, "#f3e6c6")).join("") +
+      Array.from({ length: 10 }, () => circle(-20 + r() * 40, -23 + r() * 24, 2.7, pick(r, ["#fffaf0", "#dcc697"]))).join(""),
+  },
+  pumpkin: { size: 40, pack: 0.95, max: 8, draw: () => cube("#c65f16", "#e07a22", "#f9a648") },
+  pepper: {
+    size: 34, pack: 0.8, max: 9,
+    draw: (r) => {
+      const [dark, bright] = pick(r, [["#a8231a", "#e5452f"], ["#c98a12", "#f7c02f"], ["#a8231a", "#ea5236"]] as const);
+      return line("M-26 6Q0 -20 26 4", dark, 13) + line("M-25 3Q0 -22 25 1", bright, 7);
+    },
   },
   mushroom: {
     size: 44, pack: 0.9, max: 7,

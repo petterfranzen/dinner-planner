@@ -26,9 +26,20 @@ export interface Recipe {
   photo?: Photo | null;
 }
 
+/** A circle in a photo: its centre as a part of the width and height, its radius as a part of the shorter side (0.5 is the largest). */
+export interface Crop {
+  x: number;
+  y: number;
+  radius: number;
+}
+
 export interface Photo {
   small: string;
   large: string;
+  /** The painted, square version that is shown round. null = it couldn't be made; absent = it is being made. */
+  dish?: string | null;
+  /** Whether someone said which part of the photo the painted one shows. Absent = the server doesn't paint. */
+  cropped?: boolean;
   /** Of the large one. */
   width: number;
   height: number;

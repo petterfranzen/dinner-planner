@@ -70,6 +70,8 @@ legend { padding: 0; }
 .wash[data-stroke="2"] { mask-image: url("../art/wash-2.webp"); -webkit-mask-image: url("../art/wash-2.webp"); }
 .wash[data-stroke="3"] { mask-image: url("../art/wash-3.webp"); -webkit-mask-image: url("../art/wash-3.webp"); }
 .plate { position: absolute; inset: 8%; width: 84%; height: 84%; display: block; }
+/* A photo of the dish, painted: round, with a thin rim like a plate's. */
+.painted { border-radius: 50%; object-fit: cover; border: max(2px, 0.16rem) solid #fff6e4; background: #fff6e4; box-shadow: 0 0.2rem 0.6rem #3a171040; }
 .initial { position: absolute; inset: 0; display: grid; place-items: center; color: #6c4e55; container-type: size; }
 .initial span { font: 400 40cqw/1 var(--serif); }
 [data-theme="dark"] .plate { filter: brightness(0.93); }

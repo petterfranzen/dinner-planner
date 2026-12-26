@@ -39,7 +39,7 @@ export function EditScreen({ id }: { id: number | null }) {
   const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
   const rows = readLines(linesOf(draft.ingredients), stored?.ingredients ?? []);
-  const plate = { title: draft.title || "New recipe", foods: rows.map((r) => r.name) };
+  const plate = { title: draft.title || "New recipe", foods: rows.map((r) => r.name), photo: stored?.photo?.dish };
   const steps = stepsOf(draft.method);
 
   async function save() {

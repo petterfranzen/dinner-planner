@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { Dish } from "../plate/render";
 import type { Ground } from "../plate/read";
 import { groundOf } from "../ui/bits";
@@ -16,7 +16,8 @@ export function useKitchen() {
   const details = useDetails();
   const lastCooked = useLastCooked();
   const [pantry] = useStored<string[]>("pantry", NO_NAMES);
-  const dish = useCallback((recipe: { id: number; title: string }): Dish => dishOf(recipe, details), [details]);
+  const photos = useMemo(() => new Map(recipes?.flatMap((r) => (r.photo?.dish ? [[r.id, r.photo.dish] as const] : []))), [recipes]);
+  const dish = useCallback((recipe: { id: number; title: string }): Dish => dishOf(recipe, details, photos), [details, photos]);
   const minutes = useCallback((id: number) => minutesOf(id, details), [details]);
   return { recipes, details, pantry, lastCooked, dish, minutes };
 }

@@ -3,6 +3,7 @@ import { Phase, setPhase } from "./phase.js";
 setPhase(Phase.StartingUp, "applying schema");
 import "./db.js"; // ensures schema is applied before routes touch it
 import { createApp } from "./app.js";
+import { startPainting } from "./dishes.js";
 import { removeOldShopping } from "./services/shoppingState.js";
 
 const app = createApp();
@@ -13,6 +14,7 @@ const port = Number(process.env.PORT ?? 4000);
 const server = app.listen(port, () => {
   console.log(`dinner-planner backend listening on :${port}`);
   setPhase(Phase.Ready, `listening on :${port}`);
+  startPainting();
 });
 
 // Compose sends SIGTERM on `stop`, and docker-monitor's control API stops
