@@ -35,13 +35,15 @@ photoFilesRouter.get(
 
 export const photoUploadRouter = Router();
 
+/** A number in the address. An empty one is none, not 0. */
+const part = (value: unknown) => (typeof value === "string" && value.trim() ? Number(value) : NaN);
 const BAD_CROP = { error: "The part to show must be x, y and radius: parts of the picture, the radius at most 0.5." };
 
 // PUT /api/recipes/:id/photo   the picture itself as the body; ?x=&y=&radius= for the part to show round
 photoUploadRouter.put("/:id/photo", async (req, res, next) => {
   if (!isTheirs(req)) return res.status(404).json(NOT_FOUND);
   const { x, y, radius } = req.query;
-  const crop = x === undefined && y === undefined && radius === undefined ? null : readCrop({ x: Number(x), y: Number(y), radius: Number(radius) });
+  const crop = x === undefined && y === undefined && radius === undefined ? null : readCrop({ x: part(x), y: part(y), radius: part(radius) });
   if (crop === undefined) return res.status(400).json(BAD_CROP);
   // The first bytes decide in the end; this answers an ordinary mistake sooner.
   if (!req.is("image/*")) return res.status(415).json({ error: "Use a JPEG, PNG or WebP picture." });

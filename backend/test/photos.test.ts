@@ -220,7 +220,7 @@ describe("a recipe's picture", () => {
   });
 });
 
-const DISH_ROOM = 40 * 1024; // what photos.ts keeps free for a dish that isn't painted yet
+const DISH_ROOM = 80 * 1024; // what photos.ts keeps free for a dish that isn't painted yet
 
 describe("the painted dish", () => {
   let paintDishes: typeof import("../src/dishes.js").paintDishes;
@@ -266,7 +266,7 @@ describe("the painted dish", () => {
     for (const bad of [{ ...crop, radius: 0 }, { ...crop, radius: 0.6 }, { ...crop, x: -1 }, { ...crop, y: "0.5" }, { x: 0.5 }, []]) {
       expect((await anna.fetch(`/api/recipes/${id}/photo/crop`, put(bad))).status).toBe(400);
     }
-    for (const bad of ["x=0.5", "x=a&y=0&radius=0.1", "x=0.5&y=0.5&radius=2"]) {
+    for (const bad of ["x=0.5", "x=&y=0.5&radius=0.3", "x=0.5&y=%20&radius=0.3", "x=a&y=0&radius=0.1", "x=0.5&y=0.5&radius=2"]) {
       expect((await anna.fetch(`/api/recipes/${id}/photo?${bad}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: new Uint8Array(jpeg) })).status).toBe(400);
     }
     const bare = await add(anna, "Bare");

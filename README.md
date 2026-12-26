@@ -379,10 +379,11 @@ a recipe never fetches one.
   access to the database.
 - **What is kept:** two new WebP files, at most 480 and 1600 pixels. The original isn't, nor is
   anything written in it, such as the place, time and camera.
-- **The painted picture:** a third WebP file, 560 pixels, made from the photo by the same kind of
-  process after the upload is answered (table `dish`). It has the same access checks, counts in
-  the same caps and goes with the photo. If it can't be made, the app shows the drawn plate.
-  `PUT /api/recipes/:id/photo/crop` says which circle of the photo it shows.
+- **The painted picture:** a third WebP file, 560 pixels (45 to 76 kB for real recipe cards), made
+  from the photo by the same kind of process after the upload is answered (table `dish`). It has
+  the same access checks, counts in the same caps and goes with the photo. If it can't be made,
+  the app shows the drawn plate. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
+  it shows.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the

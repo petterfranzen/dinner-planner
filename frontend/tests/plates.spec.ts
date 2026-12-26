@@ -54,6 +54,31 @@ test("without its main thing a dish gets its initial, not a nearly empty plate",
   expect(readServing("Pad thai", ["rice noodles"]).base).toBe("pasta");
 });
 
+test("a flavouring named after a food there is no drawing of isn't what the dish is", () => {
+  const dishes: [string, string[], string[], string][] = [
+    ["Svamprisotto", ["risottoris", "champinjoner"], ["kalvfond", "vilt- eller kalvfond", "ankfett", "hummerfond", "2 msk koncentrerad kalvfond"], "mushroom"],
+    ["Mushroom risotto", ["risotto rice", "mushrooms"], ["veal stock", "veal or chicken stock", "veal demi-glace", "lobster stock", "ham hock stock"], "mushroom"],
+    ["Potatisgratäng", ["potatis", "grädde"], ["kalvfond", "fond (kalv)", "kalvbuljongtärning", "buljongtärning kalv"], "potato"],
+    ["Roast potatoes", ["potatoes"], ["duck fat", "goose fat", "duck fat or butter"], "potato"],
+    ["Ugnsrostade grönsaker", ["morot", "broccoli"], ["kalvfond", "hamburgerdressing"], "carrot"],
+    ["Roasted vegetables", ["carrots", "broccoli"], ["veal stock", "celery ribs", "burger sauce"], "carrot"],
+    ["Friterad ost med hjortron", ["ost"], ["hjortron"], "cheese"],
+  ];
+  for (const [title, foods, flavours, main] of dishes) {
+    for (const flavour of flavours) {
+      const serving = readServing(title, [...foods, flavour]);
+      expect(serving.missing, `${title}, ${flavour}`).toBe(false);
+      expect(serving, `${title}, ${flavour}`).toEqual(readServing(title, foods));
+      expect(serving.food).toContain(main);
+    }
+  }
+  const mains = ["kalv", "kalvytterfilé", "kalvschnitzel", "hjortstek", "älgfärs", "ankbröst", "rökt skinka", "hummer", "hamburgare", "veal", "duck breasts", "duck legs in duck fat", "venison", "lobster tails", "smoked ham", "short ribs", "burgers", "tuna"];
+  for (const main of mains) {
+    expect(readServing("Middag", ["potatis", main]).missing, main).toBe(true);
+    expect(readServing(`${main} med potatis`, ["potatis", "kalvfond"]).missing, main).toBe(true);
+  }
+});
+
 test("each food is drawn as itself, and not as its nearest neighbour", () => {
   const right: [string, string[], string[], string[]][] = [
     // title, ingredients, what is there, what isn't

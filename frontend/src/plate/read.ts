@@ -27,16 +27,46 @@ const PLAIN: [RegExp, string][] = [
   [/(?:nöt|bland|fläsk|lamm|kalv|kött|kyckling|vego|soja)färs(?=$|[^a-zåäö])|(?:beef|pork|lamb|veal|chicken|turkey|meat) mince|minced? (?:beef|pork|lamb|veal|chicken|turkey|meat)|ground (?:beef|pork|lamb|veal|chicken|turkey|meat)/g, "mince"],
   [/sötpotatis|sweet potato(?:es)?/g, "pumpa"],
   [/bifftomat/g, "tomat"],
-  [/(?:beef|pork|chicken|fish|kyckling|fisk|ox|kött|nöt)[ -]?(?:stock|broth|buljong|fond)/g, ""],
   [/lammkotlett(?:er)?|lamb chops?/g, "kotlett"],
   [/(halloumi|paneer|tofu)(?:ost| cheese)/g, "$1"],
   [/lemon wedges/g, "lemon"],
   [/bläckfisk|tonfisk|fiskpinn\w*|fish ?(?:fingers?|cakes?)/g, ""],
 ];
-const plainly = (name: string) => PLAIN.reduce((text, [words, plain]) => text.replace(words, plain), name.toLowerCase());
+const plainly = (name: string) => PLAIN.reduce((text, [words, plain]) => text.replace(words, plain), without(name.toLowerCase(), STOCKS));
 
-/** Main things there is no drawing of. A dish of one of them gets its initial. */
-const UNKNOWN = /schnitzel|skinka|\bham\b|bläckfisk|squid|octopus|calamari|mussel|musslor|scallop|tonfisk|\btuna\b|krabba|\bcrabs?\b|hummer\b|lobster|\bkalv(?!färs)|\bveal\b(?! mince)|\bank(?:a|bröst|lår)\b|\bduck\b|venison|(?:^|[^a-zåäö])älg|hjort|renskav|seitan|tempeh|quorn|revben|\bribs\b|pulled pork|burg(?:er|are)|köttfärslimpa|meat ?loaf|dumpling|gyoza|sushi|kålpudding|\blever\b|\bliver\b|fiskpinn|fish ?(?:finger|cake)/;
+const EDGE = "(?![a-zåäöé])";
+const ANIMAL =
+  "kalv|ank|and|gås|vilt|hummer|skaldjurs?|kräft|räk|mussel|krabb|höns|kyckling|kalkon|fisk|ox|nöt|kött|lamm|fläsk|skink|bacon|veal|duck|goose|game|venison|lobster|crab|shellfish|seafood|mussel|shrimp|prawn|fish|chicken|turkey|poultry|beef|pork|ham(?: hock| bone)?|meat|lamb";
+const STOCK =
+  "fond(?!ue)[a-zåäö]*|buljong[a-zåäö]*|spad|sky|fett|flott|ister|talg|(?:bone )?broth|stock|bouillon|consommé|consomme|demi[- ]glace|jus|gravy|fat|drippings?|lard|tallow|suet";
+/** Only taste, whatever it is made from: "kalvfond", "veal or chicken stock", "fond (kalv)". */
+const STOCKS: RegExp[] = [
+  new RegExp(`(?<![a-zåäöé])(?:(?:${ANIMAL})(?:- (?:eller|och)|,? (?:eller|or)|\\/) ?)?(?:${ANIMAL})[ -]?(?:${STOCK})(?: (?:cubes?|pots?|powder))?${EDGE}`, "g"),
+  new RegExp(`(?<![a-zåäöé])(?:(?:${STOCK}) ?[,(:] ?|(?:fond|buljong)[a-zåäö]* )(?:${ANIMAL})${EDGE}\\)?`, "g"),
+];
+/** What is named after a food there is no drawing of, and only goes with it: "burger buns", "sushi rice". */
+const NAMED_AFTER = new RegExp(
+  `(?<![a-zåäöé])(?:hamburgar|hamburger|burgar|burger|sushi|gyoza|dumpling|schnitzel|ribs?|tuna|tonfisk|skink|ham|duck|ank|crab|krabb|lobster|hummer|mussel|oyster)[ -]?(?:sås|sauce|dressing|krydda|kryddning|seasoning|spices?(?: mix)?|rub|bröd|buns?|ost|cheese|gurka|relish|ris|rice|ättika|vinäger|vinegar|ingefära|ginger|wrappers?|eggs?)${EDGE}`,
+  "g",
+);
+const without = (text: string, all: RegExp[]) => all.reduce((rest, words) => rest.replace(words, " "), text);
+
+/** Main things there is no drawing of, as whole words. A dish of one of them gets its initial. */
+const UNKNOWN = new RegExp(
+  [
+    // Swedish names are often one word: "kalvschnitzel", "rökskinka", "ankbröst".
+    "[a-zåäö]*(?:schnitzel|schnitzlar|skinka|skinkor|skinkstek|bläckfisk|tonfisk|musslor|revben|revbensspjäll|fiskpinnar|fiskpinne|dumplings?|gyoza|burgare|burger|burgers)",
+    "skink(?:bitar|strimlor|tärningar|skivor)",
+    "squids?|octopus|calamari|mussels?|scallops?|tuna|crabs?(?! apple)|lobsters?|krabb(?:a|or|kött|klor)|hummer|hummrar",
+    "ham|(?<!(?:minced?|ground) )veal(?! mince)|kalv(?!färs)[a-zåäöé]*",
+    "ducks?|duckling|anka|ank(?:bröst|lår|kött|ben|filé)|vildand|venison|älg(?!gräs)[a-zåäöé]*|hjort(?!ron|horn)[a-zåäöé]*|renskav|renstek|renfilé|renkött",
+    "seitan|tempeh|quorn(?:färs|filé|bitar)?|(?<!celery )(?:spare)?ribs(?! (?:of )?celery)|pulled pork",
+    "köttfärslimpa|meat ?loaf|sushi|kålpudding|lever|liver|fish ?(?:fingers?|cakes?)",
+  ]
+    .map((words) => `(?<![a-zåäöé])(?:${words})${EDGE}`)
+    .join("|"),
+);
+const unknown = (text: string) => UNKNOWN.test(without(text.toLowerCase(), [...STOCKS, NAMED_AFTER]));
 
 /** Swedish and English words for what a piece looks like. First match per name wins. */
 const FOOD: [RegExp, PieceName][] = [
@@ -243,6 +273,6 @@ export function readServing(title: string, ingredients: string[]): Serving {
     food,
     garnish: garnish.slice(0, 2),
     ground: grounds[Math.floor(choice * grounds.length)],
-    missing: UNDRAWN.test(name) || (base === "none" && (UNKNOWN.test(name) || (UNKNOWN.test(all) && !food.some((p) => MAINS.has(p))))) || (JAM.test(name) && !/ (?:med|och|with|and|&) /.test(name)) || (base === "none" && !tray && food.every((p) => SIDES.has(p) && !inTitle.includes(p))),
+    missing: UNDRAWN.test(name) || (base === "none" && (unknown(name) || (list.some(unknown) && !food.some((p) => MAINS.has(p))))) || (JAM.test(name) && !/ (?:med|och|with|and|&) /.test(name)) || (base === "none" && !tray && food.every((p) => SIDES.has(p) && !inTitle.includes(p))),
   };
 }

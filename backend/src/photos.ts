@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { db } from "./db.js";
 import type { Crop, Picture } from "./services/pictureLimits.js";
 
-/** Bytes of pictures one user's household may keep: room for about 180. */
+/** Bytes of pictures one user's household may keep: room for about 160. */
 const HOUSEHOLD_DEFAULT = 50 * 1024 * 1024;
 
 // The backups are on the same disk and each holds the pictures too: up to 19 copies
@@ -43,8 +43,8 @@ const DISH_JOIN = "LEFT JOIN dish d ON d.photo_id = rp.photo_id AND d.crop = COA
 export const PHOTO_JOIN = `LEFT JOIN recipe_photo rp ON rp.recipe_id = r.id LEFT JOIN photo p ON p.id = rp.photo_id ${DISH_JOIN}`;
 /** Bytes a recipe's photo adds to a response. */
 export const PHOTO_BYTES = 300;
-/** Bytes kept free for a painted picture that isn't made yet. A real one is about 30 kB. */
-const DISH_ROOM = 40 * 1024;
+/** Bytes kept free for a painted picture that isn't made yet. Those of real recipe cards are 45 to 76 kB. */
+const DISH_ROOM = 80 * 1024;
 
 /** Takes the columns above out of a row and puts the photo, or null, in their place. */
 export function withPhoto<T extends PhotoRow & { id: number }>(row: T): Omit<T, keyof PhotoRow> & { photo: Photo | null } {
