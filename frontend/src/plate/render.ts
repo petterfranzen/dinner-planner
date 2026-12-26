@@ -1,30 +1,28 @@
 import { drawBarePlate, drawOut, drawPlate, isBare } from "./draw";
-import { at, PIECES, WHOLE, type Piece, type PieceName, type WholeName } from "./pieces";
+import { at, INK, PIECES, WHOLE, type Piece, type PieceName, type WholeName } from "./pieces";
 import { randomFrom, readServing, type Ground } from "./read";
 
 /**
- * Turns the flat drawings into pictures: an SVG filter lights every piece from
- * the upper left and lets it cast a shadow. They are used as images, so a page
- * with a hundred plates holds a hundred <img>, painted once, and not thousands
- * of shapes. Data URLs are what the CSP already allows for images.
+ * Turns the flat drawings into cartoons: an SVG filter gives every piece a
+ * darker shade at its lower right and an outline in ink. They are used as
+ * images, so a page with a hundred plates holds a hundred <img>, painted once,
+ * and not thousands of shapes. Data URLs are what the CSP already allows for
+ * images.
  */
-const light = (id: string, blur: number, height: number, drop: number) =>
-  `<filter id="${id}" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB">` +
-  `<feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/>` +
-  `<feDiffuseLighting in="b" surfaceScale="${height}" diffuseConstant="1.12" lighting-color="#fff" result="d"><feDistantLight azimuth="235" elevation="58"/></feDiffuseLighting>` +
-  '<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1=".82" k2=".22" result="l"/>' +
-  `<feSpecularLighting in="b" surfaceScale="${height}" specularConstant=".5" specularExponent="26" lighting-color="#fff6e0" result="s"><feDistantLight azimuth="235" elevation="50"/></feSpecularLighting>` +
-  '<feComposite in="l" in2="s" operator="arithmetic" k2="1" k3=".5"/><feComposite in2="SourceAlpha" operator="in"/>' +
-  `<feDropShadow dx="${drop * 0.5}" dy="${drop}" stdDeviation="${drop * 0.7}" flood-color="#3a1710" flood-opacity=".36"/></filter>`;
+const inked = (id: string, width: number, shade: number) =>
+  `<filter id="${id}" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">` +
+  // What the shape no longer covers when it is moved up and left is in shade.
+  `<feOffset in="SourceAlpha" dx="${-shade}" dy="${-shade * 1.12}" result="moved"/>` +
+  `<feFlood flood-color="${INK}" flood-opacity=".3"/><feComposite in2="SourceAlpha" operator="in"/><feComposite in2="moved" operator="out" result="shade"/>` +
+  // A blur cut off sharply is the shape made wider, with round corners.
+  `<feGaussianBlur in="SourceAlpha" stdDeviation="${width * 0.72}"/><feComponentTransfer result="wide"><feFuncA type="linear" slope="16" intercept="-.8"/></feComponentTransfer>` +
+  `<feFlood flood-color="${INK}"/><feComposite in2="wide" operator="in" result="ink"/>` +
+  '<feMerge><feMergeNode in="ink"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge></filter>';
 
-const fade = (id: string, inner: string, outer: string) =>
-  `<radialGradient id="${id}" cx=".38" cy=".32" r=".78"><stop stop-color="${inner}"/><stop offset="1" stop-color="${outer}"/></radialGradient>`;
 
 const DEFS =
-  "<defs>" + light("lit", 6, 7, 6) + light("big", 17, 26, 0) +
+  "<defs>" + inked("lit", 3.4, 3.6) + inked("small", 2, 2) + inked("big", 5, 9) +
   '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="11"/></filter>' +
-  fade("china", "#fffefa", "#f3eadb") + fade("well", "#f4ecdf", "#fffefa") + fade("deep", "#e6dac6", "#fbf5ea") + fade("iron", "#56505a", "#231f26") +
-  fade("red", "#ee5a3c", "#b3211a") + fade("yellow", "#fbdc55", "#e3a010") + fade("orange", "#f79a45", "#dd6717") + fade("earth", "#e6bd7c", "#b8813f") + fade("shell", "#fbe3cd", "#dfae8a") + fade("plum", "#6d3a78", "#331338") +
   "</defs>";
 
 const RIM: Record<Ground, string> = { butter: "#a86f00", sky: "#2f6385", pea: "#5c6d17", salmon: "#a8402a", lilac: "#6b4684", tomato: "#a03a20", mint: "#28704f", linen: "#7d6540" };
@@ -75,7 +73,7 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/vitlök|garlic/i, "garlic"],
   [/rödlök|red onion/i, "redonion"],
   [/lök|onion/i, "onion"],
-  [/tomat(?!pur)|tomato(?! paste)/i, "tomato"],
+  [/tomat(?!pur)|tomato(?! paste)/i, "tomato", "tomatowedge"],
   [/citron|lemon/i, "lemonhalf", "lemon"],
   [/\blime/i, "limehalf"],
   [/potati|potato/i, "potato"],
@@ -97,7 +95,13 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/timjan|thyme|dragon|rosmarin/i, "thyme"],
   [/ärtor|\bpeas?\b/i, "pea"],
   [/oliver|olives/i, "olive"],
-  [/purjo|leek|salladslök|spring onion/i, "leek"],
+  [/purjo|leek/i, "leek"],
+  [/salladslök|spring onion|scallion/i, "springonion"],
+  [/paprika(?!pulver)|bell pepper|(?:red|green|yellow) pepper/i, "pepperstrip"],
+  [/haricots|green beans|gröna bönor/i, "greenbeans"],
+  [/pak choi|bok choy|pak choy/i, "pakchoi"],
+  [/nudlar|noodle|ramen|udon/i, "noodles"],
+  [/paneer|tofu/i, "paneer"],
 ];
 
 export const looseFrom = (foods: string[]): (WholeName | PieceName)[] => [
