@@ -27,6 +27,7 @@ export interface RecipeRow {
   source_url: string | null;
   source_site: string | null;
   created_at: string;
+  import_key: string | null;
 }
 
 export interface RecipeWithIngredients extends RecipeRow {

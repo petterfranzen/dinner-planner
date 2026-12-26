@@ -13,7 +13,12 @@ CREATE TABLE IF NOT EXISTS recipe (
     instructions    TEXT NOT NULL DEFAULT '',
     source_url      TEXT,
     source_site     TEXT,
-    created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    -- For a recipe from a file of recipes: a hash of it as it was in the file, so
+    -- that importing the file again finds it, also after an edit. NULL otherwise.
+    -- Not unique: leaving a household can put two versions of one side by side.
+    -- migrate.ts adds this column to a database that predates it.
+    import_key      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS recipe_ingredient (

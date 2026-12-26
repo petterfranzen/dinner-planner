@@ -12,8 +12,9 @@ const recipe = (id: number, title: string, servings: number, ingredients: Return
   title,
   servings,
   instructions,
-  source_url: null,
-  source_site: null,
+  source_url: null as string | null,
+  source_site: null as string | null,
+  import_key: null as string | null,
   photo: undefined as Photo | null | undefined,
   ingredients: ingredients.map((i, n) => ({ id: id * 100 + n, raw_text: i.name, ...i })),
 });
@@ -25,7 +26,7 @@ export const recipes = () => [
 ];
 
 type Entry = { day_of_week: number; meal_type: string; recipe_id: number | null; servings_override: number | null; note: string | null };
-type Answer = { status?: number; json: unknown };
+type Answer = { status?: number; json: unknown; headers?: Record<string, string> };
 
 export interface Server {
   writes: { method: string; path: string; body: any }[];
@@ -45,7 +46,7 @@ export interface Server {
 }
 
 export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, width: 1500, height: 1000, credit });
-const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
+export const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
 
 export const memberOf = (name: string, provider: string, you = false) => ({ name, provider, joinedAt: "2026-10-01T10:00:00.000Z", you });
 /** Changes with the content, as the server's does. */
@@ -76,7 +77,9 @@ export async function serve(page: Page): Promise<Server> {
     if (path === "/api/auth/me") return route.fulfill(server.signedIn ? { json: server.user } : { status: 401, json: { error: "Sign in" } });
     if (path === "/api/recipes" && method === "GET") return route.fulfill({ json: server.recipes.map(({ ingredients, instructions, ...r }) => ({ ...r, ingredient_count: ingredients.length })) });
     if (path === "/api/recipes" && method === "POST") {
-      const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions) };
+      const same = body.importKey && server.recipes.find((r) => r.import_key === body.importKey);
+      if (same) return route.fulfill({ status: 200, json: same });
+      const saved = { ...recipe(50 + server.recipes.length, body.title, body.servings, body.ingredients, body.instructions), source_url: body.sourceUrl ?? null, source_site: body.sourceUrl ? new URL(body.sourceUrl).hostname.replace(/^www\./, "") : null, import_key: body.importKey ?? null, photo: server.recipes[0]?.photo === undefined ? undefined : null };
       server.recipes.push(saved);
       return route.fulfill({ status: 201, json: saved });
     }

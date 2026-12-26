@@ -300,3 +300,30 @@
   .join .loose [data-place="5"] { display: block; --w: 15rem; left: -4rem; bottom: 4%; --soft: 6px; }
   .join .loose [data-place="6"] { display: block; --w: 6rem; right: 5%; bottom: 45%; --turn: -40deg; }
 }
+
+/* Many recipes from a file */
+.file { max-width: 64rem; margin: 0 auto; }
+.file-tools { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-left: -0.4rem; }
+.file-list { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 var(--edge) 1.5rem; }
+.file-item { container-type: inline-size; border-top: 1px solid var(--line); padding: 1rem 0; }
+.file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+.file-tick, .file-done { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.6rem; }
+.file-tick { cursor: pointer; }
+.file-tick input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--action); }
+.file-photo { flex: none; width: 4.5rem; height: 4.5rem; }
+.file-photo canvas { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 1rem; background: var(--card); }
+.file-text { flex: 1 1 9rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.file-text h2 { font: 400 1.35rem/1.1 var(--serif); letter-spacing: -0.015em; hyphens: auto; overflow-wrap: break-word; }
+.file-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin: 0; padding: 1.25rem 0 0.75rem; border: 0; min-width: 0; }
+.file-edit .field { grid-template-columns: minmax(0, 1fr); }
+.file-edit .stepper { justify-self: start; }
+.file .edit-foot progress { flex: 1 1 8rem; max-width: 20rem; height: 0.6rem; accent-color: var(--action); }
+.file-wrong { width: 100%; }
+/* Under the text, not under the box to tick. */
+@container (min-width: 18em) { .file-row > .btn { margin-left: 8.65rem; } }
+@container (min-width: 32em) { .file-row > .btn { margin-left: 0; } }
+@media (min-width: 56.25em) {
+  .file-photo { width: 6rem; height: 6rem; }
+  .file-edit { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem 3rem; }
+  .file-edit .field:first-of-type { grid-column: 1 / -1; }
+}

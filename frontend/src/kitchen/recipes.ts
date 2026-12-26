@@ -48,9 +48,20 @@ export async function loadRecipe(id: number): Promise<void> {
 
 /** It is saved, whatever happens to the next request: an error now would make someone save it twice. */
 function keepSaved(saved: RecipeWithIngredients): void {
+  keepHere(saved);
+  loadRecipes().catch(() => {});
+}
+
+function keepHere(saved: RecipeWithIngredients): void {
   keep([saved]);
   write("recipes", [saved, ...read<Recipe[]>("recipes", []).filter((r) => r.id !== saved.id)]);
-  loadRecipes().catch(() => {});
+}
+
+/** Saves one of many. The list is not fetched again each time: whoever saves them does that at the end. */
+export async function addRecipe(input: RecipeInput): Promise<RecipeWithIngredients> {
+  const saved = await api.createRecipe(input);
+  keepHere(saved);
+  return saved;
 }
 
 /** Runs a change of a recipe. If someone else was first, what they made of it is kept here, to be shown. */
@@ -70,18 +81,14 @@ export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
   const now = photo ? await api.setPhoto(id, photo) : (await api.removePhoto(id), null);
   const recipe = read("details", NONE)[id];
   if (recipe) keep([{ ...recipe, photo: now }]);
+  const list = read<Recipe[] | null>("recipes", null);
+  if (list) write("recipes", list.map((r) => (r.id === id ? { ...r, photo: now } : r)));
 }
 
 export type RecipeInput = Parameters<typeof api.createRecipe>[0];
 
 export async function saveRecipe(input: RecipeInput, id: number | null): Promise<RecipeWithIngredients> {
   const saved = id === null ? await api.createRecipe(input) : await unlessChanged(api.updateRecipe(id, { ...input, version: versionOf(id) }));
-  keepSaved(saved);
-  return saved;
-}
-
-export async function importLink(url: string) {
-  const saved = await api.importRecipe(url);
   keepSaved(saved);
   return saved;
 }

@@ -4,6 +4,7 @@ import type { ShoppingListItem } from "../src/types";
 import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
+import { FORMAT, readRecipeFile } from "../src/lib/recipeFile";
 import { findTimes, inWords, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "../src/starters";
 
@@ -195,4 +196,22 @@ test("steps and times are found in Swedish and English", () => {
   expect(roughMinutes("Baka 1 h 30 min.")).toBe(95);
   expect(roughMinutes("Rör om.")).toBeNull();
   expect(splitLeftovers("Koka.\nKommentarer (3)\nGott!")).toEqual({ method: "Koka.", leftOut: "Kommentarer (3)\nGott!" });
+});
+
+test("a recipe file may say which part of a photo to show, and a crop that can't be right is left out", async () => {
+  const read = async (crop?: unknown) => {
+    const recipe = { title: "Exempelsoppa", ingredients: ["2 morötter"], instructions: ["Koka."], photo: { type: "image/png", data: "iVBORw0KGgo=", crop } };
+    return (await readRecipeFile(new Blob([JSON.stringify({ format: FORMAT, version: 1, recipes: [recipe] })])))[0];
+  };
+  const crop = { x: 0.5, y: 0.45, radius: 0.4 };
+  const [cropped, without] = [await read(crop), await read()];
+  expect(cropped.crop).toEqual(crop);
+  expect(without.crop).toBeNull();
+  // The same recipe either way, so a file with better crops makes no copies.
+  expect(cropped.key).toBe(without.key);
+  for (const wrong of [{ ...crop, x: 1.2 }, { ...crop, y: -0.1 }, { ...crop, radius: 0 }, { ...crop, radius: 0.6 }, { ...crop, x: "0.5" }, { x: 0.5 }, "middle", null]) {
+    const recipe = await read(wrong);
+    expect(recipe.crop, JSON.stringify(wrong)).toBeNull();
+    expect(recipe.photo).not.toBeNull();
+  }
 });

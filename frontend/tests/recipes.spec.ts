@@ -70,19 +70,41 @@ test("reading another recipe asks before it replaces an unsaved one", async ({ p
   await expect(page.getByLabel("Name of the dish")).toHaveValue("Start");
 });
 
-test("a link the site refuses leads to pasting, and an imported one can be let go", async ({ page, server }) => {
-  server.answers["POST /api/recipes/import"] = { status: 422, json: { error: "Refused." } };
+test("a link the site refuses leads to pasting; one it allows is checked before it is saved", async ({ page, server }) => {
+  server.answers[DRAFTED] = { status: 422, json: { error: "Refused." } };
   await page.goto("/add");
   await page.getByRole("textbox").fill("https://www.ica.se/recept/x-1/");
   await page.getByRole("button", { name: "Get the recipe" }).click();
   await expect(page.getByRole("alert")).toContainText("select all of it, copy, and paste the text here");
   await expect(page.getByRole("textbox")).toHaveValue("https://www.ica.se/recept/x-1/");
 
-  server.answers["POST /api/recipes/import"] = { status: 201, json: { ...server.recipes[2], shortenedIngredients: 1 } };
+  const url = "https://www.arla.se/recept/linsgryta/";
+  server.answers[DRAFTED] = { json: { ...DRAFT, title: "Linsgryta", shortenedIngredients: 1, leftOut: [], source: { url, site: "arla.se" }, photo: null } };
+  await page.getByRole("textbox").fill(url);
   await page.getByRole("button", { name: "Get the recipe" }).click();
   await expect(page.getByText("A very long ingredient line was shortened.")).toBeVisible();
-  await page.getByRole("button", { name: "Don’t keep it" }).click();
-  await expect.poll(() => server.recipes.length).toBe(2);
+  await expect(page.getByText("Compare it with the page on arla.se first.")).toBeVisible();
+  await expect(page.getByText("The name was taken from the text")).toHaveCount(0);
+  expect(server.writes.map((w) => [w.path, w.body])).toEqual([["/api/recipes/draft", { url: "https://www.ica.se/recept/x-1/" }], ["/api/recipes/draft", { url }]]);
+
+  // Another link would take its place, so that is asked first.
+  await page.goto("/add");
+  await page.getByRole("textbox").fill(url);
+  await page.getByRole("button", { name: "Get the recipe" }).click();
+  await expect(page.getByRole("alert")).toContainText("Linsgryta");
+  await page.getByRole("link", { name: "Go back to it" }).click();
+
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linsgryta");
+  expect(server.writes.at(-1)).toMatchObject({ path: "/api/recipes", body: { title: "Linsgryta", sourceUrl: url } });
+
+  // Thrown away, there is nothing left of it.
+  await page.goto("/add");
+  await page.getByRole("textbox").fill(url);
+  await page.getByRole("button", { name: "Get the recipe" }).click();
+  await page.getByRole("button", { name: "Throw away" }).click();
+  await expect(page.getByRole("link", { name: "Write it yourself" })).toBeVisible();
+  expect(server.recipes.length).toBe(4);
 });
 
 test("the copied page's own heading becomes the name", async ({ page, context, server }) => {

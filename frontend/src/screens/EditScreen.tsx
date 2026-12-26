@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, isConflict } from "../api/client";
 import { BLANK, draftKey, fromRecipe, keepDraft, type Draft } from "../kitchen/draft";
-import { deleteRecipe, loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
+import { loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
 import { formatAmount, readLines } from "../lib/ingredients";
 import { back, go } from "../lib/router";
 import { useStored } from "../lib/store";
@@ -17,10 +17,6 @@ export function EditScreen({ id }: { id: number | null }) {
   const details = useDetails();
   const stored = id === null ? null : details[id];
   const [kept, setKept] = useStored<Draft | null>(draftKey(id), null);
-  const [{ imported, shortened }] = useState(() => {
-    const asked = new URLSearchParams(location.search);
-    return { imported: asked.has("imported"), shortened: Number(asked.get("shortened")) > 0 };
-  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +48,8 @@ export function EditScreen({ id }: { id: number | null }) {
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveRecipe({ title: draft.title.trim(), servings: draft.servings, instructions: draft.method.trim(), ingredients: rows }, id);
+      const recipe = { title: draft.title.trim(), servings: draft.servings, instructions: draft.method.trim(), ingredients: rows };
+      const saved = await saveRecipe(id === null && draft.source ? { ...recipe, sourceUrl: draft.source.url } : recipe, id);
       keepDraft(id, null);
       go(`/recipes/${saved.id}`, true);
       toast(id === null ? "Saved to your recipes." : "Changes saved.");
@@ -107,29 +104,6 @@ export function EditScreen({ id }: { id: number | null }) {
         </header>
 
         <div className="edit-body">
-          {imported && stored && !kept && (
-            <div className="notice wide-notice">
-              <p>
-                <strong>Saved{stored.source_site ? ` from ${stored.source_site}` : ""}.</strong> Compare it with the page, and correct anything that looks wrong.
-                {shortened && " A very long ingredient line was shortened."}
-              </p>
-              <button
-                type="button"
-                className="text-btn"
-                onClick={() =>
-                  deleteRecipe(stored.id).then(
-                    () => {
-                      go("/add", true);
-                      toast("It was not kept.");
-                    },
-                    () => toast("It wasn't removed. Try again."),
-                  )
-                }
-              >
-                Don&rsquo;t keep it
-              </button>
-            </div>
-          )}
           {changedElsewhere && (
             <div className="notice wide-notice" role="status">
               <p>
@@ -140,7 +114,7 @@ export function EditScreen({ id }: { id: number | null }) {
           {draft.read && (
             <div className="notice wide-notice">
               <p>
-                <strong>Not saved yet.</strong> Compare it with the page first.
+                <strong>Not saved yet.</strong> Compare it with the page{draft.source?.site ? ` on ${draft.source.site}` : ""} first.
               </p>
               {draft.checks.length > 0 && (
                 <ul>
