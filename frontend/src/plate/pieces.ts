@@ -140,10 +140,10 @@ export const PIECES = {
     draw: (r) => path(blob(r, 13, 0.24, 7), pick(r, ["#6b3a22", "#7f482b", "#935a37"])) + circle(-3, -3, 3.4, "#b67a50"),
   },
   kebab: {
-    size: 38, pack: 0.66, max: 12,
+    size: 44, pack: 0.66, max: 11,
     draw: (r) => {
-      const bend = n(6 + r() * 12);
-      return line(`M-25 3Q-8 ${-bend} 4 1T26 -2`, "#74391f", 14) + line(`M-24 0Q-8 ${-bend - 3} 4 -2T25 -5`, pick(r, ["#a9623a", "#bb7447"]), 7);
+      const w = 50 + r() * 16;
+      return path(slab(w, 25, 0.1), "#74391f") + path(slab(w - 7, 17, 0.1), pick(r, ["#a9623a", "#bb7447"]), 'transform="translate(-1 -2)"') + line(`M${n(-w * 0.3)} -4L${n(w * 0.22)} -6M-8 4L${n(w * 0.3)} 2`, "#d39a68", 2.6);
     },
   },
   chop: {

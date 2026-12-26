@@ -124,7 +124,7 @@ function pasta(serving: Serving, r: Rng): string {
   }
   const saucy = serving.tone !== "#f7e3b0";
   if (saucy) out += lit(0, 0, 0, path(blob(r, 58, 0.18, 10), serving.tone));
-  return out + scatter(serving.food, 78, r, (name) => Math.min(5, several(name))) + scatter(serving.garnish, 50, r, (name) => (name === "basil" ? 3 : name === "shaving" ? 5 : 2));
+  return out + scatter(serving.food, 78, r, (name) => (name === "mince" ? 14 : Math.min(5, several(name)))) + scatter(serving.garnish, 50, r, (name) => (name === "basil" ? 3 : name === "shaving" ? 5 : 2));
 }
 
 function pancakes(serving: Serving, r: Rng): string {

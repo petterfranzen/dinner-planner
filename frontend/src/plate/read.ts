@@ -218,7 +218,7 @@ export function readServing(title: string, ingredients: string[]): Serving {
   const salad = /sallad|salad|bowl\b|poke/.test(name);
 
   // A piece in the title outranks any other; two kinds of the same thing are one.
-  const doubles: [PieceName, PieceName][] = [["mash", "potato"], ["wedge", "potato"], ["cherry", "tomato"], ["drumstick", "chicken"], ["lingon", "berry"], ["shaving", "cheese"], ["meatball", "mince"], ["meatball", "chickpea"], ["kebab", "mince"], ["kebab", "beef"], ["beef", "stewbeef"], ["chop", "pork"], ["chicken", "mince"]];
+  const doubles: [PieceName, PieceName][] = [["mash", "potato"], ["wedge", "potato"], ["cherry", "tomato"], ["drumstick", "chicken"], ["lingon", "berry"], ["shaving", "cheese"], ["meatball", "beef"], ["meatball", "mince"], ["meatball", "chickpea"], ["kebab", "mince"], ["kebab", "beef"], ["beef", "stewbeef"], ["chop", "pork"], ["bacon", "pork"], ["chicken", "mince"]];
   const kept = seen.filter((p) => !doubles.some(([first, second]) => p === second && seen.includes(first)));
   let food = kept.filter((p) => !GARNISH.has(p) && (inTitle.includes(p) || !QUIET.has(p)));
   const garnish = kept.filter((p) => GARNISH.has(p));
