@@ -83,4 +83,14 @@ describe("starter recipes", () => {
       }
     }
   });
+
+  it("lists no plain water, which would land on the shopping list", () => {
+    const water = /^[\d.,\s]*(?:(?:ml|cl|dl|l|msk|tsk|tbsp|tsp)\s+)?(?:(?:kallt|varmt|ljummet|kokande|cold|warm|lukewarm|boiling)\s+)?(?:vatten|water)\s*(?:,.*)?$/i;
+    expect("5 dl vatten").toMatch(water);
+    for (const recipe of recipes) {
+      for (const language of languages) {
+        expect(recipe[language].ingredients.filter((line) => water.test(line))).toEqual([]);
+      }
+    }
+  });
 });
