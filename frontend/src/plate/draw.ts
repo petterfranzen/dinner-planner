@@ -1,4 +1,4 @@
-import { at, blob, circle, line, lit, n, path, PIECES, type Piece, type PieceName, type Rng } from "./pieces";
+import { at, blob, circle, INK, line, lit, n, path, PIECES, type Piece, type PieceName, type Rng } from "./pieces";
 import { BESIDE, randomFrom, type Serving } from "./read";
 
 const TURN = 137.5;
@@ -22,7 +22,7 @@ function pile(name: PieceName, x: number, y: number, radius: number, r: Rng, mos
   const spots = Array.from({ length: count }, (_, i) => {
     const angle = ((start + i * TURN) * Math.PI) / 180;
     const reach = spread * Math.sqrt(count === 1 ? 0 : i + 0.35);
-    return lit(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach, r() * 360, piece.draw(r));
+    return lit(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach, r() * 360, piece.draw(r), 1, piece.size < 30);
   });
   // Big single heaps (mash, rice) are drawn for a radius of 70.
   if (piece.size > 120) return lit(x, y, r() * 40 - 20, piece.draw(r), radius / 70);
@@ -39,7 +39,7 @@ function scatter(names: PieceName[], radius: number, r: Rng, perKind: (name: Pie
     .map((name, i) => {
       const angle = ((start + i * TURN) * Math.PI) / 180;
       const reach = radius * Math.sqrt((i + 0.6) / mixed.length);
-      return lit(Math.cos(angle) * reach, Math.sin(angle) * reach, r() * 360, PIECES[name].draw(r));
+      return lit(Math.cos(angle) * reach, Math.sin(angle) * reach, r() * 360, PIECES[name].draw(r), 1, PIECES[name].size < 30);
     })
     .join("");
 }
@@ -61,22 +61,26 @@ function border(r: Rng, inner: number, outer: number): string {
 
 const RADIUS = { plate: 126, bowl: 142, pan: 150, dish: 140 };
 
+const CHINA = "#fffcf4";
+const DEEP = "#efe4d0";
+const edged = (radius: number, fill: string, width = 4) => circle(0, 0, radius, fill, `stroke="${INK}" stroke-width="${width}"`);
+
 function vessel(kind: Serving["vessel"], r: Rng): string {
   if (kind === "pan") {
     return (
-      `<g transform="rotate(${-38 + r() * 16})"><rect x="150" y="-17" width="160" height="34" rx="17" fill="url(#iron)"/><rect x="262" y="-6" width="30" height="12" rx="6" fill="#19151a"/></g>` +
-      circle(0, 0, 178, "url(#iron)") + circle(0, 0, 163, "#4a424b") + circle(0, 0, 156, "#3a343b")
+      `<g transform="rotate(${-38 + r() * 16})"><rect x="150" y="-17" width="160" height="34" rx="17" fill="#46404b" stroke="${INK}" stroke-width="4"/><rect x="262" y="-6" width="30" height="12" rx="6" fill="#19151a"/></g>` +
+      edged(178, "#46404b") + edged(156, "#322c35", 3)
     );
   }
   if (kind === "dish") {
     return (
-      '<rect x="-206" y="-44" width="412" height="88" rx="30" fill="#dccfb6"/>' +
-      '<rect x="-184" y="-140" width="368" height="280" rx="56" fill="url(#china)"/>' +
-      '<rect x="-162" y="-118" width="324" height="236" rx="38" fill="url(#deep)"/>'
+      `<rect x="-206" y="-44" width="412" height="88" rx="30" fill="#e9dcc2" stroke="${INK}" stroke-width="4"/>` +
+      `<rect x="-184" y="-140" width="368" height="280" rx="56" fill="${CHINA}" stroke="${INK}" stroke-width="4"/>` +
+      `<rect x="-162" y="-118" width="324" height="236" rx="38" fill="${DEEP}" stroke="${INK}" stroke-width="3"/>`
     );
   }
-  if (kind === "bowl") return circle(0, 0, 182, "url(#china)") + border(r, 150, 182) + circle(0, 0, 150, "url(#deep)");
-  return circle(0, 0, 182, "url(#china)") + border(r, 142, 180) + circle(0, 0, 138, "url(#well)");
+  if (kind === "bowl") return edged(182, CHINA) + border(r, 150, 182) + edged(150, DEEP, 3);
+  return edged(182, CHINA) + border(r, 142, 180) + edged(138, "#fbf5e9", 2.5);
 }
 
 /** Darkens (or, above 0, lightens) a #rrggbb colour. */
