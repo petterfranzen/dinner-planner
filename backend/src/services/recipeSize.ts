@@ -19,6 +19,9 @@ export const RECIPE_LIMITS = {
   sourceSiteMax: 255,
 } as const;
 
+/** As many as a recipe, or a day in the plan, can be for. */
+export const MOST_SERVINGS = 999;
+
 /** Longest free-text note a meal-plan slot may carry. */
 export const NOTE_MAX = 2000;
 

@@ -4,7 +4,7 @@ import { atRowLimit, ownerId } from "../owner.js";
 import { isOptionalNumber, optionalText } from "../requestBody.js";
 import { mondayOf, todayIso } from "../services/dateUtils.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
-import { NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits.js";
+import { MOST_SERVINGS, NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits.js";
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import { entryVersion, isStale } from "../services/version.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
@@ -149,6 +149,9 @@ function upsertError(body: UpsertBody): string | null {
   if (!isOptionalNumber(body.servingsOverride)) return "servingsOverride must be a number";
   if (typeof body.servingsOverride === "number" && !(body.servingsOverride > 0)) {
     return "servingsOverride must be positive";
+  }
+  if (typeof body.servingsOverride === "number" && body.servingsOverride > MOST_SERVINGS) {
+    return `A dinner can be for ${MOST_SERVINGS} at most.`;
   }
   if (body.note != null && typeof body.note !== "string") return "note must be a string";
   return null;

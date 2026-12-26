@@ -1,6 +1,7 @@
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { go } from "../lib/router";
+import { MOST_SERVINGS } from "../lib/text";
 import { plateFor, type Dish } from "../plate/Plate";
 import { ICONS, type IconName } from "./iconPaths";
 import { sheetOpened, Toaster } from "./toast";
@@ -32,13 +33,13 @@ export function Link({ to, children, ...rest }: { to: string; children: ReactNod
 export function Stepper({ value, onChange, label = "Servings" }: { value: number; onChange: (value: number) => void; label?: string }) {
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label="Fewer servings" disabled={value <= 1} onClick={() => onChange(Math.max(1, Math.ceil(value) - 1))}>
+      <button type="button" aria-label="Fewer servings" disabled={value <= 1} onClick={() => onChange(Math.min(MOST_SERVINGS, Math.max(1, Math.ceil(value) - 1)))}>
         <Icon name="minus" size={18} />
       </button>
       <span aria-live="polite">
         <strong>{value}</strong> <span className="stepper-unit">{value === 1 ? "serving" : "servings"}</span>
       </span>
-      <button type="button" aria-label="More servings" onClick={() => onChange(Math.floor(value) + 1)}>
+      <button type="button" aria-label="More servings" disabled={value >= MOST_SERVINGS} onClick={() => onChange(Math.floor(value) + 1)}>
         <Icon name="plus" size={18} />
       </button>
     </div>
