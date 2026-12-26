@@ -1,3 +1,4 @@
+import { Loose } from "../plate/Loose";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadRecipe } from "../kitchen/recipes";
 import { startTimer, stopTimer, useTimers } from "../kitchen/timers";
@@ -81,6 +82,7 @@ export function CookScreen({ id }: { id: number }) {
 
       {finished ? (
         <section className="cook-done">
+          <Loose foods={plate.foods ?? []} places={8} />
           <DishArt dish={plate} />
           <h1 ref={heading} tabIndex={-1}>
             Dinner is ready
@@ -140,7 +142,7 @@ export function CookScreen({ id }: { id: number }) {
         <button aria-label="Previous step" disabled={step === 0} onClick={() => setStep(step - 1)}>
           <Icon name="left" size={32} />
         </button>
-        <button className="cook-next" onClick={() => (finished ? go("/") : setStep(step + 1))}>
+        <button className="cook-next" data-finished={finished || undefined} onClick={() => (finished ? go("/") : setStep(step + 1))}>
           {finished ? "Back to the week" : step === steps.length - 1 ? "Done" : "Next"}
           <Icon name={finished || step === steps.length - 1 ? "check" : "right"} size={28} />
         </button>

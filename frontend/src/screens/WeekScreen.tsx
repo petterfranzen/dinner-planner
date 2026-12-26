@@ -5,7 +5,7 @@ import { count, langOf, stepsOf } from "../lib/text";
 import { loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf, type DayView } from "../kitchen/useKitchen";
 import { loadShopping, useShopping } from "../kitchen/shopping";
-import { Loose } from "../plate/Loose";
+import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
 import { useCarry } from "../ui/useCarry";
@@ -186,6 +186,7 @@ export function WeekScreen() {
       )}
       {open?.sheet === "pick" && <PickSheet week={week} view={days[open.day]} days={days} onClose={() => setOpen(null)} />}
       {open?.sheet === "plan" && <PlanSheet week={week} days={days} from={Math.max(0, today)} onClose={() => setOpen(null)} />}
+      {(entries || failed) && <Bench from={0} />}
     </main>
   );
 }

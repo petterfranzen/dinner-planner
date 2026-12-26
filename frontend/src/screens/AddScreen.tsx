@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
+import { Bench, Loose } from "../plate/Loose";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
 import { useRecipes } from "../kitchen/recipes";
 import { go } from "../lib/router";
@@ -9,6 +10,8 @@ import { Icon, Link } from "../ui/bits";
 import { StarterShelf } from "./Starters";
 
 const asLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
+
+const AROUND = ["tomat", "citron", "basilika", "vitlök", "morot", "paneer"];
 
 /** One box for a link or a whole copied page, and a way to write it down instead. */
 export function AddScreen() {
@@ -46,6 +49,7 @@ export function AddScreen() {
 
   return (
     <main className="add">
+      <Loose foods={AROUND} places={6} />
       <form
         className="add-box"
         onSubmit={(event) => {
@@ -112,6 +116,7 @@ export function AddScreen() {
           <StarterShelf />
         </section>
       )}
+      <Bench from={11} />
     </main>
   );
 }

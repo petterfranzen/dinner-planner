@@ -6,7 +6,7 @@ The interface of Dinner planner: what it is after, and what comes next.
 
 1. **Tonight first.** The app opens on what you eat tonight. The rest of the week follows, and the past comes last.
 2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos and no grey placeholders. A recipe with a photo has a painted version of it instead, and the photograph itself on its own page.
-3. **Atmosphere where you choose, calm where you work.** Loose ingredients and paint belong to tonight, recipe pages, sign-in and empty states. The week, cooking and shopping are plain, fast and large.
+3. **Atmosphere where you choose, calm where you work.** Loose ingredients and paint belong to tonight, recipe pages, sign-in, open areas, empty states and the end of a page. The week, cooking and shopping are plain, fast and large.
 4. **The app suggests, you decide.** Ideas come from your own recipes: not had lately, mostly at home, quick on weekdays. Nothing is saved before you say so.
 5. **One hand, messy hands, bad reception.** 44 px targets everywhere, one step at a time when cooking, and a list that works offline.
 
@@ -32,8 +32,9 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 
 - **Type:** Hedvig Letters Serif for names and headings, Familjen Grotesk for everything you use, Covered By Your Grace for one handwritten phrase per page. All self-hosted, SIL Open Font License (licences in `src/fonts`).
 - **Icons:** Phosphor (MIT), as paths in `src/ui/iconPaths.ts`.
-- **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` lights it. They are SVG images in data URLs, so the CSP is unchanged.
-- **Motion:** a slow drift and a little parallax, off for people who ask for less motion.
+- **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` inks it: a dark outline, flat colours, a shade to the lower right. They are SVG images in data URLs, so the CSP is unchanged.
+- **Loose ingredients:** `src/plate/Loose.tsx`. Cartoon food with the plates' ink line. The styles give each one a spot; it is only shown while it touches no text, button, plate or other ingredient, so long names, small screens and large text always come first. `Bench` is the row that ends a page and has room of its own. A new page needs `position: relative`, `overflow-x: clip` and spots for `.loose [data-place]`.
+- **Motion:** a slow drift, off for people who ask for less motion.
 
 ## Release 1: the new interface on today's API
 

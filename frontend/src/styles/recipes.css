@@ -38,12 +38,12 @@
 .hero-actions { position: relative; z-index: 2; margin-top: 1.2rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .recipe-hero > .art { width: min(20rem, 82vw); margin: 1.7rem 0 0.5rem; }
 .recipe-hero > .art .wash { inset: -9% -24% -8%; mask-image: url("../art/wash-wide.webp"); -webkit-mask-image: url("../art/wash-wide.webp"); }
-.recipe-hero .loose [data-place="1"] { --w: 4rem; left: 5rem; top: 0; --soft: 1.5px; --k: -0.05; }
-.recipe-hero .loose [data-place="2"] { --w: 4rem; right: 5.4rem; top: 0.2rem; --k: 0.05; --turn: 20deg; }
-.recipe-hero .loose [data-place="3"] { --w: 4.8rem; right: 0.2rem; bottom: 12rem; --k: -0.12; --turn: -16deg; }
-.recipe-hero .loose [data-place="4"] { --w: 4.4rem; left: 0.4rem; bottom: 13.5rem; --k: -0.08; --turn: 30deg; }
-.recipe-hero .loose [data-place="5"] { --w: 9rem; left: -4.6rem; bottom: -0.5rem; --soft: 5px; --k: -0.24; --time: 15s; }
-.recipe-hero .loose [data-place="6"] { --w: 5rem; right: 0.2rem; bottom: 0; --k: -0.16; --turn: 50deg; }
+.recipe-hero .loose [data-place="1"] { --w: 4rem; left: 5rem; top: 0; }
+.recipe-hero .loose [data-place="2"] { --w: 4rem; right: 5.4rem; top: 0.2rem; --turn: 20deg; }
+.recipe-hero .loose [data-place="3"] { --w: 3.6rem; right: 0.6rem; bottom: 13rem; --turn: -16deg; }
+.recipe-hero .loose [data-place="4"] { --w: 3.6rem; left: 0.6rem; bottom: 13.2rem; --turn: 30deg; }
+.recipe-hero .loose [data-place="5"] { --w: 4rem; left: 0.5rem; bottom: 1.2rem; --time: 15s; }
+.recipe-hero .loose [data-place="6"] { --w: 3.8rem; right: 0.5rem; bottom: 1rem; --turn: 50deg; }
 .recipe-hero .loose [data-place="7"], .recipe-hero .loose [data-place="8"] { display: none; }
 .recipe-body { padding: 2.75rem var(--edge) 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.75rem; }
 .ingredients header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
@@ -150,6 +150,7 @@
 .cook-nav button { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 5.25rem; border-radius: 1.75rem; background: var(--card); font: 400 min(1.75rem, 12vw)/1 var(--serif); }
 .cook-nav button:disabled { opacity: 0.45; }
 .cook-nav .cook-next { background: var(--action); color: var(--on-action); }
+.cook-nav [data-finished] { padding-inline: 0.8rem; font-size: min(1.4rem, 10vw); }
 .cook-awake { text-align: center; font-size: 0.8125rem; color: var(--ink-2); padding: 0.5rem var(--edge) calc(0.6rem + env(safe-area-inset-bottom)); }
 .cook-done { display: grid; justify-items: center; align-content: center; gap: 0.6rem; text-align: center; padding: var(--edge); }
 .cook-done .art { width: min(20rem, 76vw); margin-bottom: 1.2rem; }
@@ -223,13 +224,13 @@
 .sign-in-plates .art:nth-child(2) { width: 15rem; margin-top: -1.2rem; }
 .sign-in .loose [data-place="1"] { --w: 5rem; left: -1.2rem; top: 5rem; }
 .sign-in .loose [data-place="2"] { --w: 4.6rem; right: 0.4rem; top: 3.2rem; --turn: 28deg; }
-.sign-in .loose [data-place="3"] { --w: 4.4rem; right: -1.4rem; top: 12.5rem; --soft: 1px; }
+.sign-in .loose [data-place="3"] { --w: 4.4rem; right: -1.4rem; top: 12.5rem; }
 .sign-in .loose [data-place="4"] { --w: 2.2rem; left: 1rem; top: 13.5rem; }
-.sign-in .loose [data-place="5"] { --w: 7rem; left: -5rem; top: 24.5rem; --soft: 5px; }
+.sign-in .loose [data-place="5"] { --w: 7rem; left: -5rem; top: 24.5rem; }
 .sign-in .loose [data-place="6"] { --w: 3.6rem; right: 0.4rem; bottom: 9rem; --turn: -40deg; }
-.sign-in .loose [data-place="7"] { --w: 8rem; right: -5rem; bottom: 15rem; --soft: 5px; }
+.sign-in .loose [data-place="7"] { --w: 8rem; right: -5rem; bottom: 15rem; }
 .sign-in .loose [data-place="8"] { --w: 3.6rem; left: 0.4rem; bottom: 9rem; --turn: 10deg; }
-.sign-in .loose [data-place="9"] { --w: 1.6rem; left: 7rem; top: 2rem; --soft: 1px; }
+.sign-in .loose [data-place="9"] { --w: 1.6rem; left: 7rem; top: 2rem; }
 .sign-in .loose [data-place="10"], .sign-in .loose [data-place="11"], .sign-in .loose [data-place="12"] { display: none; }
 /* Where the words fill the width, nothing lies on them. */
 @container (max-width: 21rem) { .sign-in .loose [data-place="4"], .sign-in .loose [data-place="6"], .sign-in .loose [data-place="8"] { display: none; } }
@@ -247,14 +248,14 @@
   .sign-in .loose [data-place="1"] { --w: 10rem; left: 7%; top: 12%; }
   .sign-in .loose [data-place="2"] { --w: 8rem; right: 24%; top: 5%; }
   .sign-in .loose [data-place="3"] { --w: 9rem; right: 6%; top: 17%; }
-  .sign-in .loose [data-place="4"] { --w: 3rem; left: 19%; top: 8%; --soft: 1px; }
-  .sign-in .loose [data-place="5"] { --w: 16rem; left: -6rem; top: 46%; --soft: 7px; }
+  .sign-in .loose [data-place="4"] { --w: 3rem; left: 19%; top: 8%; }
+  .sign-in .loose [data-place="5"] { --w: 16rem; left: -6rem; top: 46%; }
   .sign-in .loose [data-place="6"] { --w: 6rem; right: 17%; bottom: 36%; }
-  .sign-in .loose [data-place="7"] { --w: 17rem; right: -7rem; bottom: 8%; --soft: 7px; }
+  .sign-in .loose [data-place="7"] { --w: 17rem; right: -7rem; bottom: 8%; }
   .sign-in .loose [data-place="8"] { --w: 7rem; left: 13%; bottom: 33%; }
-  .sign-in .loose [data-place="9"] { --w: 2.6rem; left: auto; right: 36%; top: 6%; --soft: 1.5px; }
-  .sign-in .loose [data-place="10"] { display: block; --w: 5rem; left: 34%; top: 3%; --soft: 2px; }
-  .sign-in .loose [data-place="11"] { display: block; --w: 7rem; right: 1.5%; top: 48%; --soft: 1.5px; --turn: 30deg; }
+  .sign-in .loose [data-place="9"] { --w: 2.6rem; left: auto; right: 36%; top: 6%; }
+  .sign-in .loose [data-place="10"] { display: block; --w: 5rem; left: 34%; top: 3%; }
+  .sign-in .loose [data-place="11"] { display: block; --w: 7rem; right: 1.5%; top: 48%; --turn: 30deg; }
   .sign-in .loose [data-place="12"] { display: block; --w: 5rem; left: 1.5%; top: 34%; }
   .welcome-foot { display: flex; justify-content: center; }
   .welcome-foot .btn { width: auto; min-width: 22rem; }
@@ -288,17 +289,19 @@
 .check { display: flex; align-items: center; gap: 0.8rem; min-height: 2.75rem; font-weight: 600; cursor: pointer; }
 .check input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--action); }
 .join-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.join .loose [data-place="1"] { --w: 5rem; right: -1.4rem; top: 1rem; }
-.join .loose [data-place="2"] { --w: 4.4rem; right: 4.4rem; top: -1rem; --turn: 28deg; }
-.join .loose [data-place="3"] { --w: 4.6rem; right: -1.2rem; bottom: -0.6rem; --soft: 1px; }
-.join .loose [data-place="4"], .join .loose [data-place="5"], .join .loose [data-place="6"] { display: none; }
+.join .loose [data-place="1"] { --w: 6rem; right: 1.6rem; top: 1rem; }
+.join .loose [data-place="2"] { --w: 5rem; left: 2rem; top: 4rem; --turn: 28deg; }
+.join .loose [data-place="3"] { --w: 5.6rem; right: 1.6rem; bottom: 1.6rem; }
+.join .loose [data-place="4"] { --w: 5rem; left: 42%; bottom: 6.5rem; }
+.join .loose [data-place="5"] { --w: 6rem; left: 1.4rem; bottom: 1.4rem; }
+.join .loose [data-place="6"] { --w: 4.4rem; left: 47%; top: 1.4rem; --turn: -30deg; }
 @media (min-width: 56.25em) {
   .join .loose [data-place="1"] { --w: 11rem; right: 9%; top: 12%; }
   .join .loose [data-place="2"] { --w: 9rem; right: auto; left: 10%; top: 8%; }
   .join .loose [data-place="3"] { --w: 9rem; right: 14%; bottom: 12%; }
-  .join .loose [data-place="4"] { display: block; --w: 4rem; left: 17%; bottom: 40%; --soft: 1px; }
-  .join .loose [data-place="5"] { display: block; --w: 15rem; left: -4rem; bottom: 4%; --soft: 6px; }
-  .join .loose [data-place="6"] { display: block; --w: 6rem; right: 5%; bottom: 45%; --turn: -40deg; }
+  .join .loose [data-place="4"] { --w: 4rem; left: 17%; bottom: 40%; }
+  .join .loose [data-place="5"] { --w: 15rem; left: -4rem; bottom: 4%; }
+  .join .loose [data-place="6"] { --w: 6rem; left: auto; top: auto; right: 5%; bottom: 45%; --turn: -40deg; }
 }
 
 /* Many recipes from a file */
@@ -328,4 +331,60 @@
   .file-photo { width: 6rem; height: 6rem; }
   .file-edit { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem 3rem; }
   .file-edit .field:first-of-type { grid-column: 1 / -1; }
+}
+
+/* Loose ingredients on open pages */
+.open, .add, .cook-done, .none, .privacy { position: relative; }
+.open { min-height: 34rem; align-content: start; overflow-x: clip; }
+.open .loose [data-place="1"] { --w: 6rem; left: 8%; bottom: 9rem; --turn: -12deg; }
+.open .loose [data-place="2"] { --w: 5rem; right: 10%; bottom: 11rem; --turn: 14deg; }
+.open .loose [data-place="3"] { --w: 5.4rem; left: 42%; bottom: 7rem; }
+.open .loose [data-place="4"] { --w: 5rem; left: 20%; bottom: 1.5rem; --turn: 20deg; }
+.open .loose [data-place="5"] { --w: 5.4rem; right: 14%; bottom: 1rem; --turn: -10deg; }
+.open .loose [data-place="6"] { --w: 4.4rem; right: 5%; top: 1rem; }
+.none { min-height: 26rem; overflow-x: clip; }
+.none .loose [data-place="1"] { --w: 5.4rem; left: 9%; bottom: 9rem; --turn: 14deg; }
+.none .loose [data-place="2"] { --w: 5rem; left: 44%; bottom: 11rem; --turn: -14deg; }
+.none .loose [data-place="3"] { --w: 5.6rem; right: 8%; bottom: 8rem; }
+.none .loose [data-place="4"] { --w: 4rem; left: 27%; bottom: 3rem; --turn: 20deg; }
+.none .loose [data-place="5"] { --w: 5rem; left: 52%; bottom: 1.6rem; --turn: 12deg; }
+.none .loose [data-place="6"] { --w: 4.6rem; right: 5%; top: 0.5rem; --turn: 24deg; }
+.cook-done .loose [data-place="1"] { --w: 5rem; left: 5%; top: 3%; }
+.cook-done .loose [data-place="2"] { --w: 4.6rem; right: 6%; top: 5%; --turn: 22deg; }
+.cook-done .loose [data-place="3"] { --w: 5rem; left: 12%; bottom: 5%; --turn: -18deg; }
+.cook-done .loose [data-place="4"] { --w: 5rem; right: 12%; bottom: 3%; --turn: 30deg; }
+.cook-done .loose [data-place="5"] { --w: 7rem; left: 20%; top: 36%; --turn: 10deg; }
+.cook-done .loose [data-place="6"] { --w: 7rem; right: 18%; top: 40%; --turn: -16deg; }
+.cook-done .loose [data-place="7"] { --w: 5rem; left: 8%; top: 62%; }
+.cook-done .loose [data-place="8"] { --w: 5rem; right: 6%; top: 68%; --turn: 40deg; }
+.add .loose [data-place="1"] { --w: 7rem; right: 11rem; top: 3rem; }
+.add .loose [data-place="2"] { --w: 5rem; right: 3rem; top: 1rem; --turn: 18deg; }
+.add .loose [data-place="3"] { --w: 6.4rem; left: 5rem; top: 4rem; --turn: -24deg; }
+.add .loose [data-place="4"] { --w: 6.4rem; right: 4rem; top: 11rem; --turn: 10deg; }
+.add .loose [data-place="5"] { --w: 7rem; left: 7rem; top: 15rem; --turn: 24deg; }
+.add .loose [data-place="6"] { --w: 6rem; right: 11rem; top: 18rem; }
+.add { overflow-x: clip; }
+.privacy .loose [data-place="1"] { --w: 9rem; left: 56rem; top: 5rem; --turn: -12deg; }
+.privacy .loose [data-place="2"] { --w: 7rem; left: 68rem; top: 13rem; --turn: 18deg; }
+.privacy .loose [data-place="3"] { --w: 8rem; left: 58rem; top: 30rem; --turn: 10deg; }
+.privacy .loose [data-place="4"] { --w: 6rem; left: 70rem; top: 44rem; --turn: -20deg; }
+.privacy .loose [data-place="5"] { --w: 8rem; left: 57rem; top: 62rem; --turn: 24deg; }
+.privacy .loose [data-place="6"] { --w: 7rem; left: 68rem; top: 80rem; --turn: -8deg; }
+.privacy .loose [data-place="7"] { --w: 9rem; left: 58rem; top: 100rem; --turn: 14deg; }
+.privacy .loose [data-place="8"] { --w: 6rem; left: 70rem; top: 118rem; --turn: 30deg; }
+.privacy .loose [data-place="9"] { --w: 8rem; left: 57rem; top: 138rem; --turn: -16deg; }
+.privacy .loose [data-place="10"] { --w: 7rem; left: 69rem; top: 158rem; --turn: 8deg; }
+.privacy .loose [data-place="11"] { --w: 8rem; left: 57rem; top: 180rem; --turn: 20deg; }
+.privacy .loose [data-place="12"] { --w: 7rem; left: 68rem; top: 200rem; --turn: -24deg; }
+.privacy { overflow-x: clip; }
+.welcome { position: relative; overflow-x: clip; }
+.welcome .loose [data-place="1"] { --w: 3.6rem; right: 0.9rem; top: 1rem; --turn: 12deg; }
+.welcome .loose [data-place="2"] { --w: 3.4rem; right: 6.6rem; top: -0.6rem; --turn: -16deg; }
+@media (min-width: 56.25em) {
+  .welcome .loose [data-place="1"] { --w: 9rem; right: 7%; top: 3rem; }
+  .welcome .loose [data-place="2"] { --w: 5.4rem; right: 25%; top: 1.4rem; }
+  .welcome .loose [data-place="3"] { --w: 7rem; right: 21%; top: 9rem; --turn: 10deg; }
+  .welcome .loose [data-place="4"] { --w: 6rem; right: 5%; top: 14rem; --turn: 24deg; }
+  .welcome .loose [data-place="5"] { --w: 6.4rem; right: 34%; top: 6rem; --turn: 34deg; }
+  .welcome .loose [data-place="6"] { --w: 5rem; right: 15%; top: 16rem; }
 }

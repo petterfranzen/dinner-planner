@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Bench, Loose } from "../plate/Loose";
 import { useKitchen } from "../kitchen/useKitchen";
 import { coverage } from "../lib/ideas";
 import { findRecipes } from "../lib/search";
@@ -13,6 +14,7 @@ const FILTERS = [
   ["home", "Mostly at home"],
   ["lately", "Not lately"],
 ] as const;
+const AROUND = ["morot", "citron", "tomat", "champinjon", "rödlök", "basilika"];
 type Filter = (typeof FILTERS)[number][0];
 
 /** Every recipe served: the plate first, then its name. */
@@ -53,6 +55,7 @@ export function RecipesScreen() {
           </Link>
         </header>
         <StarterShelf />
+        <Bench from={4} />
       </main>
     );
   }
@@ -100,8 +103,9 @@ export function RecipesScreen() {
         })}
       </ul>
       {recipes && shown.length === 0 && (
-        <p className="none">
-          Nothing matches.{" "}
+        <div className="none">
+          <Loose foods={AROUND} places={6} />
+          <p>Nothing matches.</p>
           <button
             className="text-btn"
             onClick={() => {
@@ -111,8 +115,9 @@ export function RecipesScreen() {
           >
             Show all recipes
           </button>
-        </p>
+        </div>
       )}
+      {shown.length > 0 && <Bench from={4} />}
     </main>
   );
 }

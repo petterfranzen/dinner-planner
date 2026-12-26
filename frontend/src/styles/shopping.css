@@ -44,8 +44,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .empty .loose [data-place="2"] { --w: 4.4rem; right: 6%; top: 0.6rem; }
 .empty .loose [data-place="3"] { --w: 6rem; left: 12%; bottom: -2rem; --turn: 40deg; }
 .empty .loose [data-place="4"] { --w: 3.6rem; right: 12%; bottom: 0; }
-.empty .loose [data-place="5"] { --w: 7rem; left: -4rem; bottom: 6rem; --soft: 4px; }
-.empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; --soft: 4px; }
+.empty .loose [data-place="5"] { --w: 7rem; left: -4rem; bottom: 6rem; }
+.empty .loose [data-place="6"] { --w: 7rem; right: -4rem; bottom: 5rem; }
 @media (min-width: 56.25em) {
   @media (min-height: 31.26em) { .shopping { padding-bottom: 6rem; } }
   .shopping .page-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 2rem; padding-bottom: 1.5rem; }
@@ -58,4 +58,10 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
   .add-item { justify-content: center; }
   .add-item input { max-width: 28rem; }
   .empty { padding: 7rem var(--edge); }
+  .empty .loose [data-place="1"] { --w: 7rem; left: 12%; top: 1rem; }
+  .empty .loose [data-place="2"] { --w: 6rem; right: 13%; top: 1.4rem; --turn: 14deg; }
+  .empty .loose [data-place="3"] { --w: 7rem; left: 20%; bottom: -1rem; }
+  .empty .loose [data-place="4"] { --w: 6.4rem; right: 20%; bottom: 0; }
+  .empty .loose [data-place="5"] { --w: 6rem; left: 5%; bottom: 5rem; }
+  .empty .loose [data-place="6"] { --w: 6rem; right: 5%; bottom: 6rem; --turn: 24deg; }
 }
