@@ -38,6 +38,8 @@ export interface Dish {
   title: string;
   /** Ingredient names; undefined until they are known, and then the plate is still empty. */
   foods?: string[];
+  /** The painted version of its photo, which is shown instead of the drawing. */
+  photo?: string | null;
 }
 
 export interface PlatePicture {

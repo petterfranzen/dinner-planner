@@ -5,7 +5,7 @@ The interface of Dinner planner: what it is after, and what comes next.
 ## The idea
 
 1. **Tonight first.** The app opens on what you eat tonight. The rest of the week follows, and the past comes last.
-2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos and no grey placeholders. On the recipe's own page a real photograph takes over when there is one.
+2. **Every dish gets its own plate.** It is drawn from the recipe's name and ingredients, always the same, on a wash of the dish's colour. No borrowed photos and no grey placeholders. A recipe with a photo has a painted version of it instead, and the photograph itself on its own page.
 3. **Atmosphere where you choose, calm where you work.** Loose ingredients and paint belong to tonight, recipe pages, sign-in and empty states. The week, cooking and shopping are plain, fast and large.
 4. **The app suggests, you decide.** Ideas come from your own recipes: not had lately, mostly at home, quick on weekdays. Nothing is saved before you say so.
 5. **One hand, messy hands, bad reception.** 44 px targets everywhere, one step at a time when cooking, and a list that works offline.
@@ -44,13 +44,21 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 - **A tick is for an amount.** If the plan grows and more is needed than was ticked, the item comes back to the list and says how much is already in the basket (`src/kitchen/shopping.ts`).
 - **Two people in the shop see each other's ticks and things.** Every tap shows at once, is written down with its time, and is sent when there is a connection, from any page. The list asks for the others' every 20 seconds while it is open. The newest tap on a thing wins (`src/kitchen/ticks.ts`). A tap that waited while the person moved to another household is dropped, with a message, and doesn't land on the new household's list. Two known limits: a tap made before this browser has ever heard from the server which household it is in goes to the one the person is in when it is sent, and of two tabs tapped within the same few milliseconds one tap can be lost.
 - **Timers belong to the kitchen, not the page.** They run on outside cooking mode and through a reload, and are shown on every page (`src/kitchen/timers.ts`).
-- **A plate never pretends.** When the main ingredient can't be drawn, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`).
+- **A plate never pretends.** When the main ingredient can't be drawn, or isn't known, the plate shows the dish's initial instead of the side dishes alone (`src/plate/read.ts`). A food is drawn as itself or not at all: a chop is no bacon, and tofu no halloumi.
 - **Nothing is saved unseen:** a link, a pasted page and a file of recipes are all shown as drafts first. The file is read in the browser (`src/lib/recipeFile.ts`) and saved recipe by recipe (`src/kitchen/fileImport.ts`); it goes on while you look at other pages, but not after a reload. The format is in the [README](../README.md#many-recipes-from-a-file).
 - **One household:** people invite, leave and take links back in the settings (`src/screens/HouseholdPart.tsx`). The link is `/join#<token>` (`src/screens/JoinScreen.tsx`). After the `#` it reaches no server or log; it leaves the address at once and waits in the tab during sign-in (`src/lib/invitation.ts`). Nothing is joined without a yes. Joining or leaving drops the copies in the browser and starts the page over.
 
+## The painted picture
+
+A recipe with a photo is shown in the week and in lists as a painting of that photo: flat strokes and dark ink outlines, cut to a circle with a thin cream rim, on the wash its plate would have. The server makes it, in the same separate process that converts photos (`backend/src/services/pictureDish.ts`); nothing is sent anywhere else.
+
+- It is made in the background, once per photo and circle, so adding a photo never waits for it. Photos from before get theirs after the update (`backend/src/dishes.ts`). The app asks now and then until it is there (`watchPainting` in `src/kitchen/recipes.ts`).
+- The circle is the largest one in the middle, unless a file of recipes says otherwise (`crop` in the [README](../README.md#many-recipes-from-a-file)).
+- Until it is made, if it can't be made or if it won't load, the drawn plate is there.
+
 ## The photograph
 
-One large picture on the recipe's page, its edge brushed into the paper. Lists, the week and shopping keep the drawn plate. If a photo won't load, the plate comes back.
+One large picture on the recipe's page, its edge brushed into the paper. If it won't load, the plate comes back.
 
 The page is built and tested against `photo` in the [API contract](https://github.com/petterfranzen/dinner-planner/pull/33#issuecomment-8002567855), and shows what the server says:
 

@@ -334,6 +334,13 @@ describe("downloadRecipe - charsets", () => {
 });
 
 describe("downloadRecipe - JSON-LD extraction", () => {
+  it("doesn't believe a page that serves thousands", async () => {
+    const page = (recipeYield: string) => response(`<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Soppa", recipeIngredient: ["1 lök"], recipeYield })}</script>`);
+    const servings = async (recipeYield: string) => (await downloadRecipe("https://www.arla.se/recept/x", { fetchImpl: queuedFetch([page(recipeYield)]), resolve: publicResolver })).servings;
+    expect(await servings("999")).toBe(999);
+    expect(await servings("1000")).toBe(await servings("some"));
+  });
+
   it("reads a plain application/ld+json block", async () => {
     const fetchImpl = queuedFetch([response(pageWithLdJson("application/ld+json"))]);
     const recipe = await downloadRecipe("https://www.arla.se/recept/x", {

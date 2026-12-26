@@ -87,6 +87,7 @@ describe("POST /api/recipes - typed manual-recipe body", () => {
     [{ title: "ok", ingredients: [{ name: {} }] }, "each ingredient needs a name"],
     [{ title: "ok", servings: "4", ingredients: [{ name: "flour" }] }, "servings must be a number"],
     [{ title: "ok", servings: {}, ingredients: [{ name: "flour" }] }, "servings must be a number"],
+    [{ title: "ok", servings: 1000, ingredients: [{ name: "flour" }] }, "A recipe can serve 999 at most."],
   ])("rejects %p with 400", async (body, error) => {
     const res = await send("POST", "/api/recipes", body);
     expect(res.status).toBe(400);
@@ -124,6 +125,7 @@ describe("PUT /api/meal-plan/:week/:day/:mealType - typed upsert body", () => {
     [{ servingsOverride: [] }, "servingsOverride must be a number"],
     [{ servingsOverride: 0 }, "servingsOverride must be positive"],
     [{ servingsOverride: -2 }, "servingsOverride must be positive"],
+    [{ servingsOverride: 1000 }, "A dinner can be for 999 at most."],
   ])("rejects %p with 400", async (body, error) => {
     const res = await send("PUT", slot, body);
     expect(res.status).toBe(400);

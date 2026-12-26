@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
 import { readLines } from "../lib/ingredients";
-import { readyToSend } from "../lib/photo";
+import { readyToSend, samePicture } from "../lib/photo";
 import { readRecipeFile, type FileRecipe } from "../lib/recipeFile";
 import { currentTurn } from "../lib/session";
 import { read } from "../lib/store";
 import { count } from "../lib/text";
-import type { Recipe } from "../types";
-import { addRecipe, loadRecipes, setPhoto } from "./recipes";
+import type { Crop, Photo, Recipe } from "../types";
+import { addRecipe, loadRecipes, setCrop, setPhoto } from "./recipes";
 
 /**
  * A chosen file of recipes, while it is looked through and saved. It is kept in
@@ -66,12 +66,15 @@ export function chooseAll(chosen: boolean): void {
 
 export const forgetFile = () => set(null);
 
-/** "done": in the recipes already. "photo": there, but without the photo in the file. */
-export type Standing = "new" | "namesake" | "photo" | "done";
+/**
+ * "done": in the recipes already. "photo": there, but without the photo in the file. "crop": there with a photo,
+ * but nobody has said which part of it the round picture shows, and the file does.
+ */
+export type Standing = "new" | "namesake" | "photo" | "crop" | "done";
 
 export function standingOf(item: FileRecipe, recipes: Recipe[]): { standing: Standing; recipe?: Recipe } {
   const saved = recipes.find((r) => r.import_key === item.key);
-  if (saved) return { standing: item.photo && saved.photo === null ? "photo" : "done", recipe: saved };
+  if (saved) return { standing: item.photo && saved.photo === null ? "photo" : item.photo && item.crop && saved.photo?.cropped === false ? "crop" : "done", recipe: saved };
   const name = item.title.trim().toLowerCase();
   const namesake = recipes.find((r) => r.title.trim().toLowerCase() === name);
   return namesake ? { standing: "namesake", recipe: namesake } : { standing: "new" };
@@ -126,15 +129,29 @@ export async function saveChosen(): Promise<void> {
   const mine = currentTurn();
   const start = current();
   if (!start || start.saving) return;
-  const standing = (item: Item) => standingOf(item, read<Recipe[]>("recipes", [])).standing;
-  const queue = start.items.filter((item) => item.chosen && standing(item) !== "done" && !problemOf(item));
+  const now = (item: Item) => standingOf(item, read<Recipe[]>("recipes", []));
+  const queue = start.items.filter((item) => {
+    const { standing } = now(item);
+    return item.chosen && standing !== "done" && (standing === "photo" || standing === "crop" || !problemOf(item));
+  });
   let photosFull = false;
+  let photosSaved = 0;
+  // Photos have a limit of their own. When it is reached, recipes are still saved, and their photos can follow later.
+  let photosLater: ApiError | null = null;
   let stopped: string | null = null;
   set({ ...start, items: start.items.map((item) => ({ ...item, refused: null })), stopped: null, saving: { done: 0, of: queue.length, stopping: false } });
 
-  for (const [done, item] of queue.entries()) {
+  let done = 0;
+  for (const item of queue) {
     if (current()?.saving?.stopping) break;
+    const { standing, recipe } = now(item);
+    if (standing === "photo" && photosLater) continue;
     try {
+      if (standing === "crop") {
+        if (!(await cropSaved(recipe!, item.photo!, item.crop!, mine))) changeItem(item.key, { crop: null, notes: [...item.notes, "Its photo has been changed since, so its round picture stays as it is."] });
+        step(++done, mine);
+        continue;
+      }
       const saved = await addRecipe({
         title: item.title.trim(),
         servings: item.servings,
@@ -143,10 +160,12 @@ export async function saveChosen(): Promise<void> {
         importKey: item.key,
         ...(item.sourceUrl && { sourceUrl: item.sourceUrl }),
       });
-      if (item.photo && saved.photo === null) {
-        const lost = photosFull ? FULL : await sendPhoto(saved.id, item.photo, mine);
+      if (item.photo && saved.photo === null && !photosLater) {
+        const lost = photosFull ? FULL : await sendPhoto(saved.id, item.photo, item.crop, mine);
         if (lost === FULL) photosFull = true;
-        if (lost) changeItem(item.key, { photo: null, notes: [...item.notes, `Saved without its photo. ${lost}`] });
+        if (lost instanceof ApiError) photosLater = lost;
+        else if (!lost) photosSaved++;
+        else changeItem(item.key, { photo: null, notes: [...item.notes, `Saved without its photo. ${lost}`] });
       }
     } catch (error) {
       if (mine !== currentTurn()) return;
@@ -156,16 +175,32 @@ export async function saveChosen(): Promise<void> {
     }
     // Another person, or another household: what is left of the file is not for them.
     if (mine !== currentTurn()) return;
-    const now = current()!;
-    set({ ...now, saving: { ...now.saving!, done: done + 1 } });
+    step(++done, mine);
   }
   await loadRecipes().catch(() => {});
-  const now = current();
-  if (now && mine === currentTurn()) set({ ...now, saving: null, stopped });
+  const file = current();
+  if (!file || mine !== currentTurn()) return;
+  const left = queue.filter((item) => now(item).standing === "photo").length;
+  if (photosLater && !stopped && left > 0) stopped = `Only so many photos can be saved at once: ${photosSaved} ${photosSaved === 1 ? "was" : "were"} saved now, and ${left} ${left === 1 ? "is" : "are"} left. ${wait(photosLater)}`;
+  set({ ...file, saving: null, stopped });
 }
 
-/** Why the photo couldn't be kept; null when it was. Anything that may go better later is thrown. */
-async function sendPhoto(id: number, photo: Blob, mine: number): Promise<string | null> {
+function step(done: number, mine: number): void {
+  const file = current();
+  if (file?.saving && mine === currentTurn()) set({ ...file, saving: { ...file.saving, done } });
+}
+
+/** Whether the round picture was given the file's part of the photo. It isn't when the recipe has another photo by now. */
+async function cropSaved(recipe: Recipe, photo: Blob, crop: Crop, mine: number): Promise<boolean> {
+  const answer = await fetch((recipe.photo as Photo).small);
+  if (!answer.ok && answer.status !== 404) throw new Error("no photo to compare with");
+  if (!answer.ok || !(await samePicture(await answer.blob(), photo).catch(() => false))) return false;
+  if (mine === currentTurn()) await setCrop(recipe.id, crop);
+  return true;
+}
+
+/** Why the photo couldn't be kept; null when it was. The error itself: no more photos for now. Anything else that may go better later is thrown. */
+async function sendPhoto(id: number, photo: Blob, crop: Crop | null, mine: number): Promise<string | ApiError | null> {
   let ready: Blob;
   try {
     ready = await readyToSend(photo);
@@ -175,10 +210,14 @@ async function sendPhoto(id: number, photo: Blob, mine: number): Promise<string 
   // Scaling takes a while: the page may have changed hands meanwhile.
   if (mine !== currentTurn()) return null;
   try {
-    await setPhoto(id, ready);
+    await setPhoto(id, ready, crop);
     return null;
   } catch (error) {
-    if (!(error instanceof ApiError) || error.retryAfter !== null) throw error;
+    if (!(error instanceof ApiError)) throw error;
+    if (error.retryAfter !== null) {
+      if (error.status === 429) return error;
+      throw error;
+    }
     if (error.status === 429) return FULL;
     if ([413, 415, 422].includes(error.status)) return error.message;
     throw error;

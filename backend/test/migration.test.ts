@@ -178,6 +178,24 @@ describe("migrating a database from before per-user data", () => {
   });
 });
 
+describe("migrating a database from before painted dishes", () => {
+  it("keeps the photos, which then wait for their pictures", () => {
+    const db = open(file);
+    migrate(db);
+    db.exec(`
+      DROP TABLE dish; DROP TABLE recipe_photo;
+      CREATE TABLE recipe_photo (recipe_id INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE, photo_id INTEGER NOT NULL REFERENCES photo(id));
+      INSERT INTO photo (id, hash, width, height, bytes, small, large) VALUES (7, 'h', 1, 1, 2, 's', 'l');
+      INSERT INTO recipe_photo VALUES (1, 7);
+    `);
+    migrate(db);
+    migrate(db);
+    expect(db.prepare("SELECT * FROM recipe_photo").all()).toEqual([{ recipe_id: 1, photo_id: 7, crop: null }]);
+    expect(db.prepare("SELECT * FROM dish").all()).toEqual([]);
+    db.close();
+  });
+});
+
 // The version before households keeps each user's rows under their own id, and
 // knows nothing of the triggers. After a rollback it must still find them, and
 // must not take a shared household's recipes along with a deleted account.

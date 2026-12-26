@@ -1,5 +1,5 @@
 import { at, blob, circle, line, lit, n, path, PIECES, type Piece, type PieceName, type Rng } from "./pieces";
-import { randomFrom, type Serving } from "./read";
+import { BESIDE, randomFrom, type Serving } from "./read";
 
 const TURN = 137.5;
 
@@ -90,10 +90,23 @@ function liquid(serving: Serving, r: Rng): string {
   const light = shade(serving.tone, 0.28);
   return (
     circle(0, 0, radius, shade(serving.tone, -0.14)) + circle(0, 0, radius - 6, serving.tone) +
+    (serving.noodles ? noodles(r) : "") +
     at(0, 0, r() * 360, line("M-100 16C-108 -62 -36 -112 34 -98C96 -84 114 -14 80 34C50 74 -18 74 -44 34C-62 2 -34 -40 4 -36", light, 9)) +
     scatter(serving.food, 100, r, several) +
     scatter(serving.garnish, 46, r, (name) => (PIECES[name].size > 40 ? 1 : 4))
   );
+}
+
+/** Bundles of them, just under the surface. */
+function noodles(r: Rng): string {
+  const turn = r() * 360;
+  return [0, 120, 240].map((angle, bundle) => {
+    const strands = Array.from({ length: 6 }, (_, i) => {
+      const y = i * 11 - 28;
+      return line(`M-62 ${n(y)}Q-30 ${n(y - 20 - r() * 6)} 0 ${n(y)}T62 ${n(y - 4 + r() * 8)}`, (i + bundle) % 2 ? "#f8dc8e" : "#eec263", 8);
+    }).join("");
+    return at(0, 0, turn + angle, lit(4, -62, 0, strands));
+  }).join("");
 }
 
 function pasta(serving: Serving, r: Rng): string {
@@ -111,7 +124,7 @@ function pasta(serving: Serving, r: Rng): string {
   }
   const saucy = serving.tone !== "#f7e3b0";
   if (saucy) out += lit(0, 0, 0, path(blob(r, 58, 0.18, 10), serving.tone));
-  return out + scatter(serving.food, 78, r, (name) => Math.min(5, several(name))) + scatter(serving.garnish, 50, r, (name) => (name === "basil" ? 3 : name === "shaving" ? 5 : 2));
+  return out + scatter(serving.food, 78, r, (name) => (name === "mince" ? 14 : Math.min(5, several(name)))) + scatter(serving.garnish, 50, r, (name) => (name === "basil" ? 3 : name === "shaving" ? 5 : 2));
 }
 
 function pancakes(serving: Serving, r: Rng): string {
@@ -155,11 +168,13 @@ function pie(serving: Serving, r: Rng): string {
 
 /** Cottage pie and its like: gravy at the edges, and mash forked into furrows over the rest. */
 function mash(serving: Serving, r: Rng): string {
+  const inside = serving.food.filter((name) => !BESIDE.includes(name));
+  const beside = serving.food.filter((name) => BESIDE.includes(name)).map((name, i) => pile(name, i ? -112 : 112, 72, 46, r, 4)).join("");
   const edge = Array.from({ length: 26 }, (_, i) => {
     const t = (i / 26) * Math.PI * 2;
     // Along the inside of the dish, which is a rounded rectangle.
     const [x, y] = [Math.cos(t), Math.sin(t)].map((v) => Math.sign(v) * Math.abs(v) ** 0.45);
-    const name = serving.food[i % Math.max(1, serving.food.length)];
+    const name = inside[i % Math.max(1, inside.length)];
     if (!name || i % 3) return lit(x * 143, y * 99, 0, circle(0, 0, 9 + r() * 5, i % 2 ? "#7d4322" : "#93532b"));
     return lit(x * 142, y * 98, r() * 360, PIECES[name].draw(r), Math.min(1, 22 / PIECES[name].size));
   }).join("");
@@ -178,7 +193,7 @@ function mash(serving: Serving, r: Rng): string {
     const browned = [0, 1, 2].map(() => `<path d="${wave(y, -by)}" fill="none" stroke="${r() > 0.5 ? "#c98432" : "#dfa650"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${n(14 + r() * 26)} 300" stroke-dashoffset="${n(-r() * 200)}"/>`).join("");
     return lit(0, 0, 0, line(wave(y, -by), "#fdf0c4", 15) + browned);
   }).join("");
-  return `<rect x="-158" y="-114" width="316" height="228" rx="34" fill="#6f3a1d"/>${edge}${sheet}${ridges}${scatter(serving.garnish, 60, r, () => 2)}`;
+  return `<rect x="-158" y="-114" width="316" height="228" rx="34" fill="#6f3a1d"/>${edge}${sheet}${ridges}${beside}${scatter(serving.garnish, 60, r, () => 2)}`;
 }
 
 function served(serving: Serving, r: Rng): string {

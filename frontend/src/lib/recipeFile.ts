@@ -1,3 +1,6 @@
+import type { Crop } from "../types";
+import { MOST_SERVINGS } from "./text";
+
 /**
  * Reads a file of recipes (the format is described in the README). Everything
  * happens in the browser: nothing is sent until someone saves a recipe.
@@ -12,17 +15,10 @@ export interface FileRecipe {
   method: string;
   sourceUrl: string | null;
   photo: Blob | null;
-  /** The part of the photo a round picture should show. Not used yet. */
+  /** The part of the photo a round picture should show. */
   crop: Crop | null;
   /** What to look at before saving. */
   notes: string[];
-}
-
-/** A circle: its centre as a part of the width and height, its radius as a part of the shorter side (0.5 is the largest). */
-export interface Crop {
-  x: number;
-  y: number;
-  radius: number;
 }
 
 export const FORMAT = "dinner-planner-recipes";
@@ -76,10 +72,12 @@ async function recipeOf(value: unknown): Promise<FileRecipe> {
   const method = Array.isArray(from.instructions) ? from.instructions.map(oneLine).filter(Boolean).join("\n") : words(from.instructions);
   const link = words(from.sourceUrl);
   const sourceUrl = link ? linkOf(link) : null;
-  const serves = typeof from.servings === "number" && from.servings > 0;
+  const says = typeof from.servings === "number" && from.servings > 0;
+  const serves = says && (from.servings as number) <= MOST_SERVINGS;
   const photo = photoOf(from.photo);
   const notes = [
-    !serves && "The file doesn't say how many it serves, so it is 4 for now.",
+    says && !serves && `The file says it serves more than ${MOST_SERVINGS}, so it is 4 for now.`,
+    !says && "The file doesn't say how many it serves, so it is 4 for now.",
     !method && "There is no method in the file.",
     link && !sourceUrl && "The link to where it came from isn't a web address, so it was left out.",
     from.photo && !photo && "The photo in the file can't be used.",
