@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { readServing } from "../src/plate/read";
 import { looseFrom, plateFor } from "../src/plate/render";
@@ -77,6 +78,12 @@ test("a flavouring named after a food there is no drawing of isn't what the dish
     expect(readServing("Middag", ["potatis", main]).missing, main).toBe(true);
     expect(readServing(`${main} med potatis`, ["potatis", "kalvfond"]).missing, main).toBe(true);
   }
+});
+
+test("the app has no lookbehind, which Safari before 16.4 can't read", () => {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((name) => /\.(?:tsx?|js|css)$/.test(name));
+  expect(files.length).toBeGreaterThan(20);
+  expect(files.filter((name) => /\(\?<[!=]/.test(readFileSync(`src/${name}`, "utf8")))).toEqual([]);
 });
 
 test("each food is drawn as itself, and not as its nearest neighbour", () => {
