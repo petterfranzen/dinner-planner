@@ -5,7 +5,6 @@ import { findRecipes } from "../lib/search";
 import { count, langOf } from "../lib/text";
 import { DishArt, Icon, Link } from "../ui/bits";
 import { sizeOf } from "../ui/title";
-import { StarterShelf } from "./Starters";
 
 const FILTERS = [
   ["all", "All"],
@@ -51,8 +50,10 @@ export function RecipesScreen() {
           <Link className="btn" to="/add">
             <Icon name="plus" size={20} /> Add a recipe
           </Link>
+          <Link className="btn soft" to="/add/ours">
+            Pick starter recipes
+          </Link>
         </header>
-        <StarterShelf />
       </main>
     );
   }

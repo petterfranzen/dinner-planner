@@ -30,6 +30,8 @@ const PLAIN: [RegExp, string][] = [
   [/lammkotlett(?:er)?|lamb chops?/g, "kotlett"],
   [/(halloumi|paneer|tofu)(?:ost| cheese)/g, "$1"],
   [/lemon wedges/g, "lemon"],
+  // Eggs in tomato sauce, which the name doesn't say.
+  [/shakshuka/g, "ägg"],
   [/bläckfisk|tonfisk|fiskpinn\w*|fish ?(?:fingers?|cakes?)/g, ""],
 ];
 const plainly = (name: string) => PLAIN.reduce((text, [words, plain]) => text.replace(words, plain), without(name.toLowerCase(), STOCKS));
@@ -148,7 +150,7 @@ const SIDES = new Set<PieceName>(["lingon", "berry", "cheese", "pea", "corn", "o
 /** What a dish is named after and built round: it gets the largest heap. */
 const MAINS = new Set<PieceName>(["meatball", "salmon", "shrimp", "whitefish", "drumstick", "chicken", "kebab", "mince", "halloumi", "tofu", "paneer", "sausage", "chop", "bacon", "pork", "beef", "stewbeef", "gnocchi"]);
 /** Dishes whose main thing there is no drawing of, though other words in the recipe would find one. */
-const UNDRAWN = /steak tartar|biff tartar|råbiff|^tartar|kåldolm|cabbage rolls?|blodpudding|black pudding|omelett|\bmac\b.*cheese|hot ?dog|varmkorv|korv med bröd|toad.in.the.hole/;
+const UNDRAWN = /steak tartar|biff tartar|råbiff|^tartar|kåldolm|cabbage rolls?|blodpudding|black pudding|omelett|\bmac\b.*cheese|hot ?dog|varmkorv|korv med bröd|toad.in.the.hole|korv i pannkakssmet/;
 /** A jar of it; not the jam served with something. */
 const JAM = /(?:sylt|\bjam|marmelad|marmalade|\bjelly|gelé)$/;
 
@@ -241,12 +243,12 @@ export function readServing(title: string, ingredients: string[]): Serving {
   const seen = [...new Set([...inTitle, ...inList])];
 
   const soup = /soppa|soup|ramen|\bpho\b|chowder|dal\b|buljong med/.test(name);
-  const stew = /gryta|stew|curry|stroganoff|chili|wok|tikka|ragu/.test(name);
+  const stew = /gryta|stew|curry|stroganoff|chili|wok|tikka|ragu|shakshuka/.test(name);
   const pasta = /pasta|spaghetti|spagetti|linguine|tagliatelle|carbonara|penne|makaron|nudl|noodle|bolognese|pad thai/.test(name);
   const pancakes = /pannkak|pancake|plätt|crêpe|crepe|våffl/.test(name) && !/ugnspannkak/.test(name);
   const tacos = /taco|tortilla|wrap|quesadilla|fajita|burrito/.test(name);
   // Called pies, but it is mash that covers them.
-  const mashed = /(?:cottage|shepherd.?s|fisherman.?s|fish) pie|herdepaj/.test(name);
+  const mashed = /(?:cottage|shepherd.?s|fisherman.?s|fish) pie|herdepaj|paj med (?:potatis)?mos/.test(name);
   // "Tart", and not "tartare" or "starter".
   const pie = !mashed && /\bpaj|paj\b|quiche|\bpie\b|pizza|(?:^|[^s])tart(?!ar)|ugnspannkak/.test(name);
   const tray = /lasagne|moussaka|gratäng|gratin|låda|bake\b|sheet-pan|plåt|ugnsrostad|frestelse|formbak/.test(name);

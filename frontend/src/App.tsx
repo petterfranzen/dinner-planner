@@ -21,6 +21,7 @@ import { RecipeScreen } from "./screens/RecipeScreen";
 import { RecipesScreen } from "./screens/RecipesScreen";
 import { ShoppingScreen } from "./screens/ShoppingScreen";
 import { SignIn } from "./screens/SignIn";
+import { StartersScreen } from "./screens/Starters";
 import { WeekScreen } from "./screens/WeekScreen";
 import { Welcome } from "./screens/Welcome";
 import { Icon, Link, Loading, Unreachable } from "./ui/bits";
@@ -120,7 +121,7 @@ const TABS: [string, string, IconName][] = [
 
 function titleOf(path: string, recipes: Recipe[] | null): string {
   const id = Number(path.match(/^\/recipes\/(\d+)/)?.[1]);
-  const page = id ? recipes?.find((r) => r.id === id)?.title : { "/recipes": "Recipes", "/shopping": "Shopping", "/add": "Add a recipe", "/add/check": "New recipe", "/add/file": "Recipes from a file" }[path];
+  const page = id ? recipes?.find((r) => r.id === id)?.title : { "/recipes": "Recipes", "/shopping": "Shopping", "/add": "Add a recipe", "/add/check": "New recipe", "/add/file": "Recipes from a file", "/add/ours": "Starter recipes" }[path];
   return page ? `${page} · Dinner planner` : "Dinner planner";
 }
 
@@ -185,6 +186,8 @@ function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: Aut
     <RecipesScreen />
   ) : path === "/add/file" ? (
     <FileScreen />
+  ) : path === "/add/ours" ? (
+    <StartersScreen />
   ) : path === "/add" ? (
     <AddScreen />
   ) : path === "/shopping" ? (

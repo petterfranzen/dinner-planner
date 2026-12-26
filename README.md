@@ -173,7 +173,8 @@ a non-Docker run).
 
 "Add recipe" has "Add many from a file". The browser reads the file, shows every
 recipe with its photo, and saves the ticked ones to the signed-in person's own
-household. The file is JSON, at most 150 MB and 500 recipes:
+household. This needs https (or localhost). The file is JSON, at most 150 MB
+and 500 recipes:
 
 ```json
 {

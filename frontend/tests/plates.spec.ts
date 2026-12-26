@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { readServing } from "../src/plate/read";
 import { looseFrom, plateFor } from "../src/plate/render";
+import { parseLine } from "../src/lib/ingredients";
+import { STARTERS } from "./starterFile";
 
 test("a dish always gets the same plate, and names can't break out of the drawing", () => {
   const dish = { title: "Soppa", foods: ["morot", "potatis"] };
@@ -134,4 +136,17 @@ test("a main thing there is no drawing of gives the initial, also when it is onl
     ["Husets special", ["ris", "potatis"]],
   ];
   for (const [title, foods] of missing) expect(plateFor({ title, foods }).initial, title).toBe(title[0]);
+});
+
+test("the starter recipes get a plate that fits, or an initial", () => {
+  const serving = (id: string, language: "sv" | "en" = "sv") => {
+    const text = STARTERS.find((s) => s.id === id)![language];
+    return readServing(text.title, text.ingredients.map((line) => parseLine(line).name));
+  };
+  // Sausages in batter, and not pancakes with berries.
+  for (const language of ["sv", "en"] as const) expect(serving("toad-in-the-hole", language).missing).toBe(true);
+  // Called pies, but covered with mash.
+  for (const id of ["cottage-pie", "fish-pie"]) for (const language of ["sv", "en"] as const) expect(serving(id, language), id).toMatchObject({ base: "mash", vessel: "dish" });
+  expect(serving("shakshuka")).toMatchObject({ base: "liquid", vessel: "pan", food: expect.arrayContaining(["egg"]) });
+  expect(STARTERS.filter((s) => serving(s.id).missing).map((s) => s.id)).toEqual(["toad-in-the-hole"]);
 });

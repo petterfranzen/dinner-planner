@@ -6,7 +6,7 @@ import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "
 import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
 import { FORMAT, readRecipeFile } from "../src/lib/recipeFile";
 import { findTimes, inWords, roughMinutes } from "../src/lib/timers";
-import { STARTERS } from "../src/starters";
+import { STARTERS } from "./starterFile";
 
 test("a food made of others is in its own aisle, in recipes, on saved lists and written by hand", () => {
   const foods = { cheddarkorv: "Meat & Fish", "korv med cheddar": "Meat & Fish", falukorv: "Meat & Fish", korvbröd: "Bakery", ricottaravioli: "Pantry", "fryst mozzarella": "Frozen", "frysta ärtor": "Frozen", mozzarella: "Dairy" };
@@ -61,7 +61,7 @@ test("only what must be frozen is in the freezer", () => {
 
 test("an ingredient line is read as the server reads it", () => {
   const lines = ["2 dl mjölk", "1 1/2 tsp salt", "1½ msk olja", "2-3 morötter", "2,5 dl vetemjöl", "3 klyftor vitlök", "salt", "1 burk krossade tomater", "400 g laxfilé, i bitar", "½ knippe dill", "1⅜ tsk salt", "⅞ dl grädde"];
-  const starters = STARTERS.flatMap((s) => s.ingredients).filter((line) => !/kruka|påse/.test(line)); // only the browser knows these packages
+  const starters = STARTERS.flatMap((s) => [...s.sv.ingredients, ...s.en.ingredients]).filter((line) => !/kruka|påse|\btins?\b/.test(line)); // only the browser knows these packages
   for (const line of [...lines, ...starters]) {
     const { quantity, unit, name } = parseIngredientLine(line);
     expect(parseLine(line), line).toMatchObject({ quantity, unit, name });
