@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { db } from "./db.js";
-import type { Picture } from "./services/pictureLimits.js";
+import type { Crop, Picture } from "./services/pictureLimits.js";
 
-/** Bytes of pictures one user's household may keep: room for about 200. */
+/** Bytes of pictures one user's household may keep: room for about 180. */
 const HOUSEHOLD_DEFAULT = 50 * 1024 * 1024;
 
 // The backups are on the same disk and each holds the pictures too: up to 19 copies
@@ -17,6 +17,10 @@ function limit(name: string, fallback: number): number {
 export interface Photo {
   small: string;
   large: string;
+  /** The painted picture. Null: it couldn't be made. Absent: it is being made. */
+  dish?: string | null;
+  /** Whether someone has said which part of it to show round. */
+  cropped: boolean;
   width: number;
   height: number;
   /** Where it came from, for one that isn't a member's own. Nothing sets it yet. */
@@ -27,19 +31,28 @@ export interface PhotoRow {
   photo_hash: string | null;
   photo_width: number;
   photo_height: number;
+  photo_crop: string | null;
+  dish_bytes: number | null;
+  dish_hash: string | null;
 }
 
 /** For a query on `recipe r`. */
-export const PHOTO_COLUMNS = "p.hash AS photo_hash, p.width AS photo_width, p.height AS photo_height";
-export const PHOTO_JOIN = "LEFT JOIN recipe_photo rp ON rp.recipe_id = r.id LEFT JOIN photo p ON p.id = rp.photo_id";
+export const PHOTO_COLUMNS = "p.hash AS photo_hash, p.width AS photo_width, p.height AS photo_height, rp.crop AS photo_crop, d.bytes AS dish_bytes, d.hash AS dish_hash";
+/** The painted picture of the photo in `recipe_photo rp`. */
+const DISH_JOIN = "LEFT JOIN dish d ON d.photo_id = rp.photo_id AND d.crop = COALESCE(rp.crop, '')";
+export const PHOTO_JOIN = `LEFT JOIN recipe_photo rp ON rp.recipe_id = r.id LEFT JOIN photo p ON p.id = rp.photo_id ${DISH_JOIN}`;
 /** Bytes a recipe's photo adds to a response. */
-export const PHOTO_BYTES = 200;
+export const PHOTO_BYTES = 300;
+/** Bytes kept free for a painted picture that isn't made yet. A real one is about 30 kB. */
+const DISH_ROOM = 40 * 1024;
 
 /** Takes the columns above out of a row and puts the photo, or null, in their place. */
 export function withPhoto<T extends PhotoRow & { id: number }>(row: T): Omit<T, keyof PhotoRow> & { photo: Photo | null } {
-  const { photo_hash: hash, photo_width: width, photo_height: height, ...rest } = row;
-  const base = `/api/recipes/${row.id}/photo/${hash}`;
-  return { ...rest, photo: hash === null ? null : { small: `${base}/small`, large: `${base}/large`, width, height, credit: null } };
+  const { photo_hash: hash, photo_width: width, photo_height: height, photo_crop: crop, dish_bytes: made, dish_hash: dishHash, ...rest } = row;
+  if (hash === null) return { ...rest, photo: null };
+  const at = (file: string, size: string) => `/api/recipes/${row.id}/photo/${file}/${size}`;
+  const dish = made === null ? {} : { dish: dishHash && at(dishHash, "dish") };
+  return { ...rest, photo: { small: at(hash, "small"), large: at(hash, "large"), ...dish, cropped: crop !== null, width, height, credit: null } };
 }
 
 export function photoOf(recipeId: number): Photo | null {
@@ -49,38 +62,52 @@ export function photoOf(recipeId: number): Photo | null {
   return row ? withPhoto(row).photo : null;
 }
 
+export const PHOTO_SIZES = ["small", "large", "dish"] as const;
+export type PhotoSize = (typeof PHOTO_SIZES)[number];
+
 /** The file at a photo's address, or undefined unless it is this owner's recipe's. */
-export function photoFile(recipeId: number, owner: number | null, hash: string, size: "small" | "large"): Buffer | undefined {
+export function photoFile(recipeId: number, owner: number | null, hash: string, size: PhotoSize): Buffer | undefined {
+  const [file, itsHash] = size === "dish" ? ["d.file", "d.hash"] : [`p.${size}`, "p.hash"];
   return db
-    .prepare(
-      `SELECT p.${size} FROM recipe r JOIN recipe_photo rp ON rp.recipe_id = r.id JOIN photo p ON p.id = rp.photo_id
-       WHERE r.id = ? AND r.user_id IS ? AND p.hash = ?`,
-    )
+    .prepare(`SELECT ${file} FROM recipe r ${PHOTO_JOIN} WHERE r.id = ? AND r.user_id IS ? AND ${itsHash} = ?`)
     .pluck()
     .get(recipeId, owner, hash) as Buffer | undefined;
 }
 
+const cropText = ({ x, y, radius }: Crop) => [x, y, radius].map((part) => Number(part.toFixed(4))).join(",");
+
+/** Says which part of a recipe's photo to show round. False when there is no such photo. */
+export function setCrop(recipeId: number, owner: number | null, crop: Crop): boolean {
+  const { changes } = db
+    .prepare("UPDATE recipe_photo SET crop = ? WHERE recipe_id = (SELECT id FROM recipe WHERE id = ? AND user_id IS ?)")
+    .run(cropText(crop), recipeId, owner);
+  return changes > 0;
+}
+
 class NoRoom extends Error {}
 
-const totalBytes = () => db.prepare("SELECT COALESCE(SUM(bytes), 0) FROM photo").pluck().get() as number;
+const totalBytes = () => db.prepare("SELECT (SELECT COALESCE(SUM(bytes), 0) FROM photo) + (SELECT COALESCE(SUM(bytes), 0) FROM dish)").pluck().get() as number;
+
+/** Whether another painted picture fits on this server. */
+export const roomForDish = () => totalBytes() + DISH_ROOM <= limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT);
 
 /** Why the household has no room for this picture on this recipe, or null when it has. */
 function householdRoomError(recipeId: number, owner: number | null, bytes: number): string | null {
   if (owner === null) return null; // no cap, as for recipes (see owner.ts)
   const theirs = db
     .prepare(
-      `SELECT COALESCE(SUM(p.bytes), 0) FROM recipe r JOIN recipe_photo rp ON rp.recipe_id = r.id
-       JOIN photo p ON p.id = rp.photo_id WHERE r.user_id = ? AND r.id <> ?`,
+      `SELECT COALESCE(SUM(p.bytes + COALESCE(d.bytes, ${DISH_ROOM})), 0) FROM recipe r JOIN recipe_photo rp ON rp.recipe_id = r.id
+       JOIN photo p ON p.id = rp.photo_id ${DISH_JOIN} WHERE r.user_id = ? AND r.id <> ?`,
     )
     .pluck()
     .get(owner, recipeId) as number;
-  return theirs + bytes > limit("MAX_PHOTO_BYTES_PER_HOUSEHOLD", HOUSEHOLD_DEFAULT)
+  return theirs + bytes + DISH_ROOM > limit("MAX_PHOTO_BYTES_PER_HOUSEHOLD", HOUSEHOLD_DEFAULT)
     ? "Your picture storage is full. Remove some pictures to add more."
     : null;
 }
 
 /** Gives a recipe this picture, in place of any it had. Returns why not, or null once it is stored. */
-export function savePhoto(recipeId: number, owner: number | null, picture: Picture): string | null {
+export function savePhoto(recipeId: number, owner: number | null, picture: Picture, crop: Crop | null = null): string | null {
   const { width, height, small, large } = picture;
   const save = db.transaction(() => {
     const error = householdRoomError(recipeId, owner, small.length + large.length);
@@ -92,10 +119,10 @@ export function savePhoto(recipeId: number, owner: number | null, picture: Pictu
       `INSERT INTO photo (hash, width, height, bytes, small, large) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (hash) DO NOTHING`,
     ).run(hash, width, height, small.length + large.length, small, large);
-    db.prepare("INSERT INTO recipe_photo (recipe_id, photo_id) SELECT ?, id FROM photo WHERE hash = ?").run(recipeId, hash);
+    db.prepare("INSERT INTO recipe_photo (recipe_id, photo_id, crop) SELECT ?, id, ? FROM photo WHERE hash = ?").run(recipeId, crop && cropText(crop), hash);
     // Measured afterwards: the old picture may be gone, and the new one may be stored already.
     const after = totalBytes();
-    if (after > before && after > limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT)) {
+    if (after > before && after + DISH_ROOM > limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT)) {
       throw new NoRoom("This server has no room for more pictures.");
     }
   });

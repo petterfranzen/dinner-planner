@@ -174,10 +174,22 @@ CREATE TABLE IF NOT EXISTS photo (
 
 CREATE TABLE IF NOT EXISTS recipe_photo (
     recipe_id   INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
-    photo_id    INTEGER NOT NULL REFERENCES photo(id)
+    photo_id    INTEGER NOT NULL REFERENCES photo(id),
+    crop        TEXT                        -- "x,y,radius" of the part to show round; NULL: the middle
 );
 
 CREATE INDEX IF NOT EXISTS idx_recipe_photo_photo ON recipe_photo(photo_id);
+
+-- The painted picture of a dish, made from its photo (see dishes.ts). Shared like the
+-- photo, and gone with it. A photo with no row here is waiting for its picture.
+CREATE TABLE IF NOT EXISTS dish (
+    photo_id    INTEGER NOT NULL REFERENCES photo(id) ON DELETE CASCADE,
+    crop        TEXT NOT NULL,              -- as in recipe_photo; '' for NULL
+    hash        TEXT,                       -- of file; part of the address
+    bytes       INTEGER NOT NULL,
+    file        BLOB,                       -- NULL: it couldn't be made
+    PRIMARY KEY (photo_id, crop)
+);
 
 CREATE TRIGGER IF NOT EXISTS photo_goes_with_its_last_recipe
 AFTER DELETE ON recipe_photo
