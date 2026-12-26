@@ -16,7 +16,7 @@ test("a dish nothing is known about gets its initial", () => {
 });
 
 test("raw ingredients are found in Swedish and English names", () => {
-  expect(looseFrom(["gul lök", "chopped tomatoes", "salt"])).toEqual(["onion", "tomato"]);
+  expect(looseFrom(["gul lök", "chopped tomatoes", "salt"])).toEqual(["onion", "tomato", "tomatowedge"]);
 });
 
 test("a tartare is no pie, and cottage pie has mash on top", () => {

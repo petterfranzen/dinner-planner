@@ -76,11 +76,16 @@ legend { padding: 0; }
 .initial span { font: 400 40cqw/1 var(--serif); }
 [data-theme="dark"] .plate { filter: brightness(0.93); }
 
-/* Ingredients at three depths */
+/* Loose ingredients. Loose.tsx shows the ones that touch nothing. */
 .loose { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
-.loose span { position: absolute; width: var(--w); translate: 0 calc(var(--scrolled, 0px) * var(--k, 0)); rotate: var(--turn, 0deg); }
-.loose img { display: block; width: 100%; filter: blur(var(--soft, 0px)); animation: drift var(--time, 11s) ease-in-out infinite alternate; }
+.loose span { position: absolute; width: var(--w); rotate: var(--turn, 0deg); visibility: hidden; opacity: 0; transition: opacity 0.4s; }
+.loose [data-shown] { visibility: visible; opacity: 1; }
+.loose img { display: block; width: 100%; animation: drift var(--time, 11s) ease-in-out infinite alternate; }
 @keyframes drift { from { transform: translate(0, -0.35rem) rotate(-4deg); } to { transform: translate(0.3rem, 0.45rem) rotate(5deg); } }
+.bench { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 2rem 1.4rem; height: 4.6rem; margin: 3.5rem var(--edge) 2rem; overflow: clip; pointer-events: none; }
+.bench img { width: 4rem; height: 4rem; rotate: -9deg; }
+.bench img:nth-child(3n) { rotate: 14deg; width: 4.5rem; height: 4.5rem; }
+.bench img:nth-child(4n + 2) { rotate: 24deg; width: 3.6rem; height: 3.6rem; }
 
 /* Frame */
 .app { min-height: 100dvh; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom)); }
