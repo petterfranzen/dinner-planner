@@ -42,6 +42,16 @@ test("none lists plain water, which would land on the shopping list", () => {
   for (const { id, ingredients } of both) expect(ingredients.filter((line) => water.test(line)), id).toEqual([]);
 });
 
+// English only: Swedish endings and compounds ("vetemjöl", "mjölet") would need a list of exceptions.
+test("every listed ingredient is used in a step", () => {
+  const measures = ["tbsp", "tsp", "bunch", "tins"];
+  for (const { id, en } of STARTERS) {
+    const steps = en.steps.join(" ").toLowerCase();
+    const words = (line: string) => (line.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((w) => !measures.includes(w));
+    expect(en.ingredients.filter((line) => !words(line).some((w) => steps.includes(w.slice(0, 4)))), id).toEqual([]);
+  }
+});
+
 test("vegetarian ones have no meat or fish, and the others do", () => {
   const animal = /färs|korv|fläsk|kött|kyckling|lax|torsk|räk|ansjovis|fisksås|buljongtärning(?!ar)|parmesan/i;
   for (const s of STARTERS) expect(s.sv.ingredients.some((line) => animal.test(line.replace(/grönsaksbuljong\S*/, ""))), s.id).toBe(!s.vegetarian);
