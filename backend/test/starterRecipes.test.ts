@@ -93,4 +93,18 @@ describe("starter recipes", () => {
       }
     }
   });
+
+  // English only: Swedish endings and compounds ("vetemjöl", "mjölet") would
+  // need a list of exceptions. The order of the lines is the same in both.
+  it("uses every listed ingredient in a step", () => {
+    const measures = new Set(["tbsp", "tsp", "bunch", "tins"]);
+    for (const recipe of recipes) {
+      const steps = recipe.en.steps.join(" ").toLowerCase();
+      const unused = recipe.en.ingredients.filter((line) => {
+        const words = (line.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((word) => !measures.has(word));
+        return !words.some((word) => steps.includes(word.slice(0, 4)));
+      });
+      expect({ id: recipe.id, unused }).toEqual({ id: recipe.id, unused: [] });
+    }
+  });
 });

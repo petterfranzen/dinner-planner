@@ -164,7 +164,7 @@
         "Skär det rimmade sidfläsket i tärningar och löken i bitar.",
         "Häll av blötläggningsvattnet, koka upp ärtorna i 2 l nytt vatten och skumma av ytan.",
         "Lägg i fläsk, lök, timjan och lagerblad och låt sjuda under lock i 60 minuter.",
-        "Ta upp lagerbladet och smaka av innan du tillsätter salt.",
+        "Ta upp lagerbladet och smaka av.",
         "Servera soppan varm."
       ]
     },
@@ -182,7 +182,7 @@
         "Cut the salted pork belly into cubes and the onion into pieces.",
         "Drain the soaked peas, bring them to the boil in 2000 ml fresh water and skim the surface.",
         "Add the pork, onion, thyme and bay leaf and simmer under a lid for 60 minutes.",
-        "Remove the bay leaf and taste before adding salt.",
+        "Remove the bay leaf and taste the soup.",
         "Serve the soup hot."
       ]
     }
@@ -494,7 +494,7 @@
         "Sätt ugnen på 200 °C.",
         "Skala potatisen, koka den i 20 minuter och mosa den med smöret och mjölken.",
         "Hacka löken och riv morötterna.",
-        "Bryn nötfärsen med löken i en panna i 6 minuter.",
+        "Bryn nötfärsen med löken och morötterna i en panna i 6 minuter.",
         "Rör i tomatpuré och mjöl, häll på 5 dl vatten och lägg i buljongtärningen och låt sjuda i 10 minuter.",
         "Smaka av med salt och svartpeppar och bred ut färsen i en ugnsform.",
         "Bred potatismoset över och grädda i ugnen i 25 minuter."
@@ -519,7 +519,7 @@
         "Heat the oven to 200 °C.",
         "Peel the potatoes, boil them for 20 minutes and mash them with the butter and the milk.",
         "Chop the onion and grate the carrots.",
-        "Brown the minced beef with the onion in a pan for 6 minutes.",
+        "Brown the minced beef with the onion and carrots in a pan for 6 minutes.",
         "Stir in the tomato purée and the flour, pour in 500 ml water, add the beef stock cube and simmer for 10 minutes.",
         "Season with salt and black pepper and spread the mixture in an oven dish.",
         "Spread the mashed potatoes on top and bake in the oven for 25 minutes."
@@ -597,7 +597,7 @@
         "Sätt ugnen på 220 °C.",
         "Vispa ihop mjöl, mjölk, ägg och salt till en slät smet och låt den stå i 20 minuter.",
         "Lägg korven och smöret i en ugnsform och bryn i ugnen i 10 minuter.",
-        "Häll smeten över korven och grädda i 25 minuter tills smeten har puffat upp och tills korven är genomstekt (74 °C).",
+        "Häll smeten över korven och grädda i 25 minuter tills smeten har puffat upp och korven är genomstekt (74 °C).",
         "Servera genast."
       ]
     },
@@ -615,7 +615,7 @@
         "Heat the oven to 220 °C.",
         "Whisk the flour, milk, eggs and salt into a smooth batter and leave it to rest for 20 minutes.",
         "Put the sausages and the butter in an oven dish and brown them in the oven for 10 minutes.",
-        "Pour the batter over the sausages and bake for 25 minutes until the batter has puffed up and until the sausages are cooked through (74 °C).",
+        "Pour the batter over the sausages and bake for 25 minutes until the batter has puffed up and the sausages are cooked through (74 °C).",
         "Serve straight away."
       ]
     }
@@ -936,7 +936,7 @@
       ],
       "steps": [
         "Hacka löken och vitlöken.",
-        "Fräs lök, vitlök och kryddorna i olivoljan i 3 minuter.",
+        "Fräs lök, vitlök, spiskummin, koriander och gurkmeja i olivoljan i 3 minuter.",
         "Rör i tomatpurén och linserna.",
         "Häll i 8 dl vatten och låt grytan sjuda under lock i 20 minuter.",
         "Smaka av med salt och koka riset under tiden.",
@@ -959,7 +959,7 @@
       ],
       "steps": [
         "Chop the onion and the garlic.",
-        "Fry the onion, garlic and spices in the olive oil for 3 minutes.",
+        "Fry the onion, garlic, cumin, coriander and turmeric in the olive oil for 3 minutes.",
         "Stir in the tomato purée and the lentils.",
         "Pour in 800 ml water and simmer the dal under a lid for 20 minutes.",
         "Season with salt and cook the rice meanwhile.",
@@ -1040,7 +1040,7 @@
       ],
       "steps": [
         "Hacka löken, vitlöken och paprikan.",
-        "Fräs löken i olivoljan i 5 minuter.",
+        "Fräs löken och paprikan i olivoljan i 5 minuter.",
         "Lägg i nötfärsen och bryn den i 8 minuter tills den är genomstekt.",
         "Rör i vitlök, tomatpuré, spiskummin och paprikapulver.",
         "Häll i de krossade tomaterna och bönorna och låt sjuda i 20 minuter.",
@@ -1066,7 +1066,7 @@
       ],
       "steps": [
         "Chop the onion, garlic and bell pepper.",
-        "Fry the onion in the olive oil for 5 minutes.",
+        "Fry the onion and bell pepper in the olive oil for 5 minutes.",
         "Add the minced beef and brown it for 8 minutes until it is cooked through.",
         "Stir in the garlic, tomato purée, cumin and paprika powder.",
         "Pour in the chopped tomatoes and the beans and simmer for 20 minutes.",
