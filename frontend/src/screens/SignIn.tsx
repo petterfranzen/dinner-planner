@@ -1,15 +1,18 @@
 import type { AuthProvider } from "../api/client";
 import type { IconName } from "../ui/iconPaths";
-import { STARTERS } from "../starters";
 import { Loose } from "../plate/Loose";
 import { DishArt, Icon } from "../ui/bits";
 import { Wordmark } from "../ui/Wordmark";
-import { starterDish } from "./Starters";
 
 const LOGO: Record<string, IconName> = { google: "google", github: "github" };
 
 const AROUND = ["tomat", "dill", "citron", "blåbär", "rödlök", "basilika", "chili", "potatis", "lingon", "champinjon", "morot", "vitlök"];
-const SERVED = [STARTERS[2], STARTERS[0], STARTERS[1]];
+/** Example dishes. Names and foods only: the starter recipes themselves are fetched when they are needed. */
+const SERVED = [
+  { title: "Röd linssoppa med kokos", foods: ["röda linser", "gul lök", "vitlök", "röd currypasta", "kokosmjölk", "krossade tomater", "lime", "koriander"] },
+  { title: "Ugnslax med dill och citronpotatis", foods: ["laxfilé", "potatis", "citron", "dill", "crème fraiche", "olivolja", "haricots verts", "salt"] },
+  { title: "Köttbullar med potatismos och lingon", foods: ["blandfärs", "gul lök", "ströbröd", "ägg", "mjölk", "potatis", "smör", "lingonsylt", "gurka"] },
+];
 
 export function SignIn({ providers, failed, invited }: { providers: AuthProvider[]; failed: boolean; invited: boolean }) {
   return (
@@ -42,8 +45,8 @@ export function SignIn({ providers, failed, invited }: { providers: AuthProvider
         </p>
       </section>
       <div className="sign-in-plates" aria-hidden="true">
-        {SERVED.map((starter) => (
-          <DishArt key={starter.title} dish={starterDish(starter)} />
+        {SERVED.map((dish) => (
+          <DishArt key={dish.title} dish={dish} />
         ))}
       </div>
     </main>

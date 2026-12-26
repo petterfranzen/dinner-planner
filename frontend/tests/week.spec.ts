@@ -77,17 +77,21 @@ test("a change the server refuses is taken back and said", async ({ page, server
   await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
 });
 
-test("a new kitchen starts with recipes added by a tap", async ({ page, server }) => {
+test("a new kitchen starts with recipes picked and added in one go", async ({ page, server }) => {
   server.recipes = [];
   server.week = [];
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome, Kim" })).toBeVisible();
   expect(server.writes).toEqual([]); // nothing is put there for them
   await expect(page.getByRole("button", { name: "Skip to the week" })).toBeVisible();
-  await page.getByRole("button", { name: "Add Röd linssoppa med kokos" }).click();
-  await page.getByRole("button", { name: "Plan my week with 1 recipe" }).click();
+  await page.getByRole("button", { name: /^Kalops/ }).click();
+  await page.getByRole("button", { name: "Further away" }).click();
+  await page.getByRole("button", { name: /^Falafel/ }).click();
+  expect(server.writes).toEqual([]); // picked is not added yet
+  await page.getByRole("button", { name: "Add 2 recipes" }).click();
+  await page.getByRole("button", { name: "Plan my week with 2 recipes" }).click();
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
-  expect(server.recipes.map((r) => r.title)).toEqual(["Röd linssoppa med kokos"]);
+  expect(server.recipes.map((r) => r.title)).toEqual(["Kalops", "Falafel i pitabröd"]);
 });
 
 test("signed out, the page offers the providers and the privacy page", async ({ page, server }) => {

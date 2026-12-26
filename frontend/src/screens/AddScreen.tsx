@@ -1,12 +1,9 @@
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
-import { useRecipes } from "../kitchen/recipes";
 import { go } from "../lib/router";
 import { headingOf, recipeSource } from "../pastedPage";
-import { STARTERS } from "../starters";
 import { Icon, Link } from "../ui/bits";
-import { StarterShelf } from "./Starters";
 
 const asLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
 
@@ -17,7 +14,6 @@ export function AddScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
-  const recipes = useRecipes();
   const waiting = unsaved();
   const link = asLink(text);
 
@@ -102,16 +98,11 @@ export function AddScreen() {
           </div>
         )}
         <p className="quiet small">Links work with Arla, and with some others. ICA and BBC Good Food don&rsquo;t let us read their pages: copy the page there, and paste it here.</p>
-        <p className="small">
+        <p className="small add-more">
+          <Link to="/add/ours">Pick starter recipes</Link>
           <Link to="/add/file">Add many from a file</Link>
         </p>
       </form>
-      {recipes && STARTERS.some((s) => !recipes.some((r) => r.title === s.title)) && (
-        <section>
-          <h2>Or start with one of ours</h2>
-          <StarterShelf />
-        </section>
-      )}
     </main>
   );
 }

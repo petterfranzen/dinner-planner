@@ -1,6 +1,8 @@
 [
   {
     "id": "korvstroganoff",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 25,
     "servings": 4,
     "sv": {
@@ -52,10 +54,12 @@
   },
   {
     "id": "kottbullar-med-potatismos",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 45,
     "servings": 4,
     "sv": {
-      "title": "Köttbullar med potatismos",
+      "title": "Köttbullar med potatismos och lingon",
       "ingredients": [
         "600 g blandfärs",
         "1 gul lök",
@@ -65,7 +69,9 @@
         "2 tsk salt",
         "1 tsk svartpeppar",
         "3 msk smör",
-        "1 kg potatis"
+        "1 kg potatis",
+        "1 dl lingonsylt",
+        "1 gurka"
       ],
       "steps": [
         "Riv löken fint och blanda den med ströbröd och 1 dl av mjölken.",
@@ -74,11 +80,11 @@
         "Skala potatisen och koka den i lättsaltat vatten i 20 minuter.",
         "Bryn köttbullarna i 2 msk av smöret i 8 minuter under vändning.",
         "Mosa potatisen med resten av mjölken och det sista smöret och smaka av med salt.",
-        "Servera köttbullarna med potatismoset."
+        "Skiva gurkan och servera köttbullarna med potatismos, lingonsylt och gurka."
       ]
     },
     "en": {
-      "title": "Meatballs with mashed potatoes",
+      "title": "Meatballs with mashed potatoes and lingonberries",
       "ingredients": [
         "600 g minced meat",
         "1 yellow onion",
@@ -88,7 +94,9 @@
         "2 tsp salt",
         "1 tsp black pepper",
         "45 g butter",
-        "1000 g potatoes"
+        "1000 g potatoes",
+        "100 ml lingonberry jam",
+        "1 cucumber"
       ],
       "steps": [
         "Grate the onion finely and mix it with the breadcrumbs and 100 ml of the milk.",
@@ -97,57 +105,67 @@
         "Peel the potatoes and boil them in lightly salted water for 20 minutes.",
         "Fry the meatballs in 30 g of the butter for 8 minutes, turning them.",
         "Mash the potatoes with the rest of the milk and the last of the butter, and season with salt.",
-        "Serve the meatballs with the mashed potatoes."
+        "Slice the cucumber and serve the meatballs with the mash, lingonberry jam and cucumber."
       ]
     }
   },
   {
     "id": "ugnsbakad-lax",
-    "minutes": 30,
+    "from": "sweden",
+    "vegetarian": false,
+    "minutes": 45,
     "servings": 4,
     "sv": {
-      "title": "Ugnsbakad lax med citron",
+      "title": "Ugnslax med dill och citronpotatis",
       "ingredients": [
         "600 g laxfilé",
+        "900 g potatis",
         "1 citron",
-        "2 msk smör",
+        "1 knippe dill",
+        "2 dl crème fraiche",
+        "2 msk olivolja",
+        "200 g haricots verts",
         "1 tsk salt",
-        "0,5 tsk svartpeppar",
-        "3 dl ris",
-        "1 knippe dill"
+        "0,5 tsk svartpeppar"
       ],
       "steps": [
         "Sätt ugnen på 200 °C.",
-        "Lägg laxfilén i en ugnsform och krydda med salt och svartpeppar.",
-        "Skär citronen i skivor och lägg dem över laxen.",
-        "Klicka smöret över fisken och baka i ugnen i 15 minuter.",
-        "Koka riset under tiden enligt anvisningen på förpackningen.",
-        "Strö hackad dill över laxen och servera med riset."
+        "Skär potatisen i klyftor, vänd dem i olivoljan och hälften av saltet på en plåt och rosta i 20 minuter.",
+        "Skär citronen i skivor. Lägg laxen mellan potatisklyftorna, krydda med svartpeppar och resten av saltet och täck med citronskivorna.",
+        "Sätt in plåten igen i 12 minuter, tills laxen går lätt att dela med en gaffel.",
+        "Koka haricots verts i lättsaltat vatten i 4 minuter.",
+        "Hacka dillen och rör ner hälften i crème fraichen.",
+        "Strö resten av dillen över laxen och servera med bönorna och den kalla såsen."
       ]
     },
     "en": {
-      "title": "Oven-baked salmon with lemon",
+      "title": "Baked salmon with dill and lemon potatoes",
       "ingredients": [
         "600 g salmon fillets",
+        "900 g potatoes",
         "1 lemon",
-        "30 g butter",
+        "1 bunch dill",
+        "200 ml crème fraîche",
+        "2 tbsp olive oil",
+        "200 g green beans",
         "1 tsp salt",
-        "0.5 tsp black pepper",
-        "300 ml rice",
-        "1 bunch dill"
+        "0.5 tsp black pepper"
       ],
       "steps": [
         "Heat the oven to 200 °C.",
-        "Place the salmon fillets in an oven dish and season with salt and black pepper.",
-        "Slice the lemon and lay the slices over the salmon.",
-        "Dot the butter over the fish and bake in the oven for 15 minutes.",
-        "Meanwhile cook the rice according to the instructions on the packet.",
-        "Scatter chopped dill over the salmon and serve with the rice."
+        "Cut the potatoes into wedges, toss them in the olive oil and half the salt on a baking tray and roast for 20 minutes.",
+        "Slice the lemon. Place the salmon among the potato wedges, season with the black pepper and the rest of the salt and cover with the lemon slices.",
+        "Return the tray to the oven for 12 minutes, until the salmon flakes easily with a fork.",
+        "Boil the green beans in lightly salted water for 4 minutes.",
+        "Chop the dill and stir half of it into the crème fraîche.",
+        "Scatter the rest of the dill over the salmon and serve with the beans and the cold sauce."
       ]
     }
   },
   {
     "id": "artsoppa",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 75,
     "servings": 4,
     "sv": {
@@ -189,6 +207,8 @@
   },
   {
     "id": "pytt-i-panna",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 30,
     "servings": 4,
     "sv": {
@@ -234,6 +254,8 @@
   },
   {
     "id": "raggmunk-med-flask",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 40,
     "servings": 4,
     "sv": {
@@ -279,6 +301,8 @@
   },
   {
     "id": "janssons-frestelse",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 60,
     "servings": 4,
     "sv": {
@@ -324,6 +348,8 @@
   },
   {
     "id": "kalops",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 90,
     "servings": 4,
     "sv": {
@@ -375,6 +401,8 @@
   },
   {
     "id": "fiskgratang",
+    "from": "sweden",
+    "vegetarian": false,
     "minutes": 40,
     "servings": 4,
     "sv": {
@@ -426,6 +454,8 @@
   },
   {
     "id": "potatis-purjolokssoppa",
+    "from": "sweden",
+    "vegetarian": true,
     "minutes": 30,
     "servings": 4,
     "sv": {
@@ -472,7 +502,54 @@
     }
   },
   {
+    "id": "pannkakor-med-bar",
+    "from": "sweden",
+    "vegetarian": true,
+    "minutes": 40,
+    "servings": 4,
+    "sv": {
+      "title": "Pannkakor med bär",
+      "ingredients": [
+        "2,5 dl vetemjöl",
+        "6 dl mjölk",
+        "3 ägg",
+        "0,5 tsk salt",
+        "3 msk smör",
+        "2 dl blåbär",
+        "1 dl vispgrädde"
+      ],
+      "steps": [
+        "Vispa mjöl och salt med hälften av mjölken till en slät smet. Vispa i resten av mjölken och äggen.",
+        "Låt smeten vila i 10 minuter medan du smälter smöret i stekpannan.",
+        "Häll det smälta smöret i smeten och rör om.",
+        "Stek tunna pannkakor på medelhög värme, ungefär 1 minut per sida.",
+        "Vispa grädden och servera med bären."
+      ]
+    },
+    "en": {
+      "title": "Thin pancakes with berries",
+      "ingredients": [
+        "250 ml plain flour",
+        "600 ml milk",
+        "3 eggs",
+        "0.5 tsp salt",
+        "45 g butter",
+        "200 ml blueberries",
+        "100 ml whipping cream"
+      ],
+      "steps": [
+        "Whisk the flour and salt with half the milk to a smooth batter. Whisk in the rest of the milk and the eggs.",
+        "Leave the batter to rest for 10 minutes while you melt the butter in the frying pan.",
+        "Pour the melted butter into the batter and stir.",
+        "Fry thin pancakes over a medium-high heat, about 1 minute on each side.",
+        "Whip the cream and serve with the berries."
+      ]
+    }
+  },
+  {
     "id": "cottage-pie",
+    "from": "britain",
+    "vegetarian": false,
     "minutes": 60,
     "servings": 4,
     "sv": {
@@ -528,6 +605,8 @@
   },
   {
     "id": "fish-pie",
+    "from": "britain",
+    "vegetarian": false,
     "minutes": 50,
     "servings": 4,
     "sv": {
@@ -581,6 +660,8 @@
   },
   {
     "id": "toad-in-the-hole",
+    "from": "britain",
+    "vegetarian": false,
     "minutes": 45,
     "servings": 4,
     "sv": {
@@ -622,6 +703,8 @@
   },
   {
     "id": "bangers-and-mash",
+    "from": "britain",
+    "vegetarian": false,
     "minutes": 40,
     "servings": 4,
     "sv": {
@@ -673,6 +756,8 @@
   },
   {
     "id": "roast-chicken",
+    "from": "britain",
+    "vegetarian": false,
     "minutes": 90,
     "servings": 4,
     "sv": {
@@ -722,6 +807,8 @@
   },
   {
     "id": "cauliflower-cheese",
+    "from": "britain",
+    "vegetarian": true,
     "minutes": 40,
     "servings": 4,
     "sv": {
@@ -767,6 +854,8 @@
   },
   {
     "id": "bubble-and-squeak",
+    "from": "britain",
+    "vegetarian": true,
     "minutes": 45,
     "servings": 4,
     "sv": {
@@ -811,7 +900,107 @@
     }
   },
   {
+    "id": "pasta-rostade-tomater",
+    "from": "away",
+    "vegetarian": true,
+    "minutes": 40,
+    "servings": 4,
+    "sv": {
+      "title": "Pasta med rostade tomater och basilika",
+      "ingredients": [
+        "400 g spaghetti",
+        "500 g körsbärstomater",
+        "3 vitlöksklyftor",
+        "4 msk olivolja",
+        "1 kruka basilika",
+        "2 dl riven ost",
+        "1 tsk salt"
+      ],
+      "steps": [
+        "Sätt ugnen på 220 °C.",
+        "Lägg tomaterna och de skalade vitlöksklyftorna i en ugnsform, ringla över olivoljan och strö över saltet.",
+        "Rosta i 25 minuter, tills tomaterna spricker och får färg i kanterna.",
+        "Koka spaghettin enligt anvisningen på förpackningen när det är 10 minuter kvar. Spara 1 dl av kokvattnet.",
+        "Mosa vitlöken i formen, vänd ner pastan och späd med kokvatten till en blank sås.",
+        "Strö över osten, riv sönder basilikan och servera direkt."
+      ]
+    },
+    "en": {
+      "title": "Pasta with roasted tomatoes and basil",
+      "ingredients": [
+        "400 g spaghetti",
+        "500 g cherry tomatoes",
+        "3 garlic cloves",
+        "4 tbsp olive oil",
+        "1 pot basil",
+        "200 ml grated cheese",
+        "1 tsp salt"
+      ],
+      "steps": [
+        "Heat the oven to 220 °C.",
+        "Put the tomatoes and the peeled garlic cloves in an oven dish, drizzle with the olive oil and sprinkle with the salt.",
+        "Roast for 25 minutes, until the tomatoes burst and colour at the edges.",
+        "Cook the spaghetti according to the instructions on the packet when 10 minutes remain. Save 100 ml of the cooking water.",
+        "Mash the garlic in the dish, fold in the pasta and loosen with cooking water to a glossy sauce.",
+        "Scatter over the cheese, tear the basil and serve at once."
+      ]
+    }
+  },
+  {
+    "id": "tacos-svarta-bonor",
+    "from": "away",
+    "vegetarian": true,
+    "minutes": 25,
+    "servings": 4,
+    "sv": {
+      "title": "Tacos med svarta bönor och lime",
+      "ingredients": [
+        "8 små tortillabröd",
+        "2 burkar svarta bönor",
+        "1 rödlök",
+        "2 tsk mald spiskummin",
+        "1 msk olivolja",
+        "2 avokado",
+        "2 tomater",
+        "1 lime",
+        "1 dl gräddfil",
+        "0,5 tsk salt"
+      ],
+      "steps": [
+        "Skiva rödlöken tunt, pressa över halva limen, strö över saltet och ställ åt sidan.",
+        "Skölj bönorna. Fräs spiskummin i olivoljan i 1 minut, rör ner bönorna och värm i 5 minuter. Mosa ungefär en tredjedel av dem.",
+        "Skär tomaterna och avokadon i bitar och blanda med saften från resten av limen.",
+        "Rosta bröden i en torr stekpanna, 30 sekunder per sida.",
+        "Fyll bröden med bönor, tomat, avokado och rödlök och toppa med gräddfil."
+      ]
+    },
+    "en": {
+      "title": "Black bean tacos with lime",
+      "ingredients": [
+        "8 small tortillas",
+        "2 tins black beans",
+        "1 red onion",
+        "2 tsp ground cumin",
+        "1 tbsp olive oil",
+        "2 avocados",
+        "2 tomatoes",
+        "1 lime",
+        "100 ml soured cream",
+        "0.5 tsp salt"
+      ],
+      "steps": [
+        "Slice the red onion thinly, squeeze over half the lime, sprinkle with the salt and set aside.",
+        "Rinse the beans. Fry the cumin in the olive oil for 1 minute, stir in the beans and warm for 5 minutes. Mash about a third of them.",
+        "Cut the tomatoes and avocados into pieces and mix with the juice from the rest of the lime.",
+        "Toast the tortillas in a dry frying pan, 30 seconds on each side.",
+        "Fill the tortillas with beans, tomato, avocado and red onion and top with soured cream."
+      ]
+    }
+  },
+  {
     "id": "bibimbap",
+    "from": "away",
+    "vegetarian": false,
     "minutes": 35,
     "servings": 4,
     "sv": {
@@ -865,6 +1054,8 @@
   },
   {
     "id": "thai-green-curry",
+    "from": "away",
+    "vegetarian": false,
     "minutes": 30,
     "servings": 4,
     "sv": {
@@ -918,6 +1109,8 @@
   },
   {
     "id": "red-lentil-dal",
+    "from": "away",
+    "vegetarian": true,
     "minutes": 30,
     "servings": 4,
     "sv": {
@@ -969,6 +1162,8 @@
   },
   {
     "id": "shakshuka",
+    "from": "away",
+    "vegetarian": true,
     "minutes": 25,
     "servings": 4,
     "sv": {
@@ -1020,6 +1215,8 @@
   },
   {
     "id": "chilli-con-carne",
+    "from": "away",
+    "vegetarian": false,
     "minutes": 45,
     "servings": 4,
     "sv": {
@@ -1077,6 +1274,8 @@
   },
   {
     "id": "falafel",
+    "from": "away",
+    "vegetarian": true,
     "minutes": 30,
     "servings": 4,
     "sv": {
@@ -1128,6 +1327,8 @@
   },
   {
     "id": "vegetarian-moussaka",
+    "from": "away",
+    "vegetarian": true,
     "minutes": 75,
     "servings": 4,
     "sv": {

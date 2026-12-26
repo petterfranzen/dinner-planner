@@ -4,7 +4,7 @@ import { badText, brokenWithoutHyphen, brokenWords, longNames } from "./longName
 
 /** Small screens, large text, a phone on its side, and pages with something missing. */
 
-const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/file", "/privacy"];
+const PATHS = ["/", "/?week=2026-11-09", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/file", "/add/ours", "/privacy"];
 
 /** Controls and text past the screen's edges. The recipe filters scroll sideways on purpose. */
 const cutOff = (page: Page) =>
@@ -69,6 +69,7 @@ for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["
       await expect(page.locator("h1").first()).toBeAttached();
       if (path.startsWith("/?") || path === "/") await expect(page.locator(".day").first()).toBeVisible();
       if (path === "/shopping") await expect(page.locator(".items li").first()).toBeVisible();
+      if (path === "/add/ours") await expect(page.locator(".starters li").first()).toBeVisible();
       if (path === "/recipes/1") await expect(page.getByText("Västerbottensost")).toBeVisible();
       await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
       expect.soft(await cutOff(page), path).toEqual([]);

@@ -37,7 +37,7 @@ const words = (value: unknown) => (typeof value === "string" ? value.normalize("
 const oneLine = (value: unknown) => words(value).replace(/\s+/g, " ");
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-async function keyOf(parts: unknown[]): Promise<string> {
+export async function keyOf(parts: unknown[]): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }

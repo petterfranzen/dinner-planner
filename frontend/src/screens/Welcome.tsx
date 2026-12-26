@@ -1,7 +1,7 @@
 import { useRecipes } from "../kitchen/recipes";
 import { count } from "../lib/text";
 import { Icon, Link } from "../ui/bits";
-import { StarterShelf } from "./Starters";
+import { StarterPicker } from "./Starters";
 
 /** The first visit: pick a few dinners, then plan with them. */
 export function Welcome({ name, onDone }: { name: string | null; onDone: () => void }) {
@@ -16,12 +16,11 @@ export function Welcome({ name, onDone }: { name: string | null; onDone: () => v
           <Icon name="link" size={20} /> Paste a recipe of mine
         </Link>
       </header>
-      <StarterShelf />
-      <div className="welcome-foot">
+      <StarterPicker>
         <button className={have === 0 ? "btn soft" : "btn"} onClick={onDone}>
           {have === 0 ? "Skip to the week" : `Plan my week with ${count(have, "recipe")}`}
         </button>
-      </div>
+      </StarterPicker>
     </main>
   );
 }

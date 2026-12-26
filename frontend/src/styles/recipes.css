@@ -168,7 +168,6 @@
 .add-box textarea { width: 100%; min-height: 11.5rem; padding: 1.2rem 1.35rem; border: 0; border-radius: 1.6rem; background: var(--card); font-size: 1.125rem; line-height: 1.45; resize: vertical; }
 .add-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .add-box .notice { margin: 0; }
-.add section > h2 { padding: 0 var(--edge) 1.4rem; }
 .edit-hero { position: relative; overflow-x: clip; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; align-content: start; justify-items: start; padding: 0.75rem var(--edge) 1.5rem; }
 .edit-hero .hero-bar { width: calc(100% + 1.5rem); }
 .edit-hero label { position: relative; z-index: 1; display: block; width: calc(100% - 7.5rem); margin-top: 0.5rem; }
@@ -209,6 +208,10 @@
 .welcome .hand { margin-bottom: -0.6rem; }
 .welcome-foot { position: sticky; bottom: calc(var(--bar) + env(safe-area-inset-bottom)); z-index: 4; padding: 0.9rem var(--edge); background: linear-gradient(transparent, var(--paper) 30%); }
 .welcome-foot .btn { width: 100%; min-height: 3.4rem; opacity: 1; }
+.welcome-foot .error { width: 100%; margin-bottom: 0.6rem; }
+.starter-kinds { margin: 0; }
+.starters-missing { display: grid; justify-items: start; gap: 1rem; padding: 1.5rem var(--edge); }
+.add-more { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .sign-in { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 100dvh; overflow: clip; }
 .sign-in section { position: relative; z-index: 2; padding: 2.6rem var(--edge) 2rem; display: grid; align-content: center; gap: 1rem; justify-items: center; text-align: center; }
 .sign-in h1 { font-size: 3.3rem; line-height: 0.95; margin-top: 1.4rem; max-width: 9ch; }
@@ -256,7 +259,8 @@
   .sign-in .loose [data-place="10"] { display: block; --w: 5rem; left: 34%; top: 3%; --soft: 2px; }
   .sign-in .loose [data-place="11"] { display: block; --w: 7rem; right: 1.5%; top: 48%; --soft: 1.5px; --turn: 30deg; }
   .sign-in .loose [data-place="12"] { display: block; --w: 5rem; left: 1.5%; top: 34%; }
-  .welcome-foot { display: flex; justify-content: center; }
+  .welcome-foot { display: flex; flex-wrap: wrap; justify-content: center; }
+  .starter-kinds { padding: 0.2rem var(--edge) 1rem; }
   .welcome-foot .btn { width: auto; min-width: 22rem; }
 }
 .privacy header { padding: 1rem var(--edge); }

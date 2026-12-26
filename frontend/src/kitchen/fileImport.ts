@@ -110,7 +110,7 @@ const FULL = "There is no more room for photos.";
 const wait = (error: ApiError) => `Try again in ${count(Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60)), "minute")}.`;
 
 /** Why nothing more can be saved now. Null: it was only this one. */
-function endOf(error: unknown): string | null {
+export function endOf(error: unknown): string | null {
   if (!(error instanceof ApiError)) return "The connection was lost.";
   if (error.retryAfter !== null) return `That was a lot at once. ${wait(error)}`;
   if (error.status === 429 || error.status === 413) return error.message;
