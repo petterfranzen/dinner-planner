@@ -1,6 +1,7 @@
 [
   {
     "id": "korvstroganoff",
+    "key": "215e551efdacc7af9208520b0beb5cec5c05cd3bc0df4f91b8c0b6a904a51b01",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 25,
@@ -54,6 +55,7 @@
   },
   {
     "id": "kottbullar-med-potatismos",
+    "key": "bd8d9938843a512d6b1174f8ba3b980c098f9ae5bc4197ec2a331ebf4745df2f",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 45,
@@ -111,6 +113,7 @@
   },
   {
     "id": "ugnsbakad-lax",
+    "key": "6cd57a7ca91cf027e4c59eb7d75fc8b26c8c5084ec2440de8e31dba12546be1b",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 45,
@@ -164,6 +167,7 @@
   },
   {
     "id": "artsoppa",
+    "key": "a3333d6837415518c69a40c638073ae28677dbcd124e149049c8e87a47b3ef02",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 75,
@@ -207,6 +211,7 @@
   },
   {
     "id": "pytt-i-panna",
+    "key": "0d3c255a77ea776f716dfedc0a72ba08e809752d0b3d5a837efb6c321a3803ac",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 30,
@@ -254,6 +259,7 @@
   },
   {
     "id": "raggmunk-med-flask",
+    "key": "431ea329e5180026fbecbc140d91496396efc45d73ba4a7685ac1cbd1bb728ca",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 40,
@@ -301,6 +307,7 @@
   },
   {
     "id": "janssons-frestelse",
+    "key": "977a3274eb61d6579688d6119dd570d739fe554585478d91f548b4c63a946125",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 60,
@@ -348,6 +355,7 @@
   },
   {
     "id": "kalops",
+    "key": "28d7eb3211850a89770f5c4bae2baba504cf91f95cb0a3e7b81e84a9126a6eba",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 90,
@@ -401,6 +409,7 @@
   },
   {
     "id": "fiskgratang",
+    "key": "0fad192b4e0f212d25a2e1f3e62d0235ddaa91ec75cf93c4aa7ce90bdf20242c",
     "from": "sweden",
     "vegetarian": false,
     "minutes": 40,
@@ -454,6 +463,7 @@
   },
   {
     "id": "potatis-purjolokssoppa",
+    "key": "8f7eccdb041abd8c99271b960d868f14232b5cce8c8761102fe24be316c91202",
     "from": "sweden",
     "vegetarian": true,
     "minutes": 30,
@@ -503,6 +513,7 @@
   },
   {
     "id": "pannkakor-med-bar",
+    "key": "0d46e07b419af0f734198a2c96f45b84345f2587844dc7037db8f9476ef364b9",
     "from": "sweden",
     "vegetarian": true,
     "minutes": 40,
@@ -548,6 +559,7 @@
   },
   {
     "id": "cottage-pie",
+    "key": "6f725fc18092ffef6a9311a0ebc8e3219ecf89ea9ec1d1ed728c77c0632684eb",
     "from": "britain",
     "vegetarian": false,
     "minutes": 60,
@@ -605,6 +617,7 @@
   },
   {
     "id": "fish-pie",
+    "key": "78a974d82b1b5ba26ffea1e2b4b529d65821ee4dd5b56b532d4f2becdd79ea1b",
     "from": "britain",
     "vegetarian": false,
     "minutes": 50,
@@ -660,6 +673,7 @@
   },
   {
     "id": "toad-in-the-hole",
+    "key": "5167e9c0da600305b1d87f92d98eb32ace7081ae6ee7f398f142e600a89dbcef",
     "from": "britain",
     "vegetarian": false,
     "minutes": 45,
@@ -703,6 +717,7 @@
   },
   {
     "id": "bangers-and-mash",
+    "key": "a21ec94f8aa36212ba07a37453b0d4ce9f75925c2f4b48cbab91172a76ee6622",
     "from": "britain",
     "vegetarian": false,
     "minutes": 40,
@@ -756,6 +771,7 @@
   },
   {
     "id": "roast-chicken",
+    "key": "6414c5f0931be78a7c3fce8eed900c8f42fd6ed1ac45695c9d300dd574ee33ce",
     "from": "britain",
     "vegetarian": false,
     "minutes": 90,
@@ -807,6 +823,7 @@
   },
   {
     "id": "cauliflower-cheese",
+    "key": "d710c0790bfcf56da4c13845d6791436328be959dec2e871e5c4ef291a1e17cc",
     "from": "britain",
     "vegetarian": true,
     "minutes": 40,
@@ -854,6 +871,7 @@
   },
   {
     "id": "bubble-and-squeak",
+    "key": "ee83afb4c072652634d179c9d1d02277f95630f9ed6f41319ced89805c612cab",
     "from": "britain",
     "vegetarian": true,
     "minutes": 45,
@@ -901,6 +919,7 @@
   },
   {
     "id": "pasta-rostade-tomater",
+    "key": "c460f64a751cd9d3eb1e77d492670b9d07e8962e075d7199133ad427f84b3793",
     "from": "away",
     "vegetarian": true,
     "minutes": 40,
@@ -948,6 +967,7 @@
   },
   {
     "id": "tacos-svarta-bonor",
+    "key": "2c9a8e70d74283dca7386c8048b5b7a31a6a693724b0f4db404753ef3fa3af80",
     "from": "away",
     "vegetarian": true,
     "minutes": 25,
@@ -999,6 +1019,7 @@
   },
   {
     "id": "bibimbap",
+    "key": "81e1bafef55e3d58611fc47defb7a328f60d3e0555e67f6e6add3a7aa17224cc",
     "from": "away",
     "vegetarian": false,
     "minutes": 35,
@@ -1054,6 +1075,7 @@
   },
   {
     "id": "thai-green-curry",
+    "key": "918098f7aba13bd87376eed84bcf35c5a7cf757260a9c78d1bed7f58acb78173",
     "from": "away",
     "vegetarian": false,
     "minutes": 30,
@@ -1109,6 +1131,7 @@
   },
   {
     "id": "red-lentil-dal",
+    "key": "f4d6d92c5208d17e40eadebc8e8924de9bcd367b1145a13e9851a8435730b517",
     "from": "away",
     "vegetarian": true,
     "minutes": 30,
@@ -1162,6 +1185,7 @@
   },
   {
     "id": "shakshuka",
+    "key": "665b1251f17b45903fa60c9e8c701e7f79d4f802747fb4368c4da736125a79a8",
     "from": "away",
     "vegetarian": true,
     "minutes": 25,
@@ -1215,6 +1239,7 @@
   },
   {
     "id": "chilli-con-carne",
+    "key": "fc3bd182c607bc24eb0f426fd8e0d7aa9a853ad2bf91e938902f4aba5a6a02f1",
     "from": "away",
     "vegetarian": false,
     "minutes": 45,
@@ -1274,6 +1299,7 @@
   },
   {
     "id": "falafel",
+    "key": "02a5854ddc345c06179e6ba71f48ad4166ec261f39330b6bd2ddaae09a94c1e3",
     "from": "away",
     "vegetarian": true,
     "minutes": 30,
@@ -1327,6 +1353,7 @@
   },
   {
     "id": "vegetarian-moussaka",
+    "key": "86ddc4eec2bf084b4a6d760802647a0f8b3d01ad6ff3ecdc1dadb0525006f828",
     "from": "away",
     "vegetarian": true,
     "minutes": 75,

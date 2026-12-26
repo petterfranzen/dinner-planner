@@ -217,6 +217,14 @@ test("a file that isn't one of ours is explained", async ({ page, server }) => {
   expect(server.writes).toEqual([]);
 });
 
+test("over plain http it says that a file needs https", async ({ page, server }) => {
+  await page.addInitScript(() => Object.defineProperty(crypto, "subtle", { value: undefined }));
+  await page.goto("/add/file");
+  await choose(page, fileOf(SOUPS));
+  await expect(page.getByRole("alert")).toContainText("only be opened over https");
+  expect(server.writes).toEqual([]);
+});
+
 for (const size of SIZES)
   test(`the file fits a screen ${size.width} wide, also with large text`, async ({ page }) => {
     await page.setViewportSize(size);

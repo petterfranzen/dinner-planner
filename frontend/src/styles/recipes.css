@@ -207,6 +207,7 @@
 /* First visit and sign-in */
 .welcome .hand { margin-bottom: -0.6rem; }
 .welcome-foot { position: sticky; bottom: calc(var(--bar) + env(safe-area-inset-bottom)); z-index: 4; padding: 0.9rem var(--edge); background: linear-gradient(transparent, var(--paper) 30%); }
+.starters button { scroll-margin-bottom: calc(1.5rem + env(safe-area-inset-bottom)); } /* clear of the foot when tabbed to */
 .welcome-foot .btn { width: 100%; min-height: 3.4rem; opacity: 1; }
 .welcome-foot .error { width: 100%; margin-bottom: 0.6rem; }
 .starter-kinds { margin: 0; }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { parseLine } from "../src/lib/ingredients";
 import { expect, test } from "./kitchen";
@@ -14,6 +15,15 @@ test("there are 27, each with its own id and names", () => {
   expect(STARTERS.length).toBe(27);
   for (const id of STARTERS.map((s) => s.id)) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   for (const all of [STARTERS.map((s) => s.id), STARTERS.map((s) => s.sv.title), STARTERS.map((s) => s.en.title)]) expect(new Set(all).size).toBe(all.length);
+});
+
+test("each carries its key, which is what it always was", () => {
+  // A changed key would let someone add the same recipe twice.
+  for (const { id, key } of STARTERS) {
+    expect(key, id).toMatch(/^[0-9a-f]{64}$/);
+    expect(key, id).toBe(createHash("sha256").update(JSON.stringify(["starter", id])).digest("hex"));
+  }
+  expect(new Set(STARTERS.map((s) => s.key)).size).toBe(STARTERS.length);
 });
 
 test("each serves someone, takes time and says where it is from", () => {
@@ -102,6 +112,30 @@ test("several are added at once, from different kinds, and are whole", async ({ 
   expect(writes.map((w) => w.body.title)).toEqual(["Kalops", "Shakshuka"]);
   expect(writes[0].body).toMatchObject({ servings: 4, instructions: kalops.sv.steps.join("\n"), ingredients: kalops.sv.ingredients.map(parseLine) });
   for (const { body } of writes) expect(body.importKey).toMatch(/^[0-9a-f]{64}$/);
+});
+
+test("over plain http, where browsers have no crypto.subtle, they load and are added", async ({ page, server }) => {
+  await page.addInitScript(() => Object.defineProperty(crypto, "subtle", { value: undefined }));
+  await page.goto("/add/ours");
+  await card(page, "Kalops").click();
+  await page.getByRole("button", { name: "Add 1 recipe" }).click();
+  await expect(card(page, "Kalops")).toBeDisabled();
+  expect(await page.evaluate(() => crypto.subtle)).toBeUndefined();
+  expect(server.writes.find((w) => w.path === "/api/recipes")!.body.importKey).toBe(STARTERS.find((s) => s.id === "kalops")!.key);
+});
+
+test("a card tabbed to is not behind the button", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/add/ours");
+  const cards = page.locator(".starters button");
+  await cards.first().click();
+  await cards.first().focus();
+  for (let i = 1; i < (await cards.count()); i++) {
+    await page.keyboard.press("Tab");
+    await expect(cards.nth(i)).toBeFocused();
+    const bottom = await cards.nth(i).evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(await page.locator(".welcome-foot").evaluate((el) => el.getBoundingClientRect().top));
+  }
 });
 
 test("one that is there already can't be added again, whatever it is called now", async ({ page, server }) => {

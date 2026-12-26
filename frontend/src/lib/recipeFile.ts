@@ -33,7 +33,7 @@ const words = (value: unknown) => (typeof value === "string" ? value.normalize("
 const oneLine = (value: unknown) => words(value).replace(/\s+/g, " ");
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-export async function keyOf(parts: unknown[]): Promise<string> {
+async function keyOf(parts: unknown[]): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -86,6 +86,8 @@ async function recipeOf(value: unknown): Promise<FileRecipe> {
 }
 
 export async function readRecipeFile(file: Blob): Promise<FileRecipe[]> {
+  // Over plain http, as on a home network, browsers have nothing to make the keys with.
+  if (!crypto.subtle) throw new FileProblem("Recipe files can only be opened over https. Open Dinner planner at an address that starts with https, and choose the file there.");
   if (file.size > MOST_BYTES) throw new FileProblem("That file is too large. Split it into files of at most 150 MB.");
   let content: unknown;
   try {

@@ -1,5 +1,4 @@
 import { parseLine } from "../lib/ingredients";
-import { keyOf } from "../lib/recipeFile";
 import type { Recipe } from "../types";
 import file from "./recipes.json?url";
 
@@ -16,6 +15,11 @@ interface Text {
 
 export interface StarterFile {
   id: string;
+  /**
+   * The key it is saved under, by which the server knows it and never makes a second one. Never change it.
+   * It is the SHA-256 of ["starter", id], written out here because browsers only make those over https.
+   */
+  key: string;
   from: "sweden" | "britain" | "away";
   vegetarian: boolean;
   minutes: number;
@@ -25,10 +29,7 @@ export interface StarterFile {
   en: Text;
 }
 
-export interface Starter extends Omit<StarterFile, "sv" | "en">, Text {
-  /** The key it is saved under, by which the server knows it and never makes a second one. */
-  key: string;
-}
+export interface Starter extends Omit<StarterFile, "sv" | "en">, Text {}
 
 /** The file isn't on the server any more: this page is from before an update. */
 export class OldPage extends Error {}
@@ -43,7 +44,7 @@ export async function loadStarters(): Promise<Starter[]> {
   if (answer.status === 404) throw new OldPage();
   if (!answer.ok) throw new Error(`starter recipes: ${answer.status}`);
   const found = (await answer.json()) as StarterFile[];
-  loaded = await Promise.all(found.map(async ({ sv, en: _, ...rest }) => ({ ...rest, ...sv, key: await keyOf(["starter", rest.id]) })));
+  loaded = found.map(({ sv, en: _, ...rest }) => ({ ...rest, ...sv }));
   return loaded;
 }
 
