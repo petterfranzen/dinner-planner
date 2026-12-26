@@ -1,4 +1,7 @@
+import { Bench, Loose } from "../plate/Loose";
 import { Wordmark } from "../ui/Wordmark";
+
+const AROUND = ["citron", "tomat", "basilika", "rödlök", "champinjon", "morot", "chili", "vitlök", "paneer", "broccoli"];
 
 /**
  * The privacy page at /privacy. Rendered without a sign-in, straight from the
@@ -9,6 +12,7 @@ import { Wordmark } from "../ui/Wordmark";
 export function PrivacyPage() {
   return (
     <div className="privacy">
+      <Loose foods={AROUND} places={12} />
       <header>
         <a href="/" aria-label="Dinner planner, start page">
           <Wordmark />
@@ -157,6 +161,7 @@ export function PrivacyPage() {
             <a href="mailto:privacy@marblehouse.tech">privacy@marblehouse.tech</a>.
           </p>
         </section>
+        <Bench from={2} />
       </main>
     </div>
   );

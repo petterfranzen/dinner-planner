@@ -11,7 +11,7 @@ import { back, go } from "../lib/router";
 import { useReturn } from "../lib/useReturn";
 import { cap, count, keepUnits, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
-import { Loose } from "../plate/Loose";
+import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
 import { useThisWeek } from "../ui/useWeekNow";
 import { sizeOf } from "../ui/title";
@@ -210,14 +210,18 @@ export function RecipeScreen({ id }: { id: number }) {
           </div>
         </Sheet>
       )}
+      <Bench from={8} />
     </main>
   );
 }
 
+const GONE = ["morot", "citron", "vitlök", "basilika", "tomat", "champinjon"];
+
 /** Where a recipe that no longer exists would have been. */
 export function Gone() {
   return (
-    <main className="page">
+    <main className="page open">
+      <Loose foods={GONE} places={6} />
       <h1>That recipe is gone</h1>
       <p className="quiet">It may have been deleted on another device.</p>
       <Link className="btn" to="/recipes">

@@ -1,13 +1,17 @@
 import { useRecipes } from "../kitchen/recipes";
+import { Bench, Loose } from "../plate/Loose";
 import { count } from "../lib/text";
 import { Icon, Link } from "../ui/bits";
 import { StarterPicker } from "./Starters";
+
+const HEAD = ["tomat", "citron", "basilika", "morot"];
 
 /** The first visit: pick a few dinners, then plan with them. */
 export function Welcome({ name, onDone }: { name: string | null; onDone: () => void }) {
   const have = useRecipes()?.length ?? 0;
   return (
     <main className="welcome">
+      <Loose foods={HEAD} places={6} />
       <header className="page-head">
         <p className="hand">Hungry?</p>
         <h1>{name ? `Welcome, ${name.split(" ")[0]}` : "Welcome"}</h1>

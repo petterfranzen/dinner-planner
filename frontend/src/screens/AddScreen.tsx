@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
+import { Bench, Loose } from "../plate/Loose";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
 import { go } from "../lib/router";
 import { headingOf, recipeSource } from "../pastedPage";
 import { Icon, Link } from "../ui/bits";
 
 const asLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
+
+const AROUND = ["tomat", "citron", "basilika", "vitlök", "morot", "paneer"];
 
 /** One box for a link or a whole copied page, and a way to write it down instead. */
 export function AddScreen() {
@@ -42,6 +45,7 @@ export function AddScreen() {
 
   return (
     <main className="add">
+      <Loose foods={AROUND} places={6} />
       <form
         className="add-box"
         onSubmit={(event) => {
@@ -103,6 +107,7 @@ export function AddScreen() {
           <Link to="/add/file">Add many from a file</Link>
         </p>
       </form>
+      <Bench from={11} />
     </main>
   );
 }

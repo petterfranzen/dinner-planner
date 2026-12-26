@@ -71,6 +71,7 @@ export function plateFor({ title, foods }: Dish): PlatePicture {
 /** What an ingredient looks like before it is cooked, for the ones that drift around a title. */
 const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/vitlök|garlic/i, "garlic"],
+  [/salladslök|spring onion|scallion/i, "springonion"],
   [/rödlök|red onion/i, "redonion"],
   [/lök|onion/i, "onion"],
   [/tomat(?!pur)|tomato(?! paste)/i, "tomato", "tomatowedge"],
@@ -96,7 +97,6 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/ärtor|\bpeas?\b/i, "pea"],
   [/oliver|olives/i, "olive"],
   [/purjo|leek/i, "leek"],
-  [/salladslök|spring onion|scallion/i, "springonion"],
   [/paprika(?!pulver)|bell pepper|(?:red|green|yellow) pepper/i, "pepperstrip"],
   [/haricots|green beans|gröna bönor/i, "greenbeans"],
   [/pak choi|bok choy|pak choy/i, "pakchoi"],
