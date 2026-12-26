@@ -36,7 +36,7 @@ const PLAIN: [RegExp, string][] = [
 const plainly = (name: string) => PLAIN.reduce((text, [words, plain]) => text.replace(words, plain), name.toLowerCase());
 
 /** Main things there is no drawing of. A dish of one of them gets its initial. */
-const UNKNOWN = /schnitzel|skinka|\bham\b|bläckfisk|squid|octopus|calamari|mussel|musslor|scallop|tonfisk|\btuna\b|krabba|\bcrabs?\b|hummer\b|lobster|\bkalv(?!färs)|\bveal\b(?! mince)|\banka\b|\bduck\b|venison|\bälg|hjort|renskav|seitan|tempeh|quorn|revben|\bribs\b|pulled pork|burg(?:er|are)|köttfärslimpa|meat ?loaf|dumpling|gyoza|sushi|kålpudding|\blever\b|\bliver\b|fiskpinn|fish ?(?:finger|cake)/;
+const UNKNOWN = /schnitzel|skinka|\bham\b|bläckfisk|squid|octopus|calamari|mussel|musslor|scallop|tonfisk|\btuna\b|krabba|\bcrabs?\b|hummer\b|lobster|\bkalv(?!färs)|\bveal\b(?! mince)|\bank(?:a|bröst|lår)\b|\bduck\b|venison|(?:^|[^a-zåäö])älg|hjort|renskav|seitan|tempeh|quorn|revben|\bribs\b|pulled pork|burg(?:er|are)|köttfärslimpa|meat ?loaf|dumpling|gyoza|sushi|kålpudding|\blever\b|\bliver\b|fiskpinn|fish ?(?:finger|cake)/;
 
 /** Swedish and English words for what a piece looks like. First match per name wins. */
 const FOOD: [RegExp, PieceName][] = [
@@ -52,7 +52,7 @@ const FOOD: [RegExp, PieceName][] = [
   [/tofu/, "tofu"],
   [/paneer/, "paneer"],
   [/falukorv|korv|sausage|chorizo|prinskorv/, "sausage"],
-  [/kotlett|\bchops?\b/, "chop"],
+  [/kotlett|\bchops?\b(?! suey)/, "chop"],
   [/bacon|pancetta|guanciale|sidfläsk|(?:rökt|stekt) fläsk|pork belly/, "bacon"],
   [/fläsk|kassler|\bpork\b/, "pork"],
   [/biff|entrecote|rostbiff|steak|lamm|lamb/, "beef"],

@@ -97,6 +97,8 @@ test("a main thing there is no drawing of gives the initial, also when it is onl
     ["Moules frites", ["mussels", "chips"]],
     ["Burgare", ["nötfärs", "bröd"]],
     ["Söndagsmiddag", ["anka", "potatis"]],
+    ["Älgstek", ["älgkött", "potatis"]],
+    ["Stekt älg", ["älgstek", "potatis"]],
     ["Husets special", ["ris", "potatis"]],
   ];
   for (const [title, foods] of missing) expect(plateFor({ title, foods }).initial, title).toBe(title[0]);
