@@ -1,9 +1,10 @@
 import { api, isConflict } from "../api/client";
+import { currentTurn } from "../lib/session";
 import { read, useStored, write } from "../lib/store";
 import { stepsOf } from "../lib/text";
 import { roughMinutes } from "../lib/timers";
 import type { Dish } from "../plate/Plate";
-import type { Recipe, RecipeWithIngredients } from "../types";
+import type { Crop, Photo, Recipe, RecipeWithIngredients } from "../types";
 
 type Details = Record<number, RecipeWithIngredients>;
 const NONE: Details = {};
@@ -26,6 +27,7 @@ const isOld = (recipe: Recipe, copy: RecipeWithIngredients) =>
 export async function loadRecipes(): Promise<Recipe[]> {
   const recipes = await api.listRecipes();
   write("recipes", recipes);
+  watchPainting();
   const known = read("details", NONE);
   const current: Details = Object.fromEntries(recipes.flatMap((r) => (known[r.id] ? [[r.id, known[r.id]]] : [])));
   if (Object.keys(current).length !== Object.keys(known).length) write("details", current);
@@ -77,12 +79,49 @@ async function unlessChanged<T>(change: Promise<T>): Promise<T> {
 const versionOf = (id: number) => read("details", NONE)[id]?.version;
 
 /** Puts a photo on a recipe, or takes it off. */
-export async function setPhoto(id: number, photo: Blob | null): Promise<void> {
-  const now = photo ? await api.setPhoto(id, photo) : (await api.removePhoto(id), null);
+export async function setPhoto(id: number, photo: Blob | null, crop: Crop | null = null): Promise<void> {
+  keepPhoto(id, photo ? await api.setPhoto(id, photo, crop) : (await api.removePhoto(id), null));
+}
+
+/** Says which part of a recipe's photo its painted one shows. */
+export async function setCrop(id: number, crop: Crop): Promise<void> {
+  keepPhoto(id, await api.setCrop(id, crop));
+}
+
+function keepPhoto(id: number, photo: Photo | null): void {
   const recipe = read("details", NONE)[id];
-  if (recipe) keep([{ ...recipe, photo: now }]);
+  if (recipe) keep([{ ...recipe, photo }]);
   const list = read<Recipe[] | null>("recipes", null);
-  if (list) write("recipes", list.map((r) => (r.id === id ? { ...r, photo: now } : r)));
+  if (list) write("recipes", list.map((r) => (r.id === id ? { ...r, photo } : r)));
+  watchPainting();
+}
+
+const beingPainted = (recipes: Recipe[]) => recipes.filter((r) => r.photo && r.photo.cropped !== undefined && r.photo.dish === undefined).length;
+
+const FIRST_LOOK = 4000;
+const LAST_LOOK = 120_000;
+let looking: number | undefined;
+
+/** The server paints a photo after it has answered. Until every one is there, this asks now and then, less often when nothing happens. */
+function watchPainting(after = FIRST_LOOK): void {
+  const waiting = beingPainted(read<Recipe[]>("recipes", []));
+  clearTimeout(looking);
+  if (waiting === 0 || after > LAST_LOOK) return;
+  const mine = currentTurn();
+  looking = window.setTimeout(async () => {
+    const found = document.hidden ? null : await api.listRecipes().catch(() => null);
+    if (mine !== currentTurn()) return;
+    const painted = new Map(found?.flatMap((r) => (r.photo ? [[r.id, r.photo] as const] : [])));
+    // Only the pictures: the rest of the list may have been changed here in the meantime.
+    const recipes = read<Recipe[]>("recipes", []);
+    const next = recipes.map((r) => {
+      const photo = painted.get(r.id);
+      return photo?.dish !== undefined && r.photo && r.photo.dish === undefined && r.photo.small === photo.small ? { ...r, photo } : r;
+    });
+    const moved = beingPainted(next) < waiting;
+    if (moved) write("recipes", next);
+    watchPainting(moved ? FIRST_LOOK : after * 1.6);
+  }, after);
 }
 
 export type RecipeInput = Parameters<typeof api.createRecipe>[0];
@@ -99,10 +138,11 @@ export async function deleteRecipe(id: number): Promise<void> {
   loadRecipes().catch(() => {});
 }
 
-/** What a recipe's plate is drawn from. */
-export const dishOf = (recipe: { id: number; title: string }, details: Details): Dish => ({
+/** What a recipe's picture is made from. The list knows of a new photo first. */
+export const dishOf = (recipe: { id: number; title: string }, details: Details, photos: Map<number, string>): Dish => ({
   title: recipe.title,
   foods: details[recipe.id]?.ingredients.map((i) => i.name),
+  photo: photos.get(recipe.id),
 });
 
 export const minutesOf = (id: number, details: Details): number | null =>

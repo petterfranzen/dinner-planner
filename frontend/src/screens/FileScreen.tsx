@@ -7,6 +7,7 @@ import type { Recipe } from "../types";
 import { DishArt, Icon, Link, Stepper } from "../ui/bits";
 
 const NONE: Recipe[] = [];
+const isSaved = (standing: Standing) => standing === "done" || standing === "photo" || standing === "crop";
 
 /** Many recipes from one file: chosen, looked through, and saved in one go. */
 export function FileScreen() {
@@ -71,11 +72,17 @@ function Review({ file }: { file: FileImport }) {
   const all = items.map((item) => ({ item, ...standingOf(item, recipes) }));
   const left = all.filter(({ standing }) => standing !== "done");
   const chosen = left.filter(({ item }) => item.chosen);
-  const wrong = chosen.filter(({ item, standing }) => standing !== "photo" && problemOf(item)).length;
+  const wrong = chosen.filter(({ item, standing }) => !isSaved(standing) && problemOf(item)).length;
   const photos = chosen.filter(({ standing }) => standing === "photo").length;
-  const fresh = chosen.length - wrong - photos;
+  const crops = chosen.filter(({ standing }) => standing === "crop").length;
+  const fresh = chosen.length - wrong - photos - crops;
   const done = all.length - left.length;
-  const what = [fresh > 0 && count(fresh, "recipe"), photos > 0 && count(photos, "photo")].filter(Boolean).join(" and ");
+  const what = [fresh > 0 && count(fresh, "recipe"), photos > 0 && count(photos, "photo"), crops > 0 && count(crops, "round picture")].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " and ");
+  // With large text the message takes the bar out of its place at the edge of the screen (see recipes.css).
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (stopped) foot.current?.scrollIntoView({ block: "nearest" });
+  }, [stopped]);
 
   return (
     <main className="file">
@@ -103,7 +110,7 @@ function Review({ file }: { file: FileImport }) {
           <Row key={item.key} item={item} standing={standing} savedAs={recipe?.id} busy={saving !== null} />
         ))}
       </ul>
-      <div className="edit-foot">
+      <div className="edit-foot" ref={foot}>
         {stopped && (
           <p className="error" role="alert">
             {stopped} What was saved is safe. Save again to go on with the rest.
@@ -144,7 +151,7 @@ function Review({ file }: { file: FileImport }) {
 const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; standing: Standing; savedAs?: number; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const change = (part: Partial<Item>) => changeItem(item.key, { refused: null, ...part });
-  const saved = standing === "done" || standing === "photo";
+  const saved = isSaved(standing);
   const rows = rowsOf(item);
   const steps = stepsOf(item.method).length;
   const problem = saved ? null : problemOf(item);
@@ -180,6 +187,7 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
             </p>
           )}
           {standing === "photo" && <p className="small">In your recipes, but without this photo.</p>}
+          {standing === "crop" && <p className="small">In your recipes. The file says which part of the photo its round picture should show.</p>}
           {standing === "namesake" && (
             <p className="small">
               You already have <Link to={`/recipes/${savedAs}`}>a recipe with this name</Link>. Tick it to save this one too.

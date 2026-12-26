@@ -1,5 +1,5 @@
 import { parseIngredientLine } from "./ingredientParser.js";
-import { RECIPE_LIMITS, recipeSizeError } from "./recipeSize.js";
+import { MOST_SERVINGS, RECIPE_LIMITS, recipeSizeError } from "./recipeSize.js";
 import type { ParsedIngredient } from "../types.js";
 
 // Reads the recipe out of a fetched page. The page is untrusted and up to 2 MB,
@@ -149,10 +149,10 @@ const DEFAULT_SERVINGS = 4; // when the site doesn't say
 
 function servingsOf(value: unknown): number {
   for (const candidate of flatten(value)) {
-    if (typeof candidate === "number" && candidate > 0 && Number.isFinite(candidate)) return candidate;
+    if (typeof candidate === "number" && candidate > 0 && candidate <= MOST_SERVINGS) return candidate;
     const match = typeof candidate === "string" ? candidate.match(/\d+(?:[.,]\d+)?/) : null;
     const servings = match ? Number(match[0].replace(",", ".")) : 0;
-    if (servings > 0 && Number.isFinite(servings)) return servings;
+    if (servings > 0 && servings <= MOST_SERVINGS) return servings;
   }
   return DEFAULT_SERVINGS;
 }

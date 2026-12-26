@@ -302,7 +302,7 @@
 }
 
 /* Many recipes from a file */
-.file { max-width: 64rem; margin: 0 auto; }
+.file { container: file / inline-size; max-width: 64rem; margin: 0 auto; }
 .file-tools { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-left: -0.4rem; }
 .file-list { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 var(--edge) 1.5rem; }
 .file-item { container-type: inline-size; border-top: 1px solid var(--line); padding: 1rem 0; }
@@ -319,6 +319,8 @@
 .file-edit .stepper { justify-self: start; }
 .file .edit-foot progress { flex: 1 1 8rem; max-width: 20rem; height: 0.6rem; accent-color: var(--action); }
 .file-wrong { width: 100%; }
+/* With large text a message can be taller than the screen: then the bar ends the page instead of covering the list. */
+@container file (max-width: 16rem) { .file .edit-foot:has(p:not(.quiet)) { position: static; } }
 /* Under the text, not under the box to tick. */
 @container (min-width: 18em) { .file-row > .btn { margin-left: 8.65rem; } }
 @container (min-width: 32em) { .file-row > .btn { margin-left: 0; } }

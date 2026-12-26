@@ -35,7 +35,7 @@ export function PrivacyPage() {
           <ul>
             <li>the recipes you add by hand or import from a link, a copied page or a file;</li>
             <li>
-              the photos you put on recipes. The server keeps two smaller copies and not the file you sent. What a camera writes in
+              the photos you put on recipes. The server keeps two smaller copies and a small painted version, which it makes itself, and not the file you sent. What a camera writes in
               the file, such as the place, the time and the model, is removed;
             </li>
             <li>your weekly meal plans;</li>

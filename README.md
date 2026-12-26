@@ -198,14 +198,16 @@ photo is JPEG, PNG or WebP, and is scaled down before it is sent.
 `crop` can be left out. It is the circle a round picture of the dish should show:
 `x` and `y` are its centre as parts of the width and height (0 to 1), and `radius`
 is a part of the shorter side (at most 0.5). Without it, or with other numbers, it
-is the largest circle in the middle. The app reads it but doesn't use or save it yet.
+is the largest circle in the middle. Choosing a file
+again that has got a `crop` since gives it to the recipes already there, unless their photo
+was changed or has a circle already.
 
 Recipes are saved one at a time. Each gets a key made from its title, link,
 ingredients and method as they stand in the file, and a household holds a key only
 once. So after an interruption, choose the same file again: what was saved is left
 alone, a photo that didn't make it is added, and the rest can be saved. The usual
-limits count, among them 60 pictures in 15 minutes; when one is reached the app
-says so, and saving goes on later.
+limits count, among them 60 pictures in 15 minutes; when that one is reached the
+recipes are still saved, and the app says how many photos are left for later.
 
 **Text limits.** Everything a client can store is held to caps no real use
 reaches. A recipe, typed in or imported: title 300 characters, at most 100
@@ -377,6 +379,11 @@ a recipe never fetches one.
   access to the database.
 - **What is kept:** two new WebP files, at most 480 and 1600 pixels. The original isn't, nor is
   anything written in it, such as the place, time and camera.
+- **The painted picture:** a third WebP file, 560 pixels (45 to 76 kB for real recipe cards), made
+  from the photo by the same kind of process after the upload is answered (table `dish`). It has
+  the same access checks, counts in the same caps and goes with the photo. If it can't be made,
+  the app shows the drawn plate. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
+  it shows.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the
@@ -442,13 +449,14 @@ ordinary log lines.
   `recipe_ingredient`, `meal_plan_entry` and `pantry_have` for the household,
   `user_meal_plan_entry` and `user_pantry_have` for signed-in users, `user`,
   `session`, `legacy_claim`, `household`, `household_member` and
-  `household_invite`, and `photo` and `recipe_photo`); see [Per-user data](#per-user-data).
+  `household_invite`, and `photo`, `recipe_photo` and `dish`); see [Per-user data](#per-user-data).
 - `backend/src/migrate.ts` — brings an existing database up to that schema.
 - `backend/src/app.ts` — builds the Express app: middleware order, gates, routes.
 - `backend/src/auth.ts` — Google/GitHub sign-in: configuration and routes.
 - `backend/src/household.ts` — who shares what: inviting, joining, leaving.
 - `backend/src/photos.ts` — recipe pictures in the database, and the caps on them;
   the routes are in `routes/photos.ts`.
+- `backend/src/dishes.ts` — has the painted pictures made, one at a time, also for older photos.
 - `backend/src/services/pictureProcess.ts` — converts each picture in a process of its own
   (`pictureProcessMain.ts`, `pictureConvert.ts`), with [sharp](https://sharp.pixelplumbing.com).
 - `backend/src/services/turns.ts` — the line that imports and pictures wait in.

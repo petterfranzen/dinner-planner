@@ -29,7 +29,7 @@ type Entry = { day_of_week: number; meal_type: string; recipe_id: number | null;
 type Answer = { status?: number; json: unknown; headers?: Record<string, string> };
 
 export interface Server {
-  writes: { method: string; path: string; body: any }[];
+  writes: { method: string; path: string; body: any; query?: string }[];
   /** Answers given instead of the usual ones, by "METHOD /api/path". */
   answers: Record<string, Answer>;
   recipes: ReturnType<typeof recipes>;
@@ -45,7 +45,7 @@ export interface Server {
   delay: number;
 }
 
-export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, width: 1500, height: 1000, credit });
+export const photoAt = (path: string, credit: Photo["credit"] = null): Photo => ({ small: path, large: path, dish: null, cropped: false, width: 1500, height: 1000, credit });
 export const SOUP = readFileSync(new URL("./fixtures/soup.webp", import.meta.url));
 
 export const memberOf = (name: string, provider: string, you = false) => ({ name, provider, joinedAt: "2026-10-01T10:00:00.000Z", you });
@@ -69,7 +69,7 @@ export async function serve(page: Page): Promise<Server> {
     const url = new URL(request.url());
     const [method, path] = [request.method(), url.pathname];
     const body = /json/.test(request.headers()["content-type"] ?? "") ? request.postDataJSON() : null;
-    if (method !== "GET") server.writes.push({ method, path, body });
+    if (method !== "GET") server.writes.push({ method, path, body, ...(url.searchParams.has("radius") && { query: url.search }) });
     if (server.delay) await new Promise((done) => setTimeout(done, server.delay));
     const instead = server.answers[`${method} ${path}`];
     if (instead) return route.fulfill(instead);
@@ -94,11 +94,12 @@ export async function serve(page: Page): Promise<Server> {
       if (method === "PUT" && found) Object.assign(found, body);
       return method === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill(found ? { json: { ...found, version: versionOf(found) } } : { status: 404, json: { error: "Not found" } });
     }
-    const photo = path.match(/^\/api\/recipes\/(\d+)\/photo$/);
+    const photo = path.match(/^\/api\/recipes\/(\d+)\/photo(\/crop|\/dish)?$/);
     if (photo) {
       const found = server.recipes.find((r) => r.id === Number(photo[1]))!;
       if (method === "GET") return route.fulfill({ body: SOUP, contentType: "image/webp" });
-      found.photo = method === "PUT" ? photoAt(path) : null;
+      if (photo[2] === "/crop") found.photo = { ...found.photo!, dish: path.replace("crop", "dish"), cropped: true };
+      else found.photo = method === "PUT" ? { ...photoAt(path), cropped: url.searchParams.has("radius") } : null;
       return method === "PUT" ? route.fulfill({ json: found.photo }) : route.fulfill({ status: 204 });
     }
     if (path === "/api/meal-plan/move") {

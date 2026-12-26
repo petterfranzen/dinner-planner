@@ -198,6 +198,37 @@ test("where the server keeps photos, one is added and removed", async ({ page, s
   expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/3/photo", "DELETE /api/recipes/3/photo"]);
 });
 
+test("the week and the list show the painted picture of a photo, and the plate if it won't load", async ({ page, server }) => {
+  server.recipes[1].photo = { ...photoAt("/api/recipes/2/photo"), dish: "/api/recipes/2/photo/dish" };
+  for (const path of ["/", "/recipes"]) {
+    await page.goto(path);
+    const painted = page.locator("img.painted").first();
+    await expect(painted, path).toHaveAttribute("src", "/api/recipes/2/photo/dish");
+    await expect.poll(() => painted.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const box = (await painted.boundingBox())!;
+    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+  }
+  // The recipe's own page keeps the photograph.
+  await page.goto("/recipes/2");
+  await expect(page.getByRole("img", { name: "Photo of Linssoppa" })).toHaveAttribute("src", "/api/recipes/2/photo");
+
+  server.answers["GET /api/recipes/2/photo/dish"] = { status: 404, json: {} };
+  await page.goto("/recipes");
+  await expect(page.locator(".menu li", { hasText: "Linssoppa" }).locator("img.plate")).toHaveAttribute("src", /^data:image\/svg/);
+});
+
+test("a painted picture shows up by itself once the server has made it", async ({ page, server }) => {
+  await page.clock.install();
+  const photo = photoAt("/api/recipes/2/photo");
+  server.recipes[1].photo = { ...photo, dish: undefined };
+  await page.goto("/recipes");
+  const picture = page.locator(".menu li", { hasText: "Linssoppa" }).locator("img.plate");
+  await expect(picture).toHaveAttribute("src", /^data:image\/svg/);
+  server.recipes[1].photo = { ...photo, dish: "/api/recipes/2/photo/dish" };
+  await page.clock.runFor(5000);
+  await expect(picture).toHaveAttribute("src", "/api/recipes/2/photo/dish");
+});
+
 test("a photo that a server in front finds too large gets a readable answer", async ({ page, server }) => {
   server.recipes[2].photo = null;
   await page.goto("/recipes/3");

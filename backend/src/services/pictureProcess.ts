@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { MAX_PICTURE_BYTES, MAX_STORED_BYTES, PICTURE_SIZES, type Picture } from "./pictureLimits.js";
+import { MAX_DISH_BYTES, MAX_PICTURE_BYTES, MAX_STORED_BYTES, PICTURE_SIZES, type Crop, type Picture } from "./pictureLimits.js";
 import { RecipeImportError } from "./recipePage.js";
 import { createLine, stopFirst } from "./turns.js";
 
@@ -28,6 +28,8 @@ const BUSY_MESSAGE = "Many pictures are being added right now. Please try again 
 const MAX_PER_OWNER = 3;
 
 const TIMEOUT_MS = 10_000;
+/** Painting is slow: about 2 s, and more on a small server. */
+const DISH_TIMEOUT_MS = 40_000;
 const WAIT_MS = 20_000;
 
 // One at a time: a phone's picture takes about 100 MB for a second, of the 256 that
@@ -45,7 +47,9 @@ const inTurn = createLine({
 // native image library, and native code is not held back by Node's permissions, so
 // the process also gets no secrets and accepts only three common formats.
 const fromSource = import.meta.url.endsWith(".ts");
-const PICTURE_SCRIPT = new URL(`./pictureProcessMain.${fromSource ? "ts" : "js"}`, import.meta.url);
+const scriptAt = (name: string) => new URL(`./${name}.${fromSource ? "ts" : "js"}`, import.meta.url);
+const PICTURE_SCRIPT = scriptAt("pictureProcessMain");
+const DISH_SCRIPT = scriptAt("pictureDishMain");
 const codeIn = (folder: string) => `--allow-fs-read=${fileURLToPath(new URL(folder, import.meta.url))}`;
 const NODE_FLAGS = [
   "--max-old-space-size=48",
@@ -73,8 +77,9 @@ function readAnswer(stdout: Buffer): Picture {
   return { width, height, small, large };
 }
 
-function runProcess(upload: Readable, { script = PICTURE_SCRIPT, timeoutMs = TIMEOUT_MS }: PictureOptions) {
-  return new Promise<Picture>((resolve, reject) => {
+/** Gives the process all of `upload`, and its answer to `read`. */
+function runProcess<T>(upload: Readable, read: (stdout: Buffer) => T, { script = PICTURE_SCRIPT, timeoutMs = TIMEOUT_MS }: PictureOptions) {
+  return new Promise<T>((resolve, reject) => {
     if (upload.destroyed) return reject(new RecipeImportError("The upload was cut off.", 400));
     let refusal: RecipeImportError | null = null;
     const child = execFile(
@@ -96,7 +101,7 @@ function runProcess(upload: Readable, { script = PICTURE_SCRIPT, timeoutMs = TIM
         if (err?.signal || err?.killed) return reject(new RecipeImportError(TOO_COMPLEX_MESSAGE));
         if (err) return reject(new Error(`the picture process failed (${err.code})`));
         try {
-          resolve(readAnswer(stdout));
+          resolve(read(stdout));
         } catch (problem) {
           reject(problem instanceof RecipeImportError ? problem : new Error("the picture process gave no readable answer"));
         }
@@ -123,4 +128,18 @@ function runProcess(upload: Readable, { script = PICTURE_SCRIPT, timeoutMs = TIM
 
 /** Reads the picture a person sends, for `owner` (null: the household). */
 export const pictureFromUpload = (upload: Readable, owner: number | null, options: PictureOptions = {}) =>
-  inTurn(owner, options.waitMs ?? WAIT_MS, () => runProcess(upload, options));
+  inTurn(owner, options.waitMs ?? WAIT_MS, () => runProcess(upload, readAnswer, options));
+
+/** No user has this number: the server's own work waits in line like one person's. */
+const SERVER = -1;
+
+function readDish(stdout: Buffer): Buffer {
+  if (!isWebp(stdout) || stdout.length > MAX_DISH_BYTES) throw new Error("not a dish picture");
+  return Buffer.from(stdout);
+}
+
+/** Paints the dish in one of our own stored photos (see pictureDish.ts). */
+export const dishFromPhoto = (photo: Buffer, crop: Crop | null, options: PictureOptions = {}) =>
+  inTurn(SERVER, options.waitMs ?? 10 * WAIT_MS, () =>
+    runProcess(Readable.from([Buffer.from(`${JSON.stringify(crop)}\n`), photo]), readDish, { script: DISH_SCRIPT, timeoutMs: DISH_TIMEOUT_MS, ...options }),
+  );

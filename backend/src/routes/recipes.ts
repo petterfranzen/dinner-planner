@@ -8,6 +8,7 @@ import { categorize, parseIngredientLine } from "../services/ingredientParser.js
 import { importRecipeFromUrl, readPastedRecipe } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
 import {
+  MOST_SERVINGS,
   overStorageLimit,
   overStorageLimitOnEdit,
   RECIPE_LIMITS,
@@ -190,6 +191,7 @@ const RECIPE_CHANGED = "Someone changed this recipe while you had it open.";
 function manualRecipeError(body: ManualRecipeBody): string | null {
   if (isBlank(body.title)) return "title is required";
   if (!isOptionalNumber(body.servings)) return "servings must be a number";
+  if (typeof body.servings === "number" && body.servings > MOST_SERVINGS) return `A recipe can serve ${MOST_SERVINGS} at most.`;
   if (!Array.isArray(body.ingredients)) return "at least one ingredient is required";
   if (body.ingredients.length === 0) return "at least one ingredient is required";
   if (!body.ingredients.every(isPlainObject)) return "each ingredient must be an object";

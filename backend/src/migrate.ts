@@ -25,6 +25,10 @@ export function migrate(database: Database): void {
     if (!columns.some((column) => column.name === "import_key")) {
       database.exec("ALTER TABLE recipe ADD COLUMN import_key TEXT");
     }
+    const photoColumns = database.pragma("table_info(recipe_photo)") as { name: string }[];
+    if (!photoColumns.some((column) => column.name === "crop")) {
+      database.exec("ALTER TABLE recipe_photo ADD COLUMN crop TEXT");
+    }
     database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
   });
   run.immediate();

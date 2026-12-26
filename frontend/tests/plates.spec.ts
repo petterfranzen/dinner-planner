@@ -53,3 +53,78 @@ test("without its main thing a dish gets its initial, not a nearly empty plate",
   }
   expect(readServing("Pad thai", ["rice noodles"]).base).toBe("pasta");
 });
+
+test("a flavouring named after a food there is no drawing of isn't what the dish is", () => {
+  const dishes: [string, string[], string[], string][] = [
+    ["Svamprisotto", ["risottoris", "champinjoner"], ["kalvfond", "vilt- eller kalvfond", "ankfett", "hummerfond", "2 msk koncentrerad kalvfond"], "mushroom"],
+    ["Mushroom risotto", ["risotto rice", "mushrooms"], ["veal stock", "veal or chicken stock", "veal demi-glace", "lobster stock", "ham hock stock"], "mushroom"],
+    ["Potatisgratäng", ["potatis", "grädde"], ["kalvfond", "fond (kalv)", "kalvbuljongtärning", "buljongtärning kalv"], "potato"],
+    ["Roast potatoes", ["potatoes"], ["duck fat", "goose fat", "duck fat or butter"], "potato"],
+    ["Ugnsrostade grönsaker", ["morot", "broccoli"], ["kalvfond", "hamburgerdressing"], "carrot"],
+    ["Roasted vegetables", ["carrots", "broccoli"], ["veal stock", "celery ribs", "burger sauce"], "carrot"],
+    ["Friterad ost med hjortron", ["ost"], ["hjortron"], "cheese"],
+  ];
+  for (const [title, foods, flavours, main] of dishes) {
+    for (const flavour of flavours) {
+      const serving = readServing(title, [...foods, flavour]);
+      expect(serving.missing, `${title}, ${flavour}`).toBe(false);
+      expect(serving, `${title}, ${flavour}`).toEqual(readServing(title, foods));
+      expect(serving.food).toContain(main);
+    }
+  }
+  const mains = ["kalv", "kalvytterfilé", "kalvschnitzel", "hjortstek", "älgfärs", "ankbröst", "rökt skinka", "hummer", "hamburgare", "veal", "duck breasts", "duck legs in duck fat", "venison", "lobster tails", "smoked ham", "short ribs", "burgers", "tuna"];
+  for (const main of mains) {
+    expect(readServing("Middag", ["potatis", main]).missing, main).toBe(true);
+    expect(readServing(`${main} med potatis`, ["potatis", "kalvfond"]).missing, main).toBe(true);
+  }
+});
+
+test("each food is drawn as itself, and not as its nearest neighbour", () => {
+  const right: [string, string[], string[], string[]][] = [
+    // title, ingredients, what is there, what isn't
+    ["Fläskkotlett med potatis", ["fläskkotletter", "potatis"], ["chop", "potato"], ["bacon", "pork"]],
+    ["Roast pork loin", ["pork loin", "carrots"], ["pork", "carrot"], ["bacon"]],
+    ["Stekt fläsk med löksås", ["rökt fläsk", "potatis"], ["bacon"], ["pork"]],
+    ["Rostad blomkål", ["blomkål", "kikärtor"], ["cauliflower", "chickpea"], ["broccoli", "pea"]],
+    ["Tofu med ris", ["tofu", "ris"], ["tofu"], ["halloumi", "paneer"]],
+    ["Palak paneer", ["paneer", "ris"], ["paneer"], ["halloumi", "tofu"]],
+    ["Halloumi med tomat", ["halloumiost", "tomater"], ["halloumi", "tomato"], ["cheese"]],
+    ["Gnocchi med svamp", ["gnocchi", "champinjoner"], ["gnocchi", "mushroom"], ["potato"]],
+    ["Färsbiffar", ["nötfärs", "ärtor"], ["meatball", "pea"], ["mince", "beef"]],
+    ["Köttfärs med ris", ["köttfärs", "ris"], ["mince"], ["beef", "stewbeef"]],
+    ["Steak with chips", ["sirloin steak", "chips"], ["beef"], ["mince", "stewbeef"]],
+    ["Kebabtallrik", ["kebabkött", "rödlök"], ["kebab"], ["beef", "mince"]],
+    ["Beef stew", ["beef", "beef stock", "carrots"], ["stewbeef", "carrot"], ["beef"]],
+    ["Linsgryta", ["röda linser", "beef stock"], ["lentil"], ["beef", "stewbeef"]],
+    ["Paprikasallad", ["röd paprika", "paprikapulver"], ["pepper"], []],
+    ["Rostad sötpotatis", ["sötpotatis", "fetaost"], ["pumpkin"], ["potato", "carrot"]],
+  ];
+  for (const [title, foods, there, not] of right) {
+    const { food } = readServing(title, foods);
+    expect(food, title).toEqual(expect.arrayContaining(there));
+    for (const wrong of not) expect(food, title).not.toContain(wrong);
+    expect(plateFor({ title, foods }).initial, title).toBe(null);
+  }
+});
+
+test("ramen has its noodles, and a cottage pie its vegetables", () => {
+  expect(readServing("Chicken ramen", ["chicken", "ramen noodles", "egg"])).toMatchObject({ noodles: true });
+  expect(readServing("Nudelsoppa", ["äggnudlar", "ägg"])).toMatchObject({ noodles: true });
+  expect(readServing("Tomatsoppa", ["tomater"])).toMatchObject({ noodles: false });
+  expect(readServing("Cottage pie", ["beef mince", "potatoes", "broccoli", "green beans"]).food).toEqual(expect.arrayContaining(["broccoli", "bean"]));
+});
+
+test("a main thing there is no drawing of gives the initial, also when it is only among the ingredients", () => {
+  const missing: [string, string[]][] = [
+    ["Schnitzel med potatis", ["kalvschnitzel", "potatis"]],
+    ["Tonfisksallad", ["tonfisk", "ägg", "gurka"]],
+    ["Fredagsmys", ["bläckfisk", "ärtor"]],
+    ["Moules frites", ["mussels", "chips"]],
+    ["Burgare", ["nötfärs", "bröd"]],
+    ["Söndagsmiddag", ["anka", "potatis"]],
+    ["Älgstek", ["älgkött", "potatis"]],
+    ["Stekt älg", ["älgstek", "potatis"]],
+    ["Husets special", ["ris", "potatis"]],
+  ];
+  for (const [title, foods] of missing) expect(plateFor({ title, foods }).initial, title).toBe(title[0]);
+});
