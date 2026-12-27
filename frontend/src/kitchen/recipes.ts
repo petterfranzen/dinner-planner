@@ -78,9 +78,9 @@ async function unlessChanged<T>(change: Promise<T>): Promise<T> {
 
 const versionOf = (id: number) => read("details", NONE)[id]?.version;
 
-/** Puts a photo on a recipe, or takes it off. */
-export async function setPhoto(id: number, photo: Blob | null, crop: Crop | null = null): Promise<void> {
-  keepPhoto(id, photo ? await api.setPhoto(id, photo, crop) : (await api.removePhoto(id), null));
+/** Puts a photo on a recipe, instead of the one it had. */
+export async function setPhoto(id: number, photo: Blob, crop: Crop | null = null): Promise<void> {
+  keepPhoto(id, await api.setPhoto(id, photo, crop));
 }
 
 /** Says which part of a recipe's photo its painted one shows. */
@@ -88,7 +88,7 @@ export async function setCrop(id: number, crop: Crop): Promise<void> {
   keepPhoto(id, await api.setCrop(id, crop));
 }
 
-function keepPhoto(id: number, photo: Photo | null): void {
+function keepPhoto(id: number, photo: Photo): void {
   const recipe = read("details", NONE)[id];
   if (recipe) keep([{ ...recipe, photo }]);
   const list = read<Recipe[] | null>("recipes", null);
@@ -138,11 +138,17 @@ export async function deleteRecipe(id: number): Promise<void> {
   loadRecipes().catch(() => {});
 }
 
+/** What a dish is shown with. */
+export const artFrom = (photo: Recipe["photo"]): Dish["photo"] => photo && { painted: photo.dish, original: photo.small };
+
+/** Whether every recipe is to have a photo. Only a server from before there were photos can't keep one. */
+export const photosKept = (recipes: Recipe[] | null) => !recipes?.some((r) => r.photo === undefined);
+
 /** What a recipe's picture is made from. The list knows of a new photo first. */
-export const dishOf = (recipe: { id: number; title: string }, details: Details, photos: Map<number, string>): Dish => ({
+export const dishOf = (recipe: { id: number; title: string }, details: Details, photos: Map<number, Recipe["photo"]>): Dish => ({
   title: recipe.title,
   foods: details[recipe.id]?.ingredients.map((i) => i.name),
-  photo: photos.get(recipe.id),
+  photo: artFrom(photos.get(recipe.id)),
 });
 
 export const minutesOf = (id: number, details: Details): number | null =>

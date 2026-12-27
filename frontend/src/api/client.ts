@@ -119,7 +119,6 @@ export const api = {
     request<Photo>(`/recipes/${id}/photo${crop ? `?x=${crop.x}&y=${crop.y}&radius=${crop.radius}` : ""}`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
   /** Says which part of the photo the painted one shows. */
   setCrop: (id: number, crop: Crop) => request<Photo>(`/recipes/${id}/photo/crop`, { method: "PUT", body: JSON.stringify(crop) }),
-  removePhoto: (id: number) => request<void>(`/recipes/${id}/photo`, { method: "DELETE" }),
   deleteRecipe: (id: number, version?: Version) => request<void>(`/recipes/${id}${seenAs(version)}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>

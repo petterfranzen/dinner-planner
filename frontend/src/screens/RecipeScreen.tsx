@@ -7,13 +7,13 @@ import { useKitchen, viewOf } from "../kitchen/useKitchen";
 import { ApiError, isConflict } from "../api/client";
 import { atHome } from "../lib/aisles";
 import { formatAmount } from "../lib/ingredients";
-import { readyToSend } from "../lib/photo";
 import { back, go } from "../lib/router";
 import { useReturn } from "../lib/useReturn";
 import { cap, keepUnits, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
+import { PhotoButton } from "../ui/photo";
 import { useThisWeek } from "../ui/useWeekNow";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
@@ -102,7 +102,7 @@ export function RecipeScreen({ id }: { id: number }) {
           </div>
         </div>
         {!photo && <DishArt dish={plate} />}
-        {recipe.photo === null && <PhotoButton id={id} className="add-photo" label={t.recipe.addPhoto} />}
+        {recipe.photo === null && <PhotoButton className="add-photo" label={t.recipe.addPhoto} onPhoto={(file) => sendPhoto(id, file)} />}
       </header>
 
       <div className="recipe-body">
@@ -156,21 +156,9 @@ export function RecipeScreen({ id }: { id: number }) {
               </button>
             </li>
             {recipe.photo && (
-              <>
-                <li>
-                  <PhotoButton id={id} label={t.recipe.changePhoto} />
-                </li>
-                <li>
-                  <button
-                    onClick={() => {
-                      setSheet(null);
-                      setPhoto(id, null).catch(() => toast(texts().recipe.photoNotRemoved));
-                    }}
-                  >
-                    <Icon name="undo" /> {t.recipe.removePhoto}
-                  </button>
-                </li>
-              </>
+              <li>
+                <PhotoButton label={t.recipe.changePhoto} onPhoto={(file) => sendPhoto(id, file)} />
+              </li>
             )}
             <li>
               <button className="danger" onClick={() => setSheet("delete")}>
@@ -252,43 +240,12 @@ export function Timed({ text: written }: { text: string }) {
   );
 }
 
-/** Chooses a photo and sends it. Only offered when the server can keep one (see Recipe.photo). */
-function PhotoButton({ id, label, className }: { id: number; label: string; className?: string }) {
-  const { recipe: say } = useTexts();
-  const input = useRef<HTMLInputElement>(null);
-  const [sending, setSending] = useState(false);
-
-  async function send(file: File) {
-    setSending(true);
-    const photo = await readyToSend(file).catch(() => null);
-    if (!photo) toast(texts().recipe.badPhoto);
-    else
-      await setPhoto(id, photo).then(
-        () => toast(texts().recipe.photoIsOn),
-        (error) => toast(error instanceof ApiError ? error.message : texts().recipe.photoNotSent),
-      );
-    setSending(false);
-  }
-  return (
-    <>
-      <button className={className} disabled={sending} onClick={() => input.current?.click()}>
-        <Icon name="camera" size={className ? 20 : 24} /> {sending ? say.sending : label}
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        hidden
-        aria-label={say.photoLabel}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void send(file);
-        }}
-      />
-    </>
+/** Says how it went, so that a photo can be sent from anywhere. */
+export const sendPhoto = (id: number, photo: Blob): Promise<void> =>
+  setPhoto(id, photo).then(
+    () => toast(texts().recipe.photoIsOn),
+    (error) => toast(error instanceof ApiError ? error.message : texts().recipe.photoNotSent, { label: texts().common.tryAgain, run: () => void sendPhoto(id, photo) }),
   );
-}
 
 /** Picks a day for a recipe, this week or next. */
 function PlanIt({ recipe, servings, onClose }: { recipe: { id: number; title: string; servings: number }; servings: number; onClose: () => void }) {

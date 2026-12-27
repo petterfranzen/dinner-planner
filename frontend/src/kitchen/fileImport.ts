@@ -7,7 +7,7 @@ import { readRecipeFile, type FileRecipe } from "../lib/recipeFile";
 import { currentTurn } from "../lib/session";
 import { read } from "../lib/store";
 import type { Crop, Photo, Recipe } from "../types";
-import { addRecipe, loadRecipes, setCrop, setPhoto } from "./recipes";
+import { addRecipe, loadRecipes, photosKept, setCrop, setPhoto } from "./recipes";
 
 /**
  * A chosen file of recipes, while it is looked through and saved. It is kept in
@@ -82,8 +82,8 @@ export function standingOf(item: FileRecipe, recipes: Recipe[]): { standing: Sta
 
 export const rowsOf = (item: FileRecipe) => readLines(item.ingredients.split("\n").filter((line) => line.trim()), []);
 
-/** What has to be put right before it can be saved: the same limits as the server's. */
-export function problemOf(item: FileRecipe): Say | null {
+/** What has to be put right before it can be saved: the same limits as the server's. `photo`: whether it has to have one. */
+export function problemOf(item: FileRecipe, photo: boolean): Say | null {
   const rows = rowsOf(item);
   if (!item.title.trim()) return (t) => t.edit.noTitle;
   if (item.title.trim().length > 300) return (t) => t.file.tooLongName;
@@ -91,6 +91,7 @@ export function problemOf(item: FileRecipe): Say | null {
   if (rows.length > 100) return (t) => t.file.tooMany(rows.length);
   if (rows.some((row) => row.rawText.length > 500 || row.name.length > 200)) return (t) => t.file.tooLongIngredient;
   if (item.method.trim().length > 20_000) return (t) => t.file.tooLongMethod;
+  if (photo && !item.photo) return (t) => t.edit.noPhoto;
   return null;
 }
 
@@ -133,9 +134,10 @@ export async function saveChosen(): Promise<void> {
   const start = current();
   if (!start || start.saving) return;
   const now = (item: Item) => standingOf(item, read<Recipe[]>("recipes", []));
+  const asked = photosKept(read<Recipe[] | null>("recipes", null));
   const queue = start.items.filter((item) => {
     const { standing } = now(item);
-    return item.chosen && standing !== "done" && (standing === "photo" || standing === "crop" || !problemOf(item));
+    return item.chosen && standing !== "done" && (standing === "photo" || standing === "crop" || !problemOf(item, asked));
   });
   let photosFull = false;
   let photosSaved = 0;

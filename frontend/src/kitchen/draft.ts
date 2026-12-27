@@ -3,6 +3,7 @@ import type { RecipeDraft } from "../api/client";
 import { currentLang, type Texts } from "../i18n";
 import { lineOf } from "../lib/ingredients";
 import { splitLeftovers } from "../lib/text";
+import { currentTurn } from "../lib/session";
 import { read, write } from "../lib/store";
 
 /** Something to look at in a recipe that was read: which text, and what it is about. */
@@ -35,7 +36,18 @@ export const BLANK: Draft = { title: "", servings: 4, ingredients: "", method: "
 
 export const draftKey = (id: number | null) => `draft:${id ?? "new"}`;
 export const unsaved = () => read<Draft | null>(draftKey(null), null);
-export const keepDraft = (id: number | null, draft: Draft | null) => write(draftKey(id), draft);
+export const keepDraft = (id: number | null, draft: Draft | null) => {
+  if (!draft) keepPhoto(id, null);
+  write(draftKey(id), draft);
+};
+
+/** The photo chosen for a draft. In memory only, as it is too large to keep with the rest, and for whoever chose it. */
+let chosen: { id: number | null; photo: Blob; turn: number } | null = null;
+export const photoFor = (id: number | null) => (chosen && chosen.id === id && chosen.turn === currentTurn() ? chosen.photo : null);
+export function keepPhoto(id: number | null, photo: Blob | null): void {
+  if (photo) chosen = { id, photo, turn: currentTurn() };
+  else if (chosen?.id === id) chosen = null;
+}
 
 export const fromRecipe = (recipe: RecipeWithIngredients, lang = currentLang()): Draft => ({
   ...BLANK,

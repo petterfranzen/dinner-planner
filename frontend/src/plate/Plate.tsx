@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { Icon } from "../ui/Icon";
 import { plateFor, type Dish } from "./render";
 
 export type { Dish } from "./render";
@@ -9,25 +10,25 @@ const strokeOf = (title: string) => (title.length % 3) + 1;
 
 /**
  * The dish on a wash of its own colour: painted from its photo when it has one,
- * otherwise drawn on a plate from its ingredients. Decorative: the dish's
- * name is always written next to it.
+ * otherwise an empty plate, with a camera when it is waiting for a photo.
+ * Decorative: the dish's name is always written next to it.
  */
 export const DishArt = memo(function DishArt({ dish, className }: { dish: Dish; className?: string }) {
   const plate = plateFor(dish);
-  // Without a connection it may not be there, and then the drawn one is.
-  const [broken, setBroken] = useState<string | null>(null);
-  const photo = dish.photo && dish.photo !== broken ? dish.photo : null;
+  // Without a connection a picture may not be there.
+  const [broken, setBroken] = useState<string[]>([]);
+  const photo = [dish.photo?.painted, dish.photo?.original].find((src) => src && !broken.includes(src));
   return (
     <span className={`art ${className ?? ""}`} data-ground={plate.ground} aria-hidden="true">
       <span className="wash" data-stroke={strokeOf(dish.title)} />
       {photo ? (
-        <img className="plate painted" src={photo} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setBroken(photo)} />
+        <img className="plate painted" src={photo} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setBroken((before) => [...before, photo])} />
       ) : (
         <img className="plate" src={plate.src} alt="" draggable={false} />
       )}
-      {!photo && plate.initial && (
+      {!photo && (
         <span className="initial">
-          <span>{plate.initial}</span>
+          {dish.photo === null ? <Icon name="camera" size={24} /> : <span>{plate.initial}</span>}
         </span>
       )}
     </span>

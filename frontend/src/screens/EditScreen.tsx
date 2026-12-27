@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, isConflict } from "../api/client";
 import { texts, useTexts } from "../i18n";
-import { BLANK, draftKey, fromRecipe, keepDraft, printOf, type Draft } from "../kitchen/draft";
-import { loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
+import { BLANK, draftKey, fromRecipe, keepDraft, keepPhoto, photoFor, printOf, type Draft } from "../kitchen/draft";
+import { artFrom, loadRecipe, photosKept, saveRecipe, useDetails, useRecipes } from "../kitchen/recipes";
 import { formatAmount, readLines } from "../lib/ingredients";
 import { back, go } from "../lib/router";
 import { useStored } from "../lib/store";
 import { langOf, stepsOf } from "../lib/text";
 import { DishArt, groundOf, Icon, Stepper, Loading, Unreachable } from "../ui/bits";
+import { PhotoButton, Thumb } from "../ui/photo";
 import { toast } from "../ui/toast";
-import { Gone } from "./RecipeScreen";
+import { Gone, sendPhoto } from "./RecipeScreen";
 
 const bold = (text: string) => <strong>{text}</strong>;
 const linesOf = (text: string) => text.split("\n").filter((line) => line.trim());
 
-/** Writes a recipe down, or checks one that was read from a page. The plate fills up as the ingredients do. */
+/** Writes a recipe down, or checks one that was read from a page. A new one needs a photo; an older one without is asked for it. */
 export function EditScreen({ id }: { id: number | null }) {
   const t = useTexts();
   const details = useDetails();
   const stored = id === null ? null : details[id];
   const [kept, setKept] = useStored<Draft | null>(draftKey(id), null);
+  const [photo, setPhoto] = useState(() => photoFor(id));
+  const asked = photosKept(useRecipes());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [t]);
@@ -43,12 +46,13 @@ export function EditScreen({ id }: { id: number | null }) {
   const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
   const rows = readLines(linesOf(draft.ingredients), stored?.ingredients ?? []);
-  const plate = { title: draft.title || t.edit.newRecipe, foods: rows.map((r) => r.name), photo: stored?.photo?.dish };
+  const plate = { title: draft.title || t.edit.newRecipe, foods: rows.map((r) => r.name), photo: stored ? artFrom(stored.photo) : asked ? null : undefined };
   const steps = stepsOf(draft.method);
 
   async function save() {
     if (!draft.title.trim()) return setError(t.edit.noTitle);
     if (rows.length === 0) return setError(t.edit.noIngredients);
+    if (id === null && asked && !photo) return setError(t.edit.noPhoto);
     setSaving(true);
     setError(null);
     try {
@@ -57,6 +61,8 @@ export function EditScreen({ id }: { id: number | null }) {
       keepDraft(id, null);
       go(`/recipes/${saved.id}`, true);
       toast(id === null ? texts().edit.saved : texts().edit.changesSaved);
+      // The recipe is saved whatever happens to its photo. If that fails it can be sent again, and the recipe's page asks for it.
+      if (photo && saved.photo !== undefined) void sendPhoto(saved.id, photo);
     } catch (e) {
       // The new version is kept now, so the page says that it changed, and saving once more is a choice.
       if (isConflict(e)) setFetched("yes");
@@ -67,10 +73,11 @@ export function EditScreen({ id }: { id: number | null }) {
 
   function discard() {
     const before = kept;
+    const chosen = photo;
     keepDraft(id, null);
     if (id === null) go("/add", true);
     else back(`/recipes/${id}`);
-    if (before) toast(t.edit.thrownAway, { label: t.common.undo, run: () => { keepDraft(id, before); go(id === null ? "/add/check" : `/recipes/${id}/edit`); } });
+    if (before) toast(t.edit.thrownAway, { label: t.common.undo, run: () => { keepDraft(id, before); keepPhoto(id, chosen); go(id === null ? "/add/check" : `/recipes/${id}/edit`); } });
   }
 
   // Without an answer, only a change that was already under way can go on.
@@ -104,7 +111,24 @@ export function EditScreen({ id }: { id: number | null }) {
             />
           </label>
           <Stepper value={draft.servings} onChange={(servings) => change({ servings })} />
-          <DishArt dish={plate} />
+          {asked && !stored?.photo && (
+            <PhotoButton
+              className="add-photo"
+              label={photo ? t.recipe.changePhoto : t.recipe.addPhoto}
+              onPhoto={(chosen) => {
+                keepPhoto(id, chosen);
+                setPhoto(chosen);
+                setError(null);
+              }}
+            />
+          )}
+          {photo ? (
+            <span className="art" aria-hidden="true">
+              <Thumb className="plate painted" photo={photo} />
+            </span>
+          ) : (
+            <DishArt dish={plate} />
+          )}
         </header>
 
         <div className="edit-body">
@@ -185,7 +209,7 @@ export function EditScreen({ id }: { id: number | null }) {
           <button className="btn" disabled={saving}>
             {saving ? t.edit.saving : id === null ? t.edit.save : t.edit.saveChanges}
           </button>
-          {kept && (
+          {(kept || photo) && (
             <button type="button" className="btn soft" onClick={discard}>
               {id === null ? t.edit.throwAway : t.edit.throwAwayChanges}
             </button>
