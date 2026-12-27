@@ -182,3 +182,14 @@ test("the row at the end of a recipe keeps off the plate that stays beside it", 
   const [row, plate] = await Promise.all([page.locator(".bench").boundingBox(), page.locator(".recipe-hero").boundingBox()]);
   expect(row!.x).toBeGreaterThanOrEqual(plate!.x + plate!.width);
 });
+
+test("a recipe ends with its own ingredients, and without a row when too few can be drawn", async ({ page }) => {
+  const drawn = () => page.locator(".bench img").evaluateAll((all) => all.map((img) => img.getAttribute("src")));
+  await page.goto("/recipes/1");
+  await expect(page.locator(".bench")).toBeAttached();
+  expect(await drawn()).toEqual(looseFrom(["laxfilé", "potatis", "citron", "salt"]).map((name) => loosePicture(name)));
+  // Lentil soup: only the onion and the garlic can be drawn.
+  await page.goto("/recipes/2");
+  await expect(page.getByRole("heading", { name: "Linssoppa" })).toBeVisible();
+  await expect(page.locator(".bench")).toHaveCount(0);
+});
