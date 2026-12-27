@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { say } from "../messages.js";
 
 /** Far more than the app sends at once, even with a few tabs open. */
 export const MAX_IN_FLIGHT_PER_USER = 10;
@@ -19,7 +20,7 @@ export function createInFlightLimiter(max = MAX_IN_FLIGHT_PER_USER) {
     const count = open.get(user) ?? 0;
     if (count >= max) {
       res.setHeader("Retry-After", "1");
-      res.status(429).json({ error: "Too many requests at once - try again in a moment." });
+      res.status(429).json({ error: say("Too many requests at once - try again in a moment.") });
       return;
     }
     open.set(user, count + 1);

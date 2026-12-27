@@ -1,7 +1,9 @@
 import { api, isConflict, type Version } from "../api/client";
 import { addDays } from "../dateUtils";
+import { currentLang, texts, type Lang } from "../i18n";
 import { currentTurn } from "../lib/session";
 import { read, useStored, write } from "../lib/store";
+import { langOf } from "../lib/text";
 import { toast } from "../ui/toast";
 import type { MealPlanEntry, MealType } from "../types";
 
@@ -56,7 +58,8 @@ export const EATING_OUT = "Eating out";
 
 /**
  * What a day holds. The API has a recipe or a note; leftovers and eating out
- * are notes that start with those words, which older versions show as they are.
+ * are notes that start with those words, in English whatever the app speaks,
+ * since one household can use both languages. Each sees them in their own.
  */
 export type Dinner =
   | { kind: "recipe"; id: number; title: string; servings: number; note: string | null }
@@ -70,13 +73,21 @@ export function dinnerOf(entry: MealPlanEntry | undefined): Dinner {
   }
   const note = entry?.note?.trim();
   if (!note) return { kind: "none" };
-  for (const [kind, words] of [["leftovers", LEFTOVERS], ["out", EATING_OUT]] as const) {
+  const { leftovers, out } = texts().week;
+  for (const [kind, words, title] of [["leftovers", LEFTOVERS, leftovers], ["out", EATING_OUT, out]] as const) {
     if (note.toLowerCase().startsWith(words.toLowerCase())) {
       const detail = note.slice(words.length).replace(/^\s*[:,-]\s*/, "").trim();
-      return { kind, title: words, detail: detail || null };
+      return { kind, title, detail: detail || null };
     }
   }
   return { kind: "note", title: note, detail: null };
+}
+
+/** The language of what is shown for a day: the app's own words, or what someone wrote. */
+export function langOfDinner(dinner: Dinner): Lang {
+  if (dinner.kind === "none") return currentLang();
+  if (dinner.kind === "recipe" || dinner.kind === "note") return langOf(dinner.title);
+  return dinner.detail ? langOf(dinner.detail) : currentLang();
 }
 
 export const entryOn = (entries: MealPlanEntry[] | null, day: number, meal: MealType = "dinner") =>
@@ -103,7 +114,7 @@ async function put(week: string, day: number, slot: Slot | null, seen: Version, 
 }
 
 const failed = (week: string, error: unknown) => {
-  toast(isConflict(error) ? "Someone else changed that day just now. Here is how it is." : "That wasn't saved. Check the connection and try again.");
+  toast(isConflict(error) ? texts().week.someoneElse : texts().common.notSaved);
   loadWeek(week).catch(() => {});
 };
 
@@ -114,7 +125,7 @@ export const setDinner = (week: string, day: number, slot: Slot | null, said?: s
     try {
       const saved = await put(week, day, slot, versionOf(before), meal);
       const undo = () => inTurn(() => put(week, day, slotOf(before), saved, meal));
-      if (said) toast(said, { label: "Undo", run: () => void undo().catch((error) => failed(week, error)) });
+      if (said) toast(said, { label: texts().common.undo, run: () => void undo().catch((error) => failed(week, error)) });
       return true;
     } catch (error) {
       failed(week, error);
@@ -137,7 +148,7 @@ export const setDinners = (week: string, wanted: [day: number, slot: Slot | null
     const undo = async () => {
       for (const [day, slot, seen] of back) await put(week, day, slot, seen);
     };
-    toast(said, { label: "Undo", run: () => void inTurn(undo).catch((error) => failed(week, error)) });
+    toast(said, { label: texts().common.undo, run: () => void inTurn(undo).catch((error) => failed(week, error)) });
   });
 
 interface Side {
@@ -151,7 +162,7 @@ export const swapDinners = (week: string, a: number, b: number, said: string): P
     const seen = (day: number): Side => ({ day, seen: versionOf(showing(week, day)) });
     const swapped = await swap(week, seen(a), seen(b));
     // Back again, if both days are still as this left them.
-    if (swapped) toast(said, { label: "Undo", run: () => void inTurn(() => swap(week, ...swapped)) });
+    if (swapped) toast(said, { label: texts().common.undo, run: () => void inTurn(() => swap(week, ...swapped)) });
   });
 
 async function swap(week: string, a: Side, b: Side): Promise<[a: Side, b: Side] | null> {

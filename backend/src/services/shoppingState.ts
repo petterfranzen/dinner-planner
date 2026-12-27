@@ -2,6 +2,7 @@ import { db } from "../db.js";
 import { mondayOf, todayIso } from "./dateUtils.js";
 import { RECIPE_LIMITS } from "./recipeLimits.js";
 import { ROW_BYTES, textError } from "./textLimits.js";
+import { say } from "../messages.js";
 
 // Ticks and own items on the shopping list, shared by a household. Phones send what
 // was tapped and when, often late: a shop's basement has no connection. The newest
@@ -47,7 +48,7 @@ const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 const text = (label: string, value: unknown, max: number): string | null =>
-  typeof value !== "string" || value.trim() === "" ? `${label} must be a non-empty string` : textError(label, value, max);
+  typeof value !== "string" || value.trim() === "" ? `${label} must be a non-empty string` : textError("Ingredient text", value, max);
 
 const isBought = (value: unknown): value is Bought[] =>
   Array.isArray(value) &&
@@ -57,7 +58,7 @@ const isBought = (value: unknown): value is Bought[] =>
       isObject(part) &&
       (part.quantity === null || Number.isFinite(part.quantity)) &&
       (part.unit === null ||
-        (typeof part.unit === "string" && textError("Unit", part.unit, RECIPE_LIMITS.ingredientUnitMax) === null)),
+        (typeof part.unit === "string" && textError("Ingredient unit", part.unit, RECIPE_LIMITS.ingredientUnitMax) === null)),
   );
 
 function opError(op: unknown): string | null {
@@ -185,7 +186,7 @@ export function applyOps(owner: number | null, week: string, ops: Op[]): void {
     // Only what grew is refused, so a full list can always be made shorter.
     for (const name of Object.keys(LIMITS) as (keyof Counts)[]) {
       if (after[name] > LIMITS[name] && after[name] > before[name]) {
-        throw new ShoppingFullError("The shopping list is full. Remove something first.");
+        throw new ShoppingFullError(say("The shopping list is full. Remove something first."));
       }
     }
   })();

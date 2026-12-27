@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
+import { texts } from "../i18n";
 import { changeHousehold } from "../lib/session";
 import { forgetCopies } from "../lib/store";
 import { useReturn } from "../lib/useReturn";
@@ -10,8 +11,6 @@ const PROVIDERS: Record<string, string> = { google: "Google", github: "GitHub" }
 /** Anyone can call themselves anything there, so the name of the service is always said too. */
 export const providerName = (id: string) => PROVIDERS[id] ?? id;
 
-/** "Alex", "Alex and Kim", "Alex, Kim and Mika". */
-export const listNames = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 export const othersIn = (household: Household) => household.members.filter((m) => !m.you).map((m) => m.name);
 
@@ -36,7 +35,7 @@ export function useHousehold(on: boolean) {
 
 /** The recipes, weeks and list kept here are those of the household the person was in. `lost` says it when some taps never got to its list. */
 function moved<T>(answer: T): T & { lost: string } {
-  const lost = somethingWaits() ? " Changes that were waiting for the old shopping list were not saved." : "";
+  const lost = somethingWaits() ? texts().household.lost : "";
   changeHousehold();
   forgetCopies();
   return { ...answer, lost };

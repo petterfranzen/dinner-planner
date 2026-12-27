@@ -1,6 +1,7 @@
-import { dinnerOf, setDinner } from "../kitchen/plan";
+import { texts, useTexts } from "../i18n";
+import { dinnerOf, langOfDinner, setDinner } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
-import { cap, langOf } from "../lib/text";
+import { cap } from "../lib/text";
 import { dayName } from "../dateUtils";
 import { Icon } from "../ui/bits";
 
@@ -10,6 +11,7 @@ import { Icon } from "../ui/bits";
  * on the shopping list, and goes when they take it away.
  */
 export function Others({ view, week }: { view: DayView; week: string }) {
+  const { week: say } = useTexts();
   if (view.others.length === 0) return null;
   return (
     <ul className="others">
@@ -20,9 +22,9 @@ export function Others({ view, week }: { view: DayView; week: string }) {
         return (
           <li key={entry.id}>
             <span>
-              {cap(entry.meal_type)}: <span lang={langOf(title)}>{title}</span>
+              {cap(say.meals[entry.meal_type])}: <span lang={langOfDinner(meal)}>{title}</span>
             </span>
-            <button className="round" aria-label={`Remove ${dayName(view.iso)}'s ${entry.meal_type}, ${title}`} onClick={() => void setDinner(week, view.day, null, `${title} is off.`, entry.meal_type)}>
+            <button className="round" aria-label={say.removeMeal(dayName(view.iso), say.meals[entry.meal_type], title)} onClick={() => void setDinner(week, view.day, null, texts().week.isOff(title), entry.meal_type)}>
               <Icon name="close" size={16} />
             </button>
           </li>

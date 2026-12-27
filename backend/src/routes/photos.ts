@@ -7,13 +7,14 @@ import { PHOTO_SIZES, photoFile, photoOf, removePhoto, savePhoto, setCrop, type 
 import { MAX_DISH_BYTES, MAX_PICTURE_BYTES, MAX_STORED_BYTES, readCrop } from "../services/pictureLimits.js";
 import { pictureFromUpload, TOO_LARGE_MESSAGE } from "../services/pictureProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
+import { say } from "../messages.js";
 
 // Two routers, because they go before different parts of what the rest of the API
 // passes through (see app.ts).
 
 const isTheirs = (req: Request) =>
   db.prepare("SELECT 1 FROM recipe WHERE id = ? AND user_id IS ?").get(Number(req.params.id), ownerId(req)) !== undefined;
-const NOT_FOUND = { error: "Recipe not found" };
+const NOT_FOUND = { error: say("Recipe not found") };
 
 export const photoFilesRouter = Router();
 
@@ -26,7 +27,7 @@ photoFilesRouter.get(
   (req, res) => {
     const { id, hash, size } = req.params;
     const file = PHOTO_SIZES.includes(size as PhotoSize) ? photoFile(Number(id), ownerId(req), hash, size as PhotoSize) : undefined;
-    if (!file) return res.status(404).json({ error: "Picture not found" });
+    if (!file) return res.status(404).json({ error: say("Picture not found") });
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     res.vary("Cookie");
     res.type("image/webp").send(file);
@@ -46,7 +47,7 @@ photoUploadRouter.put("/:id/photo", async (req, res, next) => {
   const crop = x === undefined && y === undefined && radius === undefined ? null : readCrop({ x: part(x), y: part(y), radius: part(radius) });
   if (crop === undefined) return res.status(400).json(BAD_CROP);
   // The first bytes decide in the end; this answers an ordinary mistake sooner.
-  if (!req.is("image/*")) return res.status(415).json({ error: "Use a JPEG, PNG or WebP picture." });
+  if (!req.is("image/*")) return res.status(415).json({ error: say("Use a JPEG, PNG or WebP picture.") });
   if (Number(req.headers["content-length"]) > MAX_PICTURE_BYTES) return res.status(413).json({ error: TOO_LARGE_MESSAGE });
   try {
     const picture = await pictureFromUpload(req, ownerId(req));
@@ -67,12 +68,12 @@ photoUploadRouter.put("/:id/photo/crop", json({ limit: "1kb" }), (req, res) => {
   const crop = readCrop(req.body);
   if (!crop) return res.status(400).json(BAD_CROP);
   const id = Number(req.params.id);
-  if (!setCrop(id, ownerId(req), crop)) return res.status(404).json({ error: "Picture not found" });
+  if (!setCrop(id, ownerId(req), crop)) return res.status(404).json({ error: say("Picture not found") });
   dishesWanted();
   res.json(photoOf(id));
 });
 
 photoUploadRouter.delete("/:id/photo", (req, res) => {
-  if (!removePhoto(Number(req.params.id), ownerId(req))) return res.status(404).json({ error: "Picture not found" });
+  if (!removePhoto(Number(req.params.id), ownerId(req))) return res.status(404).json({ error: say("Picture not found") });
   res.status(204).send();
 });

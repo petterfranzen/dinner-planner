@@ -1,8 +1,9 @@
 import { api } from "../api/client";
+import { texts } from "../i18n";
 import { AISLES, amountOf, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
 import { read, useStored, write } from "../lib/store";
-import { loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
+import { isTicked, loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
 import { toast } from "../ui/toast";
 import type { ShoppingListItem } from "../types";
 
@@ -19,12 +20,13 @@ export async function loadShopping(week: string): Promise<void> {
   write("pantry", names);
 }
 
-const keyOf = (row: Row) => row.key.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
+const asKey = (name: string) => name.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
+const keyOf = (row: Row) => asKey(row.key);
 
 function ownRow(own: OwnItem): ShopRow {
   const { quantity, unit, name } = parseLine(own.text);
   const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
-  return { ...(row ?? { name, aisle: "Other" as const, parts: [] }), key: `own ${own.id}`, amount: formatAmount(quantity, unit), own };
+  return { ...(row ?? { name, aisle: "Other" as const, parts: [], also: [] }), key: `own ${own.id}`, amount: formatAmount(quantity, unit), own };
 }
 
 export function useShopping(week: string) {
@@ -33,7 +35,11 @@ export function useShopping(week: string) {
   const { ticks, items: written } = useTicks(week);
   const all: ShopRow[] | null = items && [...toRows(items), ...written.map(ownRow)];
   const rows = all && all.sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name, "sv"));
-  const bought = (row: ShopRow) => (row.own ? null : ticks.get(keyOf(row)));
+  const bought = (row: ShopRow) => {
+    if (row.own) return null;
+    const had = [row.key, ...row.also].flatMap((name) => ticks.get(asKey(name)) ?? []);
+    return [row.key, ...row.also].some((name) => ticks.has(asKey(name))) ? had : undefined;
+  };
   const ticked = (row: ShopRow) => {
     if (row.own) return row.own.ticked;
     const had = bought(row);
@@ -48,7 +54,11 @@ export function useShopping(week: string) {
 export function setTick(week: string, row: ShopRow, ticked: boolean): void {
   const at = Date.now();
   if (row.own) tapped(week, { type: "item", id: row.own.id, text: row.own.text, ticked, at });
-  else tapped(week, { type: "tick", key: keyOf(row), ticked, ...(ticked && { bought: row.parts.slice(0, 20) }), at });
+  else {
+    // The row's one tick says it all from here on.
+    for (const name of row.also) if (isTicked(week, asKey(name))) tapped(week, { type: "tick", key: asKey(name), ticked: false, at });
+    tapped(week, { type: "tick", key: keyOf(row), ticked, ...(ticked && { bought: row.parts.slice(0, 20) }), at });
+  }
 }
 
 export function addItem(week: string, line: string): void {
@@ -73,6 +83,6 @@ export async function toggleHome(name: string): Promise<void> {
     for (const mark of changed) await api.setPantry(mark, have);
   } catch {
     write("pantry", pantry);
-    toast("That wasn't saved. Check the connection and try again.");
+    toast(texts().common.notSaved);
   }
 }

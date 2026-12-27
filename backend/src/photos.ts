@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { db } from "./db.js";
 import type { Crop, Picture } from "./services/pictureLimits.js";
+import { say } from "./messages.js";
 
 /** Bytes of pictures one user's household may keep: room for about 160. */
 const HOUSEHOLD_DEFAULT = 50 * 1024 * 1024;
@@ -102,7 +103,7 @@ function householdRoomError(recipeId: number, owner: number | null, bytes: numbe
     .pluck()
     .get(owner, recipeId) as number;
   return theirs + bytes + DISH_ROOM > limit("MAX_PHOTO_BYTES_PER_HOUSEHOLD", HOUSEHOLD_DEFAULT)
-    ? "Your picture storage is full. Remove some pictures to add more."
+    ? say("Your picture storage is full. Remove some pictures to add more.")
     : null;
 }
 
@@ -123,7 +124,7 @@ export function savePhoto(recipeId: number, owner: number | null, picture: Pictu
     // Measured afterwards: the old picture may be gone, and the new one may be stored already.
     const after = totalBytes();
     if (after > before && after + DISH_ROOM > limit("MAX_PHOTO_BYTES_TOTAL", TOTAL_DEFAULT)) {
-      throw new NoRoom("This server has no room for more pictures.");
+      throw new NoRoom(say("This server has no room for more pictures."));
     }
   });
   try {

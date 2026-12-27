@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, isConflict } from "../api/client";
-import { BLANK, draftKey, fromRecipe, keepDraft, type Draft } from "../kitchen/draft";
+import { texts, useTexts } from "../i18n";
+import { BLANK, draftKey, fromRecipe, keepDraft, printOf, type Draft } from "../kitchen/draft";
 import { loadRecipe, saveRecipe, useDetails } from "../kitchen/recipes";
 import { formatAmount, readLines } from "../lib/ingredients";
 import { back, go } from "../lib/router";
@@ -10,15 +11,18 @@ import { DishArt, groundOf, Icon, Stepper, Loading, Unreachable } from "../ui/bi
 import { toast } from "../ui/toast";
 import { Gone } from "./RecipeScreen";
 
+const bold = (text: string) => <strong>{text}</strong>;
 const linesOf = (text: string) => text.split("\n").filter((line) => line.trim());
 
 /** Writes a recipe down, or checks one that was read from a page. The plate fills up as the ingredients do. */
 export function EditScreen({ id }: { id: number | null }) {
+  const t = useTexts();
   const details = useDetails();
   const stored = id === null ? null : details[id];
   const [kept, setKept] = useStored<Draft | null>(draftKey(id), null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [t]);
 
   // Always starts from what the server has now: a copy kept here may be older than a change made elsewhere.
   const [fetched, setFetched] = useState<"yes" | "no" | "gone" | null>(id === null ? "yes" : null);
@@ -32,19 +36,19 @@ export function EditScreen({ id }: { id: number | null }) {
   }, [id]);
   useEffect(fetchIt, [fetchIt]);
 
-  const original = useMemo(() => (stored ? fromRecipe(stored) : BLANK), [stored]);
+  const original = useMemo(() => (stored ? fromRecipe(stored) : BLANK), [stored, t]);
   const draft = kept ?? original;
-  const now = JSON.stringify(original);
+  const now = printOf(stored);
   const change = (part: Partial<Draft>) => setKept({ ...draft, from: draft.from ?? now, ...part });
   const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
   const rows = readLines(linesOf(draft.ingredients), stored?.ingredients ?? []);
-  const plate = { title: draft.title || "New recipe", foods: rows.map((r) => r.name), photo: stored?.photo?.dish };
+  const plate = { title: draft.title || t.edit.newRecipe, foods: rows.map((r) => r.name), photo: stored?.photo?.dish };
   const steps = stepsOf(draft.method);
 
   async function save() {
-    if (!draft.title.trim()) return setError("Give the recipe a name.");
-    if (rows.length === 0) return setError("Add at least one ingredient.");
+    if (!draft.title.trim()) return setError(t.edit.noTitle);
+    if (rows.length === 0) return setError(t.edit.noIngredients);
     setSaving(true);
     setError(null);
     try {
@@ -52,11 +56,11 @@ export function EditScreen({ id }: { id: number | null }) {
       const saved = await saveRecipe(id === null && draft.source ? { ...recipe, sourceUrl: draft.source.url } : recipe, id);
       keepDraft(id, null);
       go(`/recipes/${saved.id}`, true);
-      toast(id === null ? "Saved to your recipes." : "Changes saved.");
+      toast(id === null ? texts().edit.saved : texts().edit.changesSaved);
     } catch (e) {
       // The new version is kept now, so the page says that it changed, and saving once more is a choice.
       if (isConflict(e)) setFetched("yes");
-      setError(e instanceof ApiError ? e.message : "There's no connection right now. The recipe is kept here until you save it.");
+      setError(e instanceof ApiError ? e.message : texts().edit.offline);
       setSaving(false);
     }
   }
@@ -66,16 +70,16 @@ export function EditScreen({ id }: { id: number | null }) {
     keepDraft(id, null);
     if (id === null) go("/add", true);
     else back(`/recipes/${id}`);
-    if (before) toast("Changes thrown away.", { label: "Undo", run: () => { keepDraft(id, before); go(id === null ? "/add/check" : `/recipes/${id}/edit`); } });
+    if (before) toast(t.edit.thrownAway, { label: t.common.undo, run: () => { keepDraft(id, before); go(id === null ? "/add/check" : `/recipes/${id}/edit`); } });
   }
 
   // Without an answer, only a change that was already under way can go on.
   if (fetched === null && !kept) return <Loading />;
   if (fetched === "gone" && !(stored && kept)) return <Gone />;
-  if (id !== null && !(stored && (fetched === "yes" || kept))) return <Unreachable title="The recipe can’t be opened" retry={fetchIt} />;
+  if (id !== null && !(stored && (fetched === "yes" || kept))) return <Unreachable title={t.recipe.cantOpen} retry={fetchIt} />;
   return (
     <main className="edit">
-      <h1 className="hidden">{id === null ? "New recipe" : "Edit recipe"}</h1>
+      <h1 className="hidden">{id === null ? t.edit.newRecipe : t.recipe.edit}</h1>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -84,18 +88,18 @@ export function EditScreen({ id }: { id: number | null }) {
       >
         <header className="edit-hero" data-ground={groundOf(plate)}>
           <div className="hero-bar">
-            <button type="button" className="round" aria-label="Back" onClick={() => back(id === null ? "/add" : `/recipes/${id}`)}>
+            <button type="button" className="round" aria-label={t.recipe.back} onClick={() => back(id === null ? "/add" : `/recipes/${id}`)}>
               <Icon name="left" />
             </button>
           </div>
           <label>
-            <span>Name of the dish</span>
+            <span>{t.edit.name}</span>
             <textarea
               rows={2}
               value={draft.title}
               maxLength={300}
               lang={langOf(draft.title)}
-              placeholder="Pannkakor med bär"
+              placeholder={t.edit.nameHint}
               onChange={(event) => change({ title: event.target.value.replace(/\n/g, " ") })}
             />
           </label>
@@ -107,19 +111,19 @@ export function EditScreen({ id }: { id: number | null }) {
           {changedElsewhere && (
             <div className="notice wide-notice" role="status">
               <p>
-                <strong>This recipe was changed somewhere else</strong> after you began. Saving puts yours in its place; throwing yours away shows the new one.
+                {t.edit.changedElsewhere(bold)}
               </p>
             </div>
           )}
           {draft.read && (
             <div className="notice wide-notice">
               <p>
-                <strong>Not saved yet.</strong> Compare it with the page{draft.source?.site ? ` on ${draft.source.site}` : ""} first.
+                {t.edit.notSaved(draft.source?.site ?? null, bold)}
               </p>
               {draft.checks.length > 0 && (
                 <ul>
-                  {draft.checks.map((check) => (
-                    <li key={check}>{check}</li>
+                  {draft.checks.map((check, i) => (
+                    <li key={i}>{typeof check === "string" ? check : t.edit.checks[check.say](check.about)}</li>
                   ))}
                 </ul>
               )}
@@ -128,7 +132,7 @@ export function EditScreen({ id }: { id: number | null }) {
 
           <div className="field">
             <label htmlFor="edit-ingredients">
-              Ingredients <span className="quiet">one per line</span>
+              {t.recipe.ingredients} <span className="quiet">{t.edit.onePerLine}</span>
             </label>
             <textarea
               id="edit-ingredients"
@@ -136,19 +140,19 @@ export function EditScreen({ id }: { id: number | null }) {
               rows={Math.max(6, draft.ingredients.split("\n").length + 1)}
               value={draft.ingredients}
               lang={langOf(draft.ingredients)}
-              placeholder={"2,5 dl vetemjöl\n6 dl mjölk\n3 ägg"}
+              placeholder={t.edit.ingredientsHint}
               onChange={(event) => change({ ingredients: event.target.value })}
             />
             {rows.length > 0 && (
               <p className="read-as quiet small">
-                Read as {rows.length}: {rows.slice(0, 3).map((r) => [formatAmount(r.quantity, r.unit), r.name].filter(Boolean).join(" ")).join(", ")}
+                {t.edit.readAs(rows.length, rows.slice(0, 3).map((r) => [formatAmount(r.quantity, r.unit), r.name].filter(Boolean).join(" ")).join(", "))}
                 {rows.length > 3 && " …"}
               </p>
             )}
           </div>
           <div className="field">
             <label htmlFor="edit-method">
-              Method <span className="quiet">one step per line</span>
+              {t.recipe.method} <span className="quiet">{t.edit.oneStepPerLine}</span>
             </label>
             <textarea
               id="edit-method"
@@ -156,16 +160,16 @@ export function EditScreen({ id }: { id: number | null }) {
               rows={Math.max(6, Math.ceil(draft.method.length / 52) + steps.length)}
               value={draft.method}
               lang={langOf(draft.method)}
-              placeholder={"Vispa mjöl och salt med hälften av mjölken.\nLåt smeten vila i 10 minuter."}
+              placeholder={t.edit.methodHint}
               onChange={(event) => change({ method: event.target.value })}
             />
-            {steps.length > 0 && <p className="quiet small">{steps.length === 1 ? "1 step" : `${steps.length} steps`} in cooking mode</p>}
+            {steps.length > 0 && <p className="quiet small">{t.edit.steps(steps.length)}</p>}
             {draft.leftOut && (
               <details className="left-out">
-                <summary>Page text left out of the end</summary>
+                <summary>{t.edit.leftOut}</summary>
                 <p>{draft.leftOut}</p>
                 <button type="button" className="text-btn" onClick={() => change({ method: `${draft.method}\n${draft.leftOut}`, leftOut: "" })}>
-                  Put it back
+                  {t.edit.putBack}
                 </button>
               </details>
             )}
@@ -179,14 +183,14 @@ export function EditScreen({ id }: { id: number | null }) {
             </p>
           )}
           <button className="btn" disabled={saving}>
-            {saving ? "Saving…" : id === null ? "Save recipe" : "Save changes"}
+            {saving ? t.edit.saving : id === null ? t.edit.save : t.edit.saveChanges}
           </button>
           {kept && (
             <button type="button" className="btn soft" onClick={discard}>
-              Throw away{id === null ? "" : " changes"}
+              {id === null ? t.edit.throwAway : t.edit.throwAwayChanges}
             </button>
           )}
-          {kept && <span className="quiet small">Kept on this device until you save</span>}
+          {kept && <span className="quiet small">{t.edit.kept}</span>}
         </div>
       </form>
     </main>

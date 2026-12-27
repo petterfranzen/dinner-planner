@@ -5,6 +5,7 @@ import { assertSupportedUrl } from "./recipeImport.js";
 import { PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
 import type { RecipeDraft } from "./recipeText.js";
 import { createLine, stopFirst } from "./turns.js";
+import { say } from "../messages.js";
 
 // Each import, from the name lookup to the recipe, runs in a short-lived process
 // of its own. The server only starts it, takes a small answer and stops it at a
@@ -46,10 +47,10 @@ const TIMEOUT_MS = 15_000;
 // A recipe within RECIPE_LIMITS is at most about 300 KB of JSON.
 const MAX_ANSWER_BYTES = 1024 * 1024;
 
-const TOO_SLOW_MESSAGE = `That page took too long to respond. Try again later. Or: ${PASTE_INSTEAD}`;
+const TOO_SLOW_MESSAGE = `${say("That page took too long to respond. Try again later. Or:")} ${PASTE_INSTEAD}`;
 const TOO_COMPLEX_MESSAGE =
-  "That page is too complicated to import. Try adding the recipe manually instead.";
-const BUSY_MESSAGE = "Many recipes are being imported right now. Please try again in a minute.";
+  say("That page is too complicated to import. Try adding the recipe manually instead.");
+const BUSY_MESSAGE = say("Many recipes are being imported right now. Please try again in a minute.");
 
 // Compiled, this file has a .js script beside it, which may read nothing but the
 // code: not the database, nor the server's secrets in /proc. Under tsx (npm run
@@ -109,7 +110,7 @@ const inTurn = createLine({
   maxPerOwner: MAX_PER_OWNER,
   maxWaiting: MAX_WAITING,
   busy: BUSY_MESSAGE,
-  tooMany: `You already have ${MAX_PER_OWNER} imports under way. Wait for one to finish, then try again.`,
+  tooMany: say("You already have {max} imports under way. Wait for one to finish, then try again.", { max: MAX_PER_OWNER }),
 });
 
 /** Imports the recipe at `rawUrl` for `owner` (null: the household). */

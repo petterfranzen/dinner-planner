@@ -29,7 +29,7 @@ test("what is at home leaves the list, and a refused mark comes back", async ({ 
   await expect.poll(() => server.pantry).toContain("citron");
   server.answers["PUT /api/shopping-list/pantry"] = { status: 500, json: { error: "No" } };
   await page.getByRole("checkbox", { name: /^Potatis/ }).click();
-  await expect(page.getByText("That wasn't saved.")).toBeVisible();
+  await expect(page.getByText("That wasn’t saved.")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Potatis/ })).not.toBeChecked();
   await page.getByRole("button", { name: "Back to the list" }).click();
   await expect(page.getByText("At home already: citron, salt")).toBeVisible();

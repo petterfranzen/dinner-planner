@@ -78,12 +78,17 @@ const UNIT_ALIASES: Record<string, string> = {
   skiva: "skiva",
   skivor: "skiva",
   knippe: "knippe",
+  knippen: "knippe",
+  nypa: "nypa",
+  nypor: "nypa",
   cup: "cup",
   cups: "cup",
   tbsp: "tbsp",
+  tbsps: "tbsp",
   tablespoon: "tbsp",
   tablespoons: "tbsp",
   tsp: "tsp",
+  tsps: "tsp",
   teaspoon: "tsp",
   teaspoons: "tsp",
   oz: "oz",
@@ -109,6 +114,7 @@ const UNIT_ALIASES: Record<string, string> = {
   slice: "slice",
   slices: "slice",
   pinch: "pinch",
+  pinches: "pinch",
   dash: "dash",
 };
 
@@ -133,11 +139,21 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   ["Meat & Fish", ["korv", "sausage"]],
   ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", DRIED_HERB]],
   ["Other", ["disksvamp"]],
+  ["Meat & Fish", [/\bcod\b/, "ansjovis", "anchov", /sprats?\b/]],
+  // The spice rack and the jars, not the vegetables or the bread.
+  ["Pantry", [
+    "peppercorn", /(?:black|white|svart|vit) ?pepp[ae]r/, "allspice", "kryddpeppar", /bay lea(?:f|ves)/, "lagerblad", "paprika powder", "smoked paprika", "paprikapulver",
+    /^(?!.*färsk).*(?:\bmald|\bground (?:coriander|cumin|ginger|cinnamon|cardamom))/,
+    "breadcrumb", "ströbröd", "panko", /tomato (?:pur[ée]e|paste|ketchup)/, "tomatpuré", "ketchup", /(?:chopped|crushed|tinned|canned) tomatoes/, "krossade tomater",
+    "coconut milk", "kokosmjölk", /\bjam\b/, /sylt\b/, "marmalad", "soy sauce", "sojasås", "fish sauce", "fisksås", "curry paste", "currypasta", "peanut butter", "jordnötssmör",
+    /lentils?\b/, "linser", /chickpeas?/, "kikärt", /(?:kidney|black|white|butter|baked) beans?/, /dried .*\b(?:peas|beans)/, /torkade .*(?:ärt|bön)/,
+  ]],
+  ["Produce", ["green beans", "haricots", "sweet potato", "sötpotatis"]],
   [
     "Produce",
     [
       "onion", "lök", "garlic", "vitlök", "tomato", "tomat", "potato", "potatis",
-      "carrot", "morot", "apple", "äpple", "lemon", "citron", "lime", "pepper",
+      "carrot", "morot", "morötter", "apple", "äpple", "lemon", "citron", "lime", "pepper",
       "paprika", "spinach", "spenat", "lettuce", "sallad", "cucumber", "gurka",
       "broccoli", "mushroom", "svamp", "champinjon", "kantarell", "basil", "basilika", "parsley", "persilja",
       "dill", "chili", "ginger", "ingefära", "banana", "banan", "berr", "bär", " hallon ", " hallon,",
@@ -151,7 +167,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
     [
       "milk", "mjölk", "cream", "grädde", "butter", "smör", "cheese", "ost",
       "yoghurt", "yogurt", "egg", "ägg", "creme fraiche", "crème fraiche",
-      "quark", "kvarg", " fil", "buttermilk",
+      "quark", "kvarg", / fil\b(?!é)/, "filmjölk", "buttermilk",
       "parmesan", "mozzarella", "cheddar", "feta", "ricotta", "halloumi",
     ],
   ],

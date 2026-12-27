@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
+import { texts, useLang, useTexts } from "../i18n";
 import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
 import { loadWeek, setDinner, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf } from "../kitchen/useKitchen";
@@ -9,7 +10,7 @@ import { formatAmount } from "../lib/ingredients";
 import { readyToSend } from "../lib/photo";
 import { back, go } from "../lib/router";
 import { useReturn } from "../lib/useReturn";
-import { cap, count, keepUnits, langOf, stepsOf } from "../lib/text";
+import { cap, keepUnits, langOf, stepsOf } from "../lib/text";
 import { findTimes } from "../lib/timers";
 import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
@@ -18,6 +19,8 @@ import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
 
 export function RecipeScreen({ id }: { id: number }) {
+  const t = useTexts();
+  const appLang = useLang();
   const { recipes, details, pantry, dish, minutes } = useKitchen();
   const recipe = details[id];
   const [failed, setFailed] = useState<"missing" | "unreachable" | null>(null);
@@ -35,7 +38,7 @@ export function RecipeScreen({ id }: { id: number }) {
   if (failed === "missing" || (recipes && !recipe && !recipes.some((r) => r.id === id) && failed)) {
     return <Gone />;
   }
-  if (!recipe) return failed ? <Unreachable title="The recipe can’t be opened" retry={load} /> : <Loading />;
+  if (!recipe) return failed ? <Unreachable title={t.recipe.cantOpen} retry={load} /> : <Loading />;
 
   const plate = dish(recipe);
   const eating = servings ?? recipe.servings;
@@ -50,11 +53,11 @@ export function RecipeScreen({ id }: { id: number }) {
       <header className="recipe-hero" data-ground={groundOf(plate)}>
         {photo ? (
           <figure className="recipe-photo">
-            <img src={photo.large} width={photo.width} height={photo.height} alt={`Photo of ${recipe.title}`} onError={() => setBroken(photo.large)} />
+            <img src={photo.large} width={photo.width} height={photo.height} alt={t.recipe.photoOf(recipe.title)} onError={() => setBroken(photo.large)} />
             {photo.credit && (
               <figcaption>
                 <a href={photo.credit.url} target="_blank" rel="noreferrer">
-                  Photo: {photo.credit.site}
+                  {t.recipe.photoFrom(photo.credit.site)}
                 </a>
               </figcaption>
             )}
@@ -63,10 +66,10 @@ export function RecipeScreen({ id }: { id: number }) {
           <Loose foods={plate.foods ?? []} />
         )}
         <div className="hero-bar">
-          <button className="round" aria-label="Back" onClick={() => back("/recipes")}>
+          <button className="round" aria-label={t.recipe.back} onClick={() => back("/recipes")}>
             <Icon name="left" />
           </button>
-          <button className="round" aria-label="More" onClick={() => setSheet("more")}>
+          <button className="round" aria-label={t.recipe.more} onClick={() => setSheet("more")}>
             <Icon name="more" />
           </button>
         </div>
@@ -77,35 +80,35 @@ export function RecipeScreen({ id }: { id: number }) {
           <p className="facts">
             {time !== null && (
               <span>
-                <Icon name="clock" size={18} /> About {time}&nbsp;min
+                <Icon name="clock" size={18} /> {t.week.about(time)}
               </span>
             )}
-            <span>{count(recipe.ingredients.length, "ingredient")}</span>
+            <span>{t.count.ingredients(recipe.ingredients.length)}</span>
             {recipe.source_url && (
               <a href={recipe.source_url} target="_blank" rel="noreferrer">
-                {recipe.source_site ?? "Original"}
+                {recipe.source_site ?? t.recipe.original}
               </a>
             )}
           </p>
           <div className="hero-actions">
             {steps.length > 0 && (
               <Link className="btn" to={`/recipes/${id}/cook?for=${eating}`}>
-                <Icon name="pot" size={20} /> Start cooking
+                <Icon name="pot" size={20} /> {t.week.cook}
               </Link>
             )}
             <button className={steps.length > 0 ? "btn soft" : "btn"} onClick={() => setSheet("plan")}>
-              <Icon name="calendar" size={20} /> Plan it
+              <Icon name="calendar" size={20} /> {t.recipe.planIt}
             </button>
           </div>
         </div>
         {!photo && <DishArt dish={plate} />}
-        {recipe.photo === null && <PhotoButton id={id} className="add-photo" label="Add a photo" />}
+        {recipe.photo === null && <PhotoButton id={id} className="add-photo" label={t.recipe.addPhoto} />}
       </header>
 
       <div className="recipe-body">
         <section className="ingredients">
           <header>
-            <h2>Ingredients</h2>
+            <h2>{t.recipe.ingredients}</h2>
             <Stepper value={eating} onChange={setServings} />
           </header>
           <ul lang={lang}>
@@ -114,8 +117,8 @@ export function RecipeScreen({ id }: { id: number }) {
                 <span className="amount">{formatAmount(i.quantity === null ? null : (i.quantity * eating) / recipe.servings, i.unit)}</span>
                 <span>{i.name}</span>
                 {atHome(pantry, i.name) && (
-                  <span className="have" lang="en">
-                    <Icon name="home" size={16} /> at home
+                  <span className="have" lang={appLang}>
+                    <Icon name="home" size={16} /> {t.recipe.atHome}
                   </span>
                 )}
               </li>
@@ -123,10 +126,10 @@ export function RecipeScreen({ id }: { id: number }) {
           </ul>
         </section>
         <section className="method">
-          <h2>Method</h2>
+          <h2>{t.recipe.method}</h2>
           {steps.length === 0 ? (
             <p className="quiet">
-              No steps written down. <Link to={`/recipes/${id}/edit`}>Add them</Link>
+              {t.recipe.noSteps} <Link to={`/recipes/${id}/edit`}>{t.recipe.addThem}</Link>
             </p>
           ) : (
             <ol lang={lang}>
@@ -149,40 +152,40 @@ export function RecipeScreen({ id }: { id: number }) {
           <ul className="actions">
             <li>
               <button onClick={() => go(`/recipes/${id}/edit`)}>
-                <Icon name="pencil" /> Edit recipe
+                <Icon name="pencil" /> {t.recipe.edit}
               </button>
             </li>
             {recipe.photo && (
               <>
                 <li>
-                  <PhotoButton id={id} label="Change the photo" />
+                  <PhotoButton id={id} label={t.recipe.changePhoto} />
                 </li>
                 <li>
                   <button
                     onClick={() => {
                       setSheet(null);
-                      setPhoto(id, null).catch(() => toast("The photo wasn't removed. Try again."));
+                      setPhoto(id, null).catch(() => toast(texts().recipe.photoNotRemoved));
                     }}
                   >
-                    <Icon name="undo" /> Remove the photo
+                    <Icon name="undo" /> {t.recipe.removePhoto}
                   </button>
                 </li>
               </>
             )}
             <li>
               <button className="danger" onClick={() => setSheet("delete")}>
-                <Icon name="trash" /> Delete recipe
+                <Icon name="trash" /> {t.recipe.remove}
               </button>
             </li>
           </ul>
         </Sheet>
       )}
       {sheet === "delete" && (
-        <Sheet label="Delete recipe" onClose={() => setSheet(null)}>
+        <Sheet label={t.recipe.remove} onClose={() => setSheet(null)}>
           <header className="sheet-head">
-            <h2>Delete this recipe?</h2>
+            <h2>{t.recipe.removeTitle}</h2>
             <p>
-              <span lang={lang}>{recipe.title}</span> disappears from your recipes and from every week it is planned in. This can&rsquo;t be undone.
+              {t.recipe.removeLead(<span lang={lang}>{recipe.title}</span>)}
             </p>
           </header>
           <div className="sheet-row">
@@ -192,20 +195,20 @@ export function RecipeScreen({ id }: { id: number }) {
                 deleteRecipe(id).then(
                   () => {
                     go("/recipes", true);
-                    toast(`${recipe.title} was deleted.`);
+                    toast(texts().recipe.removed(recipe.title));
                   },
                   (error) => {
                     // Someone made it better a moment ago: look before it is gone for everyone.
                     if (isConflict(error)) setSheet(null);
-                    toast(isConflict(error) ? "Someone else just changed this recipe, so it wasn't deleted. Here is how it is now." : "It wasn't deleted. Try again.");
+                    toast(isConflict(error) ? texts().recipe.changedMeanwhile : texts().recipe.notRemoved);
                   },
                 )
               }
             >
-              Delete it
+              {t.recipe.removeYes}
             </button>
             <button className="btn soft" onClick={() => setSheet(null)}>
-              Keep it
+              {t.recipe.removeNo}
             </button>
           </div>
         </Sheet>
@@ -219,13 +222,14 @@ const GONE = ["morot", "citron", "vitlök", "basilika", "tomat", "champinjon"];
 
 /** Where a recipe that no longer exists would have been. */
 export function Gone() {
+  const { recipe: say } = useTexts();
   return (
     <main className="page open">
       <Loose foods={GONE} places={6} />
-      <h1>That recipe is gone</h1>
-      <p className="quiet">It may have been deleted on another device.</p>
+      <h1>{say.gone}</h1>
+      <p className="quiet">{say.goneLead}</p>
       <Link className="btn" to="/recipes">
-        All recipes
+        {say.all}
       </Link>
     </main>
   );
@@ -250,31 +254,32 @@ export function Timed({ text: written }: { text: string }) {
 
 /** Chooses a photo and sends it. Only offered when the server can keep one (see Recipe.photo). */
 function PhotoButton({ id, label, className }: { id: number; label: string; className?: string }) {
+  const { recipe: say } = useTexts();
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
 
   async function send(file: File) {
     setSending(true);
     const photo = await readyToSend(file).catch(() => null);
-    if (!photo) toast("That picture couldn't be read. Try a JPEG or PNG.");
+    if (!photo) toast(texts().recipe.badPhoto);
     else
       await setPhoto(id, photo).then(
-        () => toast("Your photo is on the recipe."),
-        (error) => toast(error instanceof ApiError ? error.message : "The photo wasn't sent. Check the connection and try again."),
+        () => toast(texts().recipe.photoIsOn),
+        (error) => toast(error instanceof ApiError ? error.message : texts().recipe.photoNotSent),
       );
     setSending(false);
   }
   return (
     <>
       <button className={className} disabled={sending} onClick={() => input.current?.click()}>
-        <Icon name="camera" size={className ? 20 : 24} /> {sending ? "Sending…" : label}
+        <Icon name="camera" size={className ? 20 : 24} /> {sending ? say.sending : label}
       </button>
       <input
         ref={input}
         type="file"
         accept="image/jpeg,image/png,image/webp"
         hidden
-        aria-label="Photo of the dish"
+        aria-label={say.photoLabel}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -287,19 +292,21 @@ function PhotoButton({ id, label, className }: { id: number; label: string; clas
 
 /** Picks a day for a recipe, this week or next. */
 function PlanIt({ recipe, servings, onClose }: { recipe: { id: number; title: string; servings: number }; servings: number; onClose: () => void }) {
+  const t = useTexts();
   const first = useThisWeek();
   return (
-    <Sheet label="Plan this recipe" onClose={onClose}>
+    <Sheet label={t.recipe.planLabel} onClose={onClose}>
       <header className="sheet-head">
-        <h2>Which day?</h2>
+        <h2>{t.recipe.whichDay}</h2>
       </header>
-      <WeekOfDays name="This week" week={first} from={todayIndex()} recipe={recipe} servings={servings} onClose={onClose} />
-      <WeekOfDays name="Next week" week={addDays(first, 7)} from={0} recipe={recipe} servings={servings} onClose={onClose} />
+      <WeekOfDays name={t.week.thisWeek} week={first} from={todayIndex()} recipe={recipe} servings={servings} onClose={onClose} />
+      <WeekOfDays name={t.week.nextWeek} week={addDays(first, 7)} from={0} recipe={recipe} servings={servings} onClose={onClose} />
     </Sheet>
   );
 }
 
 function WeekOfDays({ name, week, from, recipe, servings, onClose }: { name: string; week: string; from: number; recipe: { id: number; title: string; servings: number }; servings: number; onClose: () => void }) {
+  const t = useTexts();
   const entries = useWeek(week);
   const kitchen = useKitchen();
   useEffect(() => {
@@ -316,13 +323,13 @@ function WeekOfDays({ name, week, from, recipe, servings, onClose }: { name: str
               data-ground={d.ground}
               onClick={() => {
                 onClose();
-                void setDinner(week, d.day, { recipeId: recipe.id, servingsOverride: servings === recipe.servings ? null : servings, note: null }, `${recipe.title} is on for ${dayName(d.iso)}.`);
+                void setDinner(week, d.day, { recipeId: recipe.id, servingsOverride: servings === recipe.servings ? null : servings, note: null }, t.week.isOn(recipe.title, dayName(d.iso)));
               }}
             >
               <span className="which-label">
-                {dayShort(d.iso)} {dayNumber(d.iso)}
+                {cap(dayShort(d.iso))} {dayNumber(d.iso)}
               </span>
-              <span lang={langOf(d.title)}>{d.dinner.kind === "none" ? "Free" : cap(d.title)}</span>
+              <span lang={d.lang}>{d.dinner.kind === "none" ? t.week.free : cap(d.title)}</span>
             </button>
           </li>
         ))}

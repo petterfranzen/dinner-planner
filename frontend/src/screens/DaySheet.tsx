@@ -1,7 +1,8 @@
 import { dayAndMonth, dayName, dayShort } from "../dateUtils";
-import { EATING_OUT, LEFTOVERS, setDinner, setDinners, swapDinners } from "../kitchen/plan";
+import { useTexts } from "../i18n";
+import { LEFTOVERS, setDinner, setDinners, swapDinners } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
-import { cap, langOf } from "../lib/text";
+import { cap } from "../lib/text";
 import { DishArt, Icon, Link, Sheet, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
 import { sizeOf } from "../ui/title";
@@ -16,6 +17,7 @@ interface Props {
 
 /** Everything that can be done with one planned dinner. */
 export function DaySheet({ week, view, days, onClose, onChange }: Props) {
+  const t = useTexts();
   const { dinner, title } = view;
   const day = dayName(view.iso);
   const next = days[view.day + 1];
@@ -33,18 +35,17 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
         [next.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` }],
         [view.day, { recipeId: dinner.id, servingsOverride: dinner.servings * 2, note: dinner.note }],
       ],
-      `Cooking for ${dinner.servings * 2} on ${day}. ${dayName(next.iso)} has leftovers.`,
+      t.day.doubled(dinner.servings * 2, day, dayName(next.iso)),
     );
   }
 
   return (
-    <Sheet label={`${day}: ${title}`} onClose={onClose}>
+    <Sheet label={`${cap(day)}: ${title}`} onClose={onClose}>
       <header className="sheet-hero" data-ground={view.ground}>
         <div>
           <p className="quiet">{cap(day)} {dayAndMonth(view.iso)}</p>
-          <h2 lang={langOf(title)} data-size={sizeOf(title)}>{title}</h2>
-          {dinner.kind === "leftovers" && <p>{LEFTOVERS}</p>}
-          {dinner.kind === "out" && dinner.detail && <p>{EATING_OUT}</p>}
+          <h2 lang={view.lang} data-size={sizeOf(title)}>{title}</h2>
+          {(dinner.kind === "leftovers" || dinner.kind === "out") && dinner.detail && <p>{dinner.title}</p>}
         </div>
         {view.dish ? <DishArt dish={view.dish} /> : dinner.kind === "out" ? <OutArt /> : <DishArt dish={{ title, foods: [] }} />}
       </header>
@@ -52,27 +53,27 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
       {dinner.kind === "recipe" && (
         <div className="sheet-row">
           <Link className="btn" to={`/recipes/${dinner.id}`}>
-            Open recipe
+            {t.day.openRecipe}
           </Link>
           <Stepper value={dinner.servings} onChange={serve} />
         </div>
       )}
 
       <fieldset className="move">
-        <legend>Move or swap with</legend>
+        <legend>{t.day.move}</legend>
         <div className="move-days">
           {days.map((other) => (
             <button
               key={other.day}
               disabled={other.day === view.day}
               data-ground={other.ground}
-              aria-label={`${dayName(other.iso)}, ${other.title}`}
+              aria-label={`${cap(dayName(other.iso))}, ${other.title}`}
               onClick={() => {
                 onClose();
-                void swapDinners(week, view.day, other.day, other.dinner.kind === "none" ? `Moved to ${dayName(other.iso)}.` : `Swapped ${day} and ${dayName(other.iso)}.`);
+                void swapDinners(week, view.day, other.day, other.dinner.kind === "none" ? t.week.moved(dayName(other.iso)) : t.week.swapped(day, dayName(other.iso)));
               }}
             >
-              {dayShort(other.iso)}
+              {cap(dayShort(other.iso))}
             </button>
           ))}
         </div>
@@ -81,7 +82,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
       <ul className="actions">
         <li>
           <button onClick={onChange}>
-            <Icon name="swap" /> Choose something else
+            <Icon name="swap" /> {t.day.other}
           </button>
         </li>
         {dinner.kind === "recipe" && next && (
@@ -89,8 +90,8 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
             <button onClick={cookDouble}>
               <Icon name="leftovers" />
               <span>
-                Cook double, leftovers on {dayName(next.iso)}
-                {next.dinner.kind !== "none" && <small>Instead of {next.title}</small>}
+                {t.day.cookDouble(dayName(next.iso))}
+                {next.dinner.kind !== "none" && <small>{t.day.insteadOf(<span lang={next.lang}>{next.title}</span>)}</small>}
               </span>
             </button>
           </li>
@@ -99,10 +100,10 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
           <button
             onClick={() => {
               onClose();
-              void setDinner(week, view.day, null, `${day} is free again.`);
+              void setDinner(week, view.day, null, t.day.freeAgain(day));
             }}
           >
-            <Icon name="trash" /> Take it off the week
+            <Icon name="trash" /> {t.day.takeOff}
           </button>
         </li>
       </ul>

@@ -1,4 +1,5 @@
 import { textError } from "./textLimits.js";
+import { say, type Message } from "../messages.js";
 
 // No database import here: the import process loads this file too.
 
@@ -41,11 +42,11 @@ export interface SizedRecipe {
 export function recipeSizeError(recipe: SizedRecipe): string | null {
   const L = RECIPE_LIMITS;
   if (recipe.ingredients.length > L.ingredientCountMax) {
-    return `Recipe has too many ingredients (maximum ${L.ingredientCountMax}).`;
+    return say("Recipe has too many ingredients (maximum {max}).", { max: L.ingredientCountMax });
   }
-  const fields: [label: string, value: string | null, max: number][] = [
+  const fields: [label: Message, value: string | null, max: number][] = [
     ["Recipe title", recipe.title, L.titleMax],
-    ...recipe.ingredients.flatMap((ing): [string, string | null, number][] => [
+    ...recipe.ingredients.flatMap((ing): [Message, string | null, number][] => [
       ["Ingredient name", ing.name, L.ingredientNameMax],
       ["Ingredient unit", ing.unit, L.ingredientUnitMax],
       ["Ingredient text", ing.rawText, L.ingredientTextMax],

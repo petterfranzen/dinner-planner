@@ -1,6 +1,7 @@
 import { parseIngredientLine } from "./ingredientParser.js";
 import { MOST_SERVINGS, RECIPE_LIMITS, recipeSizeError } from "./recipeSize.js";
 import type { ParsedIngredient } from "../types.js";
+import { say } from "../messages.js";
 
 // Reads the recipe out of a fetched page. The page is untrusted and up to 2 MB,
 // so every step here takes time in proportion to the page's length, whatever is
@@ -23,7 +24,7 @@ export class RecipeImportError extends Error {
 
 /** What to do when a page can't be fetched or read here. Names the form's second way. */
 export const PASTE_INSTEAD =
-  'Open the recipe in your own browser, copy it, and paste it under "Paste a copied recipe".';
+  say('Open the recipe in your own browser, copy it, and paste it under "Paste a copied recipe".');
 
 /** What a page says about its recipe, within RECIPE_LIMITS. */
 export interface PageRecipe {
@@ -197,16 +198,16 @@ export function parseRecipePage(html: string): PageRecipe {
   const node = findRecipe(html);
   if (!node) {
     throw new RecipeImportError(
-      "Could not find recipe data (schema.org/Recipe structured data) on that page. " +
-        "This site may not publish it, or the page may not actually be a single recipe. " +
-        PASTE_INSTEAD,
+      `${say(
+        "Could not find recipe data (schema.org/Recipe structured data) on that page. This site may not publish it, or the page may not actually be a single recipe.",
+      )} ${PASTE_INSTEAD}`,
       422,
     );
   }
   const lines = ingredientLines(node.recipeIngredient ?? node.ingredients).map(ingredientOf);
   if (lines.length === 0) {
     throw new RecipeImportError(
-      "Found a recipe on that page, but it has no ingredient list we could read. " + PASTE_INSTEAD,
+      `${say("Found a recipe on that page, but it has no ingredient list we could read.")} ${PASTE_INSTEAD}`,
       422,
     );
   }

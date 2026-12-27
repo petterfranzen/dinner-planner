@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { MAX_STORED_BYTES, PICTURE_SIZES, type Picture } from "./pictureLimits.js";
 import { RecipeImportError } from "./recipePage.js";
+import { say } from "../messages.js";
 
 // Loaded only by the picture process: the server itself must never decode a picture.
 
@@ -23,8 +24,8 @@ function assertReadable(input: Buffer): void {
   const start = input.toString("latin1", 0, 12);
   if (start.startsWith("\xff\xd8\xff") || start.startsWith("\x89PNG\r\n\x1a\n")) return;
   if (start.startsWith("RIFF") && start.endsWith("WEBP")) return;
-  const why = start.slice(4, 8) === "ftyp" ? "HEIC and AVIF pictures can't be read here yet. " : "";
-  throw new RecipeImportError(`${why}Use a JPEG, PNG or WebP picture.`, 415);
+  const why = start.slice(4, 8) === "ftyp" ? `${say("HEIC and AVIF pictures can't be read here yet.")} ` : "";
+  throw new RecipeImportError(why + say("Use a JPEG, PNG or WebP picture."), 415);
 }
 
 export async function convertPicture(input: Buffer): Promise<Picture> {
@@ -35,7 +36,7 @@ export async function convertPicture(input: Buffer): Promise<Picture> {
     // As if three channels were four: the library often adds one.
     const bytes = w * h * Math.max(channels, 4) * (depth === "uchar" ? 1 : 2);
     if (w * h > MAX_PIXELS || bytes > (isProgressive ? MAX_BYTES_HELD : MAX_BYTES)) {
-      throw new RecipeImportError("That picture has too many pixels. Try a smaller copy.");
+      throw new RecipeImportError(say("That picture has too many pixels. Try a smaller copy."));
     }
     const fit = (side: number) => ({ width: side, height: side, fit: "inside", withoutEnlargement: true }) as const;
     // Metadata is left out unless asked for; turned upright first, as that is in it too.
@@ -55,7 +56,7 @@ export async function convertPicture(input: Buffer): Promise<Picture> {
     }
   } catch (err) {
     if (err instanceof RecipeImportError) throw err;
-    throw new RecipeImportError("That picture can't be read. It may be damaged.");
+    throw new RecipeImportError(say("That picture can't be read. It may be damaged."));
   }
-  throw new RecipeImportError("That picture is too detailed to store. Try a smaller copy.");
+  throw new RecipeImportError(say("That picture is too detailed to store. Try a smaller copy."));
 }

@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { sessionUser } from "../session.js";
 import { createTokenGate } from "./tokenGate.js";
+import { say } from "../messages.js";
 
 /**
  * Gate used when at least one sign-in provider is configured: a valid session
@@ -20,7 +21,7 @@ export function createSessionGate(apiToken: string | undefined) {
     } else if (tokenGate) {
       tokenGate(req, res, next);
     } else {
-      res.status(401).json({ error: "Unauthorized" });
+      res.status(401).json({ error: say("Unauthorized") });
     }
   };
 }

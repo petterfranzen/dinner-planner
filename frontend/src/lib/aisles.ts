@@ -1,19 +1,11 @@
 import type { ShoppingListItem } from "../types";
+import { currentLang } from "../i18n";
 import { formatAmount, isMarked, stem } from "./ingredients";
+import { allNames, oneName } from "./sameWords";
 
 /** The aisles in the order most Swedish supermarkets put them, from the door to the till. */
 export const AISLES = ["Produce", "Bakery", "Meat & Fish", "Dairy", "Pantry", "Frozen", "Other"] as const;
 export type Aisle = (typeof AISLES)[number];
-
-export const AISLE_NAME: Record<Aisle, string> = {
-  Produce: "Fruit and vegetables",
-  Bakery: "Bread and baking",
-  "Meat & Fish": "Meat and fish",
-  Dairy: "Dairy and eggs",
-  Pantry: "Cupboard",
-  Frozen: "Frozen",
-  Other: "Everything else",
-};
 
 /** Not "färsk eller fryst lax", which is with the fresh fish, nor "ej fryst". The server has the same. */
 const FROZEN =
@@ -29,6 +21,11 @@ const MADE_INTO: [RegExp, Aisle][] = [
   // Fresh herbs are with the vegetables, dried ones with the spices.
   [/^(?!.*(?:färsk|fresh)).*(?:\btorkad|\bdried\b).*(?:basil|persilj|parsley|dill|timjan|thyme|oregano|rosmarin|rosemary|salvia|\bsage\b|mynta|\bmint\b|dragon|tarragon|koriander|coriander)/i, "Pantry"],
   [/disksvamp/i, "Other"],
+  [/\bcod\b|ansjovis|anchov|sprats?\b/i, "Meat & Fish"],
+  // The spice rack and the jars, not the vegetables or the bread.
+  [/peppercorn|(?:black|white|svart|vit) ?pepp[ae]r|allspice|kryddpeppar|bay lea(?:f|ves)|lagerblad|paprika powder|smoked paprika|paprikapulver|^(?!.*färsk).*(?:\bmald|\bground (?:coriander|cumin|ginger|cinnamon|cardamom))/i, "Pantry"],
+  [/breadcrumb|ströbröd|panko|tomato (?:pur[ée]e|paste|ketchup)|tomatpuré|ketchup|(?:chopped|crushed|tinned|canned) tomatoes|krossade tomater|coconut milk|kokosmjölk|\bjam\b|sylt\b|marmalad|soy sauce|sojasås|fish sauce|fisksås|curry paste|currypasta|peanut butter|jordnötssmör|lentils?\b|linser|chickpeas?|kikärt|(?:kidney|black|white|butter|baked) beans?|dried .*\b(?:peas|beans)|torkade .*(?:ärt|bön)/i, "Pantry"],
+  [/green beans|haricots|sweet potato|sötpotatis/i, "Produce"],
 ];
 
 /** Foods the server learned later: lists made from recipes saved before that still lack their aisle. */
@@ -44,13 +41,15 @@ const EVERYDAY: [RegExp, Aisle][] = [
   [/tortilla|spaghetti|tagliatelle|penne|makaron|macaroni|fusilli/i, "Pantry"],
   [/parmesan|mozzarella|cheddar|feta|ricotta|halloumi|mjölk|\bfil\b|yoghurt|\bost\b|hamburgerost|smör|margarin|grädde|kvarg|ägg|\bmilk|cheese|butter|cream\b|eggs?\b/i, "Dairy"],
   [/bröd|fralla|knäcke|limpa|mjöl(?!ig|ad)|bread|buns?\b|flour(?!y|ed)/i, "Bakery"],
-  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|\b(?![a-zåäö]*graham\b)[a-zåäö]*ham\b|hamburg|fish\b/i, "Meat & Fish"],
-  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit/i, "Produce"],
+  [/kyckling|färs(?!k)|skinka|bacon|\blax|\bfisk|torsk|räk(?:a|or)|kött|chicken|shrimp|prawn|salmon|mince|beef|pork|fläsk|lamb|lamm|turkey|kalkon|\b(?![a-zåäö]*graham\b)[a-zåäö]*ham\b|hamburg|fish\b/i, "Meat & Fish"],
+  [/äpple|banan|frukt|sallad|tomat|gurka|lök|potatis|morot|morötter|paprika|citron|spenat|spinach|broccoli|svamp|mushroom|basilika|basil\b|persilja|parsley|\bdill\b|kål\b|purjo|\bhallon\b|bär\b|berry\b|berries|apples?\b|bananas?\b|fruit|tomato|potato|carrot|onion|garlic|cucumber|lemon|\blimes?\b|lettuce|\bleeks?\b|cabbage|avocado|avokado|ginger|ingefära|courgette|zucchini|(?:bell|red|green|yellow|sweet) peppers?\b|celery|selleri|\boranges?\b|apelsin/i, "Produce"],
   [/glass\b|ice cream/i, "Frozen"],
-  [/kaffe|\bte\b|pasta|\bris\b|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
+  [/olja|\boil\b|vinegar|vinäger|\bsalt\b|honey|honung|mustard|senap|spice|krydda|kaffe|\bte\b|pasta|\bris\b|socker|coffee|\btea\b|\brice\b|sugar/i, "Pantry"],
   ...LEARNED,
 ];
-export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(name))?.[1] ?? "Other";
+/** The Swedish name of a food known in both languages, so that both are sorted alike. */
+const forSorting = (name: string) => (oneName(stem(name)) === stem(name) ? name : oneName(stem(name)));
+export const guessAisle = (name: string): Aisle => EVERYDAY.find(([words]) => words.test(forSorting(name)))?.[1] ?? "Other";
 
 /** Words the server files under the wrong aisle, or under none. */
 const CORRECTIONS: [RegExp, Aisle][] = [
@@ -66,6 +65,8 @@ const FREE = /^(?:kallt |varmt |kokande |cold |boiling )?(?:vatten|water)$/i;
 
 export interface Row {
   key: string;
+  /** Other names in the row. Ticks from before both languages had one key are kept under them. */
+  also: string[];
   name: string;
   amount: string;
   parts: Part[];
@@ -73,8 +74,12 @@ export interface Row {
 }
 
 function aisleOf(item: ShoppingListItem): Aisle {
-  const fixed = CORRECTIONS.find(([words]) => words.test(item.name));
+  const sorted = forSorting(item.name);
+  const fixed = CORRECTIONS.find(([words]) => words.test(sorted));
   if (fixed) return fixed[1];
+  // The server's own guess was made from the word as written.
+  const known = allNames(stem(item.name)).length > 1 ? guessAisle(item.name) : "Other";
+  if (known !== "Other") return known;
   // Saved when the word alone was enough.
   if (item.category === "Frozen" && /fryst|frozen/i.test(item.name)) {
     const guess = guessAisle(item.name);
@@ -94,15 +99,31 @@ export const amountOf = (parts: Part[]) =>
     .filter(Boolean)
     .join(" + ");
 
-/** One row per food, with its amounts added up or, when units differ, side by side. */
+/** Adds an amount to the ones there are: together with the same unit, or beside the others. */
+function withPart(parts: Part[], { quantity, unit }: Part): Part[] {
+  const same = quantity === null ? -1 : parts.findIndex((part) => part.quantity !== null && part.unit === unit);
+  return same < 0 ? [...parts, { quantity, unit }] : parts.map((part, i) => (i === same ? { unit, quantity: part.quantity! + quantity! } : part));
+}
+
+/** Whether a food has another name in Swedish and this is it, or in English and this is it. */
+const isInLang = (name: string, lang = currentLang()) => (oneName(stem(name)) === stem(name)) === (lang === "sv");
+
+/**
+ * One row per food, with its amounts added up or, when units differ, side by side.
+ * "Mjölk" and "milk" are one row. Names nobody is sure mean the same keep a row each.
+ */
 export function toRows(items: ShoppingListItem[]): Row[] {
   const rows = new Map<string, Row>();
   for (const item of items) {
     if (FREE.test(item.name.trim())) continue;
-    const key = stem(item.name);
-    const part = { quantity: item.quantity, unit: item.unit };
-    const parts = [...(rows.get(key)?.parts ?? []), part];
-    rows.set(key, { key, name: item.name, aisle: aisleOf(item), ...rows.get(key), parts, amount: amountOf(parts) });
+    const written = stem(item.name);
+    const key = oneName(written);
+    const row = rows.get(key);
+    const parts = withPart(row?.parts ?? [], { quantity: item.quantity, unit: item.unit });
+    const also = [...new Set([...(row?.also ?? []), written])].filter((name) => name !== key);
+    // Both names are somebody's own words: show the one in the reader's language.
+    const name = row && (stem(row.name) === written || !isInLang(item.name)) ? row.name : item.name;
+    rows.set(key, { key, also, name, aisle: row?.aisle ?? aisleOf(item), parts, amount: amountOf(parts) });
   }
   return [...rows.values()];
 }

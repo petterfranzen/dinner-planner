@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
+import type { Say } from "../i18n";
 import { readLines } from "../lib/ingredients";
 import { readyToSend, samePicture } from "../lib/photo";
 import { readRecipeFile, type FileRecipe } from "../lib/recipeFile";
 import { currentTurn } from "../lib/session";
 import { read } from "../lib/store";
-import { count } from "../lib/text";
 import type { Crop, Photo, Recipe } from "../types";
 import { addRecipe, loadRecipes, setCrop, setPhoto } from "./recipes";
 
@@ -21,7 +21,7 @@ import { addRecipe, loadRecipes, setCrop, setPhoto } from "./recipes";
 export interface Item extends FileRecipe {
   chosen: boolean;
   /** Why the server didn't take it. */
-  refused: string | null;
+  refused: Say | null;
 }
 
 export interface FileImport {
@@ -29,7 +29,7 @@ export interface FileImport {
   /** While saving: how many are done, of how many. */
   saving: { done: number; of: number; stopping: boolean } | null;
   /** Why saving stopped before the end. */
-  stopped: string | null;
+  stopped: Say | null;
 }
 
 let state: FileImport | null = null;
@@ -83,14 +83,14 @@ export function standingOf(item: FileRecipe, recipes: Recipe[]): { standing: Sta
 export const rowsOf = (item: FileRecipe) => readLines(item.ingredients.split("\n").filter((line) => line.trim()), []);
 
 /** What has to be put right before it can be saved: the same limits as the server's. */
-export function problemOf(item: FileRecipe): string | null {
+export function problemOf(item: FileRecipe): Say | null {
   const rows = rowsOf(item);
-  if (!item.title.trim()) return "Give the recipe a name.";
-  if (item.title.trim().length > 300) return "The name is too long.";
-  if (rows.length === 0) return "Add at least one ingredient.";
-  if (rows.length > 100) return `It has ${rows.length} ingredients. There is room for 100.`;
-  if (rows.some((row) => row.rawText.length > 500 || row.name.length > 200)) return "One of the ingredients is too long.";
-  if (item.method.trim().length > 20_000) return "The method is too long.";
+  if (!item.title.trim()) return (t) => t.edit.noTitle;
+  if (item.title.trim().length > 300) return (t) => t.file.tooLongName;
+  if (rows.length === 0) return (t) => t.edit.noIngredients;
+  if (rows.length > 100) return (t) => t.file.tooMany(rows.length);
+  if (rows.some((row) => row.rawText.length > 500 || row.name.length > 200)) return (t) => t.file.tooLongIngredient;
+  if (item.method.trim().length > 20_000) return (t) => t.file.tooLongMethod;
   return null;
 }
 
@@ -108,17 +108,20 @@ export function stopSaving(): void {
   if (now?.saving) set({ ...now, saving: { ...now.saving, stopping: true } });
 }
 
-const FULL = "There is no more room for photos.";
+const FULL: Say = (t) => t.file.photosFull;
 
-const wait = (error: ApiError) => `Try again in ${count(Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60)), "minute")}.`;
+/** What the server said, in the language it was asked in. */
+const asSaid = (error: unknown): Say => () => (error as Error).message;
+
+const wait = (error: ApiError): Say => (t) => t.file.wait(Math.max(1, Math.ceil((error.retryAfter ?? 60) / 60)));
 
 /** Why nothing more can be saved now. Null: it was only this one. */
-export function endOf(error: unknown): string | null {
-  if (!(error instanceof ApiError)) return "The connection was lost.";
-  if (error.retryAfter !== null) return `That was a lot at once. ${wait(error)}`;
-  if (error.status === 429 || error.status === 413) return error.message;
+export function endOf(error: unknown): Say | null {
+  if (!(error instanceof ApiError)) return (t) => t.file.lost;
+  if (error.retryAfter !== null) return (t) => `${t.file.aLot} ${wait(error)(t)}`;
+  if (error.status === 429 || error.status === 413) return asSaid(error);
   if (error.status === 400 || error.status === 422) return null;
-  return "The server can't save recipes right now.";
+  return (t) => t.file.serverCant;
 }
 
 /**
@@ -138,7 +141,7 @@ export async function saveChosen(): Promise<void> {
   let photosSaved = 0;
   // Photos have a limit of their own. When it is reached, recipes are still saved, and their photos can follow later.
   let photosLater: ApiError | null = null;
-  let stopped: string | null = null;
+  let stopped: Say | null = null;
   set({ ...start, items: start.items.map((item) => ({ ...item, refused: null })), stopped: null, saving: { done: 0, of: queue.length, stopping: false } });
 
   let done = 0;
@@ -148,7 +151,7 @@ export async function saveChosen(): Promise<void> {
     if (standing === "photo" && photosLater) continue;
     try {
       if (standing === "crop") {
-        if (!(await cropSaved(recipe!, item.photo!, item.crop!, mine))) changeItem(item.key, { crop: null, notes: [...item.notes, "Its photo has been changed since, so its round picture stays as it is."] });
+        if (!(await cropSaved(recipe!, item.photo!, item.crop!, mine))) changeItem(item.key, { crop: null, notes: [...item.notes, (t) => t.file.photoChanged] });
         step(++done, mine);
         continue;
       }
@@ -165,13 +168,13 @@ export async function saveChosen(): Promise<void> {
         if (lost === FULL) photosFull = true;
         if (lost instanceof ApiError) photosLater = lost;
         else if (!lost) photosSaved++;
-        else changeItem(item.key, { photo: null, notes: [...item.notes, `Saved without its photo. ${lost}`] });
+        else changeItem(item.key, { photo: null, notes: [...item.notes, (t) => t.file.withoutPhoto(lost(t))] });
       }
     } catch (error) {
       if (mine !== currentTurn()) return;
       stopped = endOf(error);
       if (stopped) break;
-      changeItem(item.key, { refused: (error as Error).message });
+      changeItem(item.key, { refused: asSaid(error) });
     }
     // Another person, or another household: what is left of the file is not for them.
     if (mine !== currentTurn()) return;
@@ -181,7 +184,10 @@ export async function saveChosen(): Promise<void> {
   const file = current();
   if (!file || mine !== currentTurn()) return;
   const left = queue.filter((item) => now(item).standing === "photo").length;
-  if (photosLater && !stopped && left > 0) stopped = `Only so many photos can be saved at once: ${photosSaved} ${photosSaved === 1 ? "was" : "were"} saved now, and ${left} ${left === 1 ? "is" : "are"} left. ${wait(photosLater)}`;
+  if (photosLater && !stopped && left > 0) {
+    const later = wait(photosLater);
+    stopped = (t) => `${t.file.photosLater(photosSaved, left)} ${later(t)}`;
+  }
   set({ ...file, saving: null, stopped });
 }
 
@@ -200,12 +206,12 @@ async function cropSaved(recipe: Recipe, photo: Blob, crop: Crop, mine: number):
 }
 
 /** Why the photo couldn't be kept; null when it was. The error itself: no more photos for now. Anything else that may go better later is thrown. */
-async function sendPhoto(id: number, photo: Blob, crop: Crop | null, mine: number): Promise<string | ApiError | null> {
+async function sendPhoto(id: number, photo: Blob, crop: Crop | null, mine: number): Promise<Say | ApiError | null> {
   let ready: Blob;
   try {
     ready = await readyToSend(photo);
   } catch {
-    return "The photo can't be read.";
+    return (t) => t.file.photoUnread;
   }
   // Scaling takes a while: the page may have changed hands meanwhile.
   if (mine !== currentTurn()) return null;
@@ -219,7 +225,7 @@ async function sendPhoto(id: number, photo: Blob, crop: Crop | null, mine: numbe
       throw error;
     }
     if (error.status === 429) return FULL;
-    if ([413, 415, 422].includes(error.status)) return error.message;
+    if ([413, 415, 422].includes(error.status)) return asSaid(error);
     throw error;
   }
 }

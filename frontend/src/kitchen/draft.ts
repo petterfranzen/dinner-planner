@@ -1,8 +1,15 @@
 import type { RecipeWithIngredients } from "../types";
 import type { RecipeDraft } from "../api/client";
+import { currentLang, type Texts } from "../i18n";
 import { lineOf } from "../lib/ingredients";
 import { splitLeftovers } from "../lib/text";
 import { read, write } from "../lib/store";
+
+/** Something to look at in a recipe that was read: which text, and what it is about. */
+export interface Check {
+  say: keyof Texts["edit"]["checks"];
+  about: string;
+}
 
 /** What is in the recipe editor. Every change is kept, so leaving the page or closing the phone loses nothing. */
 export interface Draft {
@@ -14,13 +21,13 @@ export interface Draft {
   method: string;
   /** Whether it was read from copied text and has not been looked at. */
   read: boolean;
-  /** What to look at before saving, for a recipe that was read from a page. */
-  checks: string[];
+  /** What to look at before saving, for a recipe that was read from a page. Earlier versions kept the words themselves. */
+  checks: (Check | string)[];
   /** Page text taken off the end of the method, in case it belonged there. */
   leftOut: string;
   /** The page it was read from, if it came from a link. */
   source?: { url: string; site: string | null };
-  /** The saved recipe as it was when this change of it began. */
+  /** The saved recipe as it was when this change of it began (see `printOf`). */
   from?: string;
 }
 
@@ -30,25 +37,28 @@ export const draftKey = (id: number | null) => `draft:${id ?? "new"}`;
 export const unsaved = () => read<Draft | null>(draftKey(null), null);
 export const keepDraft = (id: number | null, draft: Draft | null) => write(draftKey(id), draft);
 
-export const fromRecipe = (recipe: RecipeWithIngredients): Draft => ({
+export const fromRecipe = (recipe: RecipeWithIngredients, lang = currentLang()): Draft => ({
   ...BLANK,
   title: recipe.title,
   servings: recipe.servings,
-  ingredients: recipe.ingredients.map(lineOf).join("\n"),
+  ingredients: recipe.ingredients.map((i) => lineOf(i, lang)).join("\n"),
   method: recipe.instructions,
 });
+
+/** To see whether a recipe has changed. The same in both languages, and as earlier versions wrote it. */
+export const printOf = (recipe: RecipeWithIngredients | null) => JSON.stringify(recipe ? fromRecipe(recipe, "en") : BLANK);
 
 /** `certain`: the page itself said what the recipe is called, so the name isn't a guess from its text. */
 export function fromPage(page: RecipeDraft, heading: string, certain: boolean): Draft {
   const { method, leftOut } = splitLeftovers(page.instructions);
   const title = heading || page.title;
-  const checks = [
-    !title && "The name wasn't clear from the text.",
-    title && !heading && !certain && `The name was taken from the text: ${title}.`,
-    page.servings === null && "It didn't say how many it serves, so it is 4 for now.",
-    !method && "No method was found.",
-    page.shortenedIngredients > 0 && "A very long ingredient line was shortened.",
-    page.leftOut.length > 0 && `Left out of the ingredients: ${page.leftOut.join(", ")}.`,
-  ].filter((check): check is string => Boolean(check));
-  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map(lineOf).join("\n"), method, read: true, checks, leftOut, ...(page.source?.url && { source: { url: page.source.url, site: page.source.site } }) };
+  const checks: Check[] = [];
+  const look = (say: Check["say"], about = "") => checks.push({ say, about });
+  if (!title) look("noName");
+  else if (!heading && !certain) look("guessedName", title);
+  if (page.servings === null) look("noServings");
+  if (!method) look("noMethod");
+  if (page.shortenedIngredients > 0) look("shortened");
+  if (page.leftOut.length > 0) look("leftOut", page.leftOut.join(", "));
+  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map((i) => lineOf(i)).join("\n"), method, read: true, checks, leftOut, ...(page.source?.url && { source: { url: page.source.url, site: page.source.site } }) };
 }

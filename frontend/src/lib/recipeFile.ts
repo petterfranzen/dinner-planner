@@ -1,3 +1,4 @@
+import { texts, type Say, type Texts } from "../i18n";
 import type { Crop } from "../types";
 import { MOST_SERVINGS } from "./text";
 
@@ -18,7 +19,7 @@ export interface FileRecipe {
   /** The part of the photo a round picture should show. */
   crop: Crop | null;
   /** What to look at before saving. */
-  notes: string[];
+  notes: Say[];
 }
 
 export const FORMAT = "dinner-planner-recipes";
@@ -27,7 +28,11 @@ const MOST_BYTES = 150 * 1024 * 1024;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** Something about the whole file, said in words meant for whoever chose it. */
-export class FileProblem extends Error {}
+export class FileProblem extends Error {
+  constructor(readonly say: Say) {
+    super(say(texts()));
+  }
+}
 
 const words = (value: unknown) => (typeof value === "string" ? value.normalize("NFC").trim() : "");
 const oneLine = (value: unknown) => words(value).replace(/\s+/g, " ");
@@ -75,30 +80,32 @@ async function recipeOf(value: unknown): Promise<FileRecipe> {
   const says = typeof from.servings === "number" && from.servings > 0;
   const serves = says && (from.servings as number) <= MOST_SERVINGS;
   const photo = photoOf(from.photo);
-  const notes = [
-    says && !serves && `The file says it serves more than ${MOST_SERVINGS}, so it is 4 for now.`,
-    !says && "The file doesn't say how many it serves, so it is 4 for now.",
-    !method && "There is no method in the file.",
-    link && !sourceUrl && "The link to where it came from isn't a web address, so it was left out.",
-    from.photo && !photo && "The photo in the file can't be used.",
-  ].filter((note): note is string => Boolean(note));
+  const checks: unknown[] = [
+    says && !serves && ((t: Texts) => t.file.tooManyServings(MOST_SERVINGS)),
+    !says && ((t: Texts) => t.file.noServings),
+    !method && ((t: Texts) => t.file.noMethod),
+    link && !sourceUrl && ((t: Texts) => t.file.badLink),
+    from.photo && !photo && ((t: Texts) => t.file.filePhotoUnfit),
+  ];
+  const notes = checks.filter((note): note is Say => typeof note === "function");
   return { key: await keyOf([title, link, lines, method]), title, servings: serves ? (from.servings as number) : 4, ingredients: lines.join("\n"), method, sourceUrl, photo, crop: photo && isObject(from.photo) ? cropOf(from.photo.crop) : null, notes };
 }
 
 export async function readRecipeFile(file: Blob): Promise<FileRecipe[]> {
   // Over plain http, as on a home network, browsers have nothing to make the keys with.
-  if (!crypto.subtle) throw new FileProblem("Recipe files can only be opened over https. Open Dinner planner at an address that starts with https, and choose the file there.");
-  if (file.size > MOST_BYTES) throw new FileProblem("That file is too large. Split it into files of at most 150 MB.");
+  if (!crypto.subtle) throw new FileProblem((t) => t.file.needsHttps);
+  if (file.size > MOST_BYTES) throw new FileProblem((t) => t.file.tooLarge);
   let content: unknown;
   try {
     content = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
   } catch {
-    throw new FileProblem("That file can't be read. Choose a recipe file; its name ends in .json.");
+    throw new FileProblem((t) => t.file.unreadable);
   }
-  if (!isObject(content) || content.format !== FORMAT || !Array.isArray(content.recipes)) throw new FileProblem("There are no recipes in that file that can be read here.");
-  if (content.version !== 1) throw new FileProblem("That file was made for another version of Dinner planner.");
-  if (content.recipes.length === 0) throw new FileProblem("That file is empty: there are no recipes in it.");
-  if (content.recipes.length > MOST_RECIPES) throw new FileProblem(`That file has ${content.recipes.length} recipes. There is room for ${MOST_RECIPES}, so split it.`);
+  if (!isObject(content) || content.format !== FORMAT || !Array.isArray(content.recipes)) throw new FileProblem((t) => t.file.notRecipes);
+  if (content.version !== 1) throw new FileProblem((t) => t.file.otherVersion);
+  if (content.recipes.length === 0) throw new FileProblem((t) => t.file.empty);
+  const many = content.recipes.length;
+  if (many > MOST_RECIPES) throw new FileProblem((t) => t.file.tooManyRecipes(many, MOST_RECIPES));
   const found = new Map<string, FileRecipe>();
   for (const value of content.recipes) {
     const recipe = await recipeOf(value);

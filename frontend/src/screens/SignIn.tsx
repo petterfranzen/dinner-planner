@@ -1,4 +1,6 @@
 import type { AuthProvider } from "../api/client";
+import { useTexts } from "../i18n";
+import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import type { IconName } from "../ui/iconPaths";
 import { Loose } from "../plate/Loose";
 import { DishArt, Icon } from "../ui/bits";
@@ -15,34 +17,30 @@ const SERVED = [
 ];
 
 export function SignIn({ providers, failed, invited }: { providers: AuthProvider[]; failed: boolean; invited: boolean }) {
+  const t = useTexts();
   return (
     <main className="sign-in">
       <Loose foods={AROUND} places={12} />
       <section>
         <Wordmark />
-        <h1>
-          What&rsquo;s for dinner <span className="hand">this week?</span>
-        </h1>
-        <p className="lead">
-          {invited
-            ? "You’ve been invited to plan dinners with someone. Sign in to see who it is; nothing is shared until you say yes."
-            : "Decide once, on the sofa. Then cook from your own recipes and shop from one list."}
-        </p>
+        <h1>{t.signIn.title((text) => <span className="hand">{text}</span>)}</h1>
+        <p className="lead">{invited ? t.signIn.invited : t.signIn.lead}</p>
         {failed && (
           <p className="error" role="alert">
-            Sign-in didn&rsquo;t work. Please try again.
+            {t.signIn.failed}
           </p>
         )}
         <div className="sign-in-buttons">
           {providers.map((p, i) => (
             <a key={p.id} href={`/api/auth/login/${p.id}`} className={i ? "btn soft" : "btn"}>
-              {LOGO[p.id] && <Icon name={LOGO[p.id]} size={22} />} Continue with {p.name}
+              {LOGO[p.id] && <Icon name={LOGO[p.id]} size={22} />} {t.signIn.with(p.name)}
             </a>
           ))}
         </div>
         <p className="quiet small">
-          Free, no ads. We store your name and what you write here, never your email address. <a href="/privacy">How your data is handled</a>
+          {t.signIn.free} <a href="/privacy">{t.account.privacy}</a>
         </p>
+        <LanguageSwitch />
       </section>
       <div className="sign-in-plates" aria-hidden="true">
         {SERVED.map((dish) => (
