@@ -267,7 +267,7 @@
   .starter-kinds { padding: 0.2rem var(--edge) 1rem; }
   .welcome-foot .btn { width: auto; min-width: 22rem; }
 }
-.privacy header { padding: 1rem var(--edge); }
+.privacy header { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; align-items: center; justify-content: space-between; padding: 1rem var(--edge); }
 .privacy header a { text-decoration: none; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .privacy main { max-width: 44rem; padding: 1.5rem var(--edge) 5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; overflow-wrap: anywhere; }
 .privacy h1 { font-size: var(--t-1); }

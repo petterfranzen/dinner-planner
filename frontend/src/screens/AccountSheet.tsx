@@ -7,7 +7,7 @@ import { dropInvitation } from "../lib/invitation";
 import { sendLast } from "../kitchen/ticks";
 import { clearScope } from "../lib/store";
 import { applyTheme, currentTheme, type Theme } from "../ui/theme";
-import { listNames, othersIn, useHousehold } from "../kitchen/household";
+import { othersIn, useHousehold } from "../kitchen/household";
 import { Icon, Sheet } from "../ui/bits";
 import { HouseholdPart } from "./HouseholdPart";
 
@@ -26,9 +26,9 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
   const others = household ? othersIn(household) : [];
   const [theme, setTheme] = useState(currentTheme());
   const [asking, setAsking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"signOutFailed" | "deleteFailed" | null>(null);
 
-  const leave = (request: Promise<unknown>, message: string) =>
+  const leave = (request: Promise<unknown>, failure: "signOutFailed" | "deleteFailed") =>
     request.then(
       () => {
         clearScope();
@@ -36,7 +36,7 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
         dropInvitation();
         onSignedOut();
       },
-      () => setError(message),
+      () => setError(failure),
     );
 
   return (
@@ -46,7 +46,7 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
         <p className="quiet">
           {user
             ? others.length > 0
-              ? t.account.together(listNames(others))
+              ? t.account.together(t.common.names(others))
               : household
                 ? t.account.alone
                 : failed
@@ -57,7 +57,7 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
       </header>
       {error && (
         <p className="error" role="alert">
-          {error}
+          {t.account[error]}
         </p>
       )}
       {household && <HouseholdPart household={household} load={load} onLeft={onLeft} />}
@@ -90,7 +90,7 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
         </li>
         {user && (
           <li>
-            <button onClick={() => leave(sendLast().then(api.logout), t.account.signOutFailed)}>
+            <button onClick={() => leave(sendLast().then(api.logout), "signOutFailed")}>
               <Icon name="arrow" />
               <span>
                 {t.account.signOut}
@@ -112,11 +112,11 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
           <p>
             <strong>{t.account.deleteSure}</strong>{" "}
             {others.length > 0
-              ? t.account.deleteShared(listNames(others))
+              ? t.account.deleteShared(t.common.names(others))
               : t.account.deleteAlone}
           </p>
           <div className="sheet-row">
-            <button className="btn danger-btn" onClick={() => leave(api.deleteAccount(), t.account.deleteFailed)}>
+            <button className="btn danger-btn" onClick={() => leave(api.deleteAccount(), "deleteFailed")}>
               {others.length > 0 ? t.account.delete : t.account.deleteAll}
             </button>
             <button className="btn soft" onClick={() => setAsking(false)}>

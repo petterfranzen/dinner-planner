@@ -1,3 +1,5 @@
+import { texts } from "../i18n";
+
 /** Times found in a recipe step, in Swedish or English. */
 export interface FoundTime {
   /** Where it stands in the text. */
@@ -61,9 +63,10 @@ export function clock(seconds: number): string {
 }
 
 export function inWords(seconds: number): string {
-  if (seconds < 60) return `${seconds}\u00a0sec`;
-  if (seconds < 600 && seconds % 60) return `${Math.floor(seconds / 60)}\u00a0min ${seconds % 60}\u00a0sec`;
+  const { second, minute, hour } = texts().timers;
+  if (seconds < 60) return `${seconds}\u00a0${second}`;
+  if (seconds < 600 && seconds % 60) return `${Math.floor(seconds / 60)}\u00a0${minute} ${seconds % 60}\u00a0${second}`;
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}\u00a0min`;
-  return `${Math.floor(minutes / 60)}\u00a0h${minutes % 60 ? ` ${minutes % 60}\u00a0min` : ""}`;
+  if (minutes < 60) return `${minutes}\u00a0${minute}`;
+  return `${Math.floor(minutes / 60)}\u00a0${hour}${minutes % 60 ? ` ${minutes % 60}\u00a0${minute}` : ""}`;
 }

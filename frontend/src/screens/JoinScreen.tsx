@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
-import { doesNotFit, join, listNames, othersIn, providerName } from "../kitchen/household";
+import { texts, useLang, useTexts } from "../i18n";
+import { LanguageSwitch } from "../i18n/LanguageSwitch";
+import { doesNotFit, join, othersIn, providerName } from "../kitchen/household";
 import { dropInvitation, useInvitation } from "../lib/invitation";
 import { go } from "../lib/router";
-import { count } from "../lib/text";
+
 import { Loose } from "../plate/Loose";
 import { Loading, Unreachable } from "../ui/bits";
 import { toast } from "../ui/toast";
@@ -16,6 +18,7 @@ type Found = { invitation: Invitation; household: Household; own: number };
 
 /** Where an invitation link leads. Nothing is joined before the person has seen who is there and says yes. */
 export function JoinScreen({ onJoined }: { onJoined: () => void }) {
+  const t = useTexts();
   const token = useInvitation();
   const [found, setFound] = useState<Found | null>(null);
   const [failed, setFailed] = useState<string | "unreachable" | null>(null);
@@ -31,7 +34,7 @@ export function JoinScreen({ onJoined }: { onJoined: () => void }) {
   }, [token]);
   useEffect(look, [look]);
 
-  if (failed === "unreachable") return <Unreachable title="The invitation can’t be opened" retry={look} />;
+  if (failed === "unreachable") return <Unreachable title={t.join.failed} retry={look} choose />;
   if (token && !found && !failed) return <Loading />;
   return (
     <main className="join">
@@ -42,11 +45,13 @@ export function JoinScreen({ onJoined }: { onJoined: () => void }) {
           <Asked key={token} {...found} token={token!} onJoined={onJoined} />
         ) : (
           <>
-            <h1>No invitation here</h1>
-            <p className="lead">{failed ?? "Open the link you were sent once more."}</p>
+            <h1>{t.join.none}</h1>
+            <p className="lead">{failed ?? t.join.openAgain}</p>
             <ToWeek />
           </>
         )}
+        {/* The server's answer is in the language it was asked in. */}
+        <LanguageSwitch onChoose={() => failed && look()} />
       </section>
     </main>
   );
@@ -61,22 +66,27 @@ function ToWeek() {
         go("/", true);
       }}
     >
-      To my week
+      {useTexts().join.toWeek}
     </button>
   );
 }
 
 function Asked({ invitation, household, own, token, onJoined }: Found & { token: string; onJoined: () => void }) {
+  const t = useTexts();
+  const lang = useLang();
   const { invitedBy, members, recipeCount } = invitation;
   const [bring, setBring] = useState(own > 0);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // It was said in the language of before.
+  useEffect(() => setError(null), [lang]);
+  const who = <bdi>{invitedBy.name}</bdi>;
 
   if (invitation.alreadyMember) {
     return (
       <>
-        <h1>You&rsquo;re already in</h1>
-        <p className="lead">This invitation is to the household you are in. Send the link to someone else, or take it back in the settings.</p>
+        <h1>{t.join.already}</h1>
+        <p className="lead">{t.join.alreadyLead}</p>
         <ToWeek />
       </>
     );
@@ -85,11 +95,8 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
   if (sharing.length > 0) {
     return (
       <>
-        <h1>One household at a time</h1>
-        <p className="lead">
-          <bdi>{invitedBy.name}</bdi> ({providerName(invitedBy.provider)}) invites you, but you already share one with {listNames(sharing)}. Leave it in the settings first, then
-          open the link again.
-        </p>
+        <h1>{t.join.one}</h1>
+        <p className="lead">{t.join.oneLead(who, providerName(invitedBy.provider), t.common.names(sharing))}</p>
         <ToWeek />
       </>
     );
@@ -102,16 +109,17 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
       const { lost } = await yes();
       dropInvitation();
       onJoined();
-      toast(`You now plan together with ${listNames(members)}.${lost}`);
+      const now = texts();
+      toast(now.join.together(now.common.names(members)) + lost);
     } catch (e) {
       const left = doesNotFit(e);
       if (left > 0) setBring(false);
       setError(
         left > 0
-          ? `There isn’t room for ${left === 1 ? "one of your recipes" : `${left} of your recipes`} there. You can join without them; they stay stored for you.`
+          ? texts().join.noRoom(left)
           : e instanceof ApiError
             ? e.message
-            : "There’s no connection right now. Try again.",
+            : texts().join.offline,
       );
       setJoining(false);
     }
@@ -120,33 +128,31 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
   return (
     <>
       <h1>
-        Plan dinners with <span className="who"><bdi>{invitedBy.name}</bdi>?</span>
+        {t.join.title(<span className="who">{who}?</span>)}
       </h1>
-      <p className="lead">
-        <bdi>{invitedBy.name}</bdi> signs in with {providerName(invitedBy.provider)}. Only say yes if you know who it is.
-      </p>
+      <p className="lead">{t.join.lead(who, providerName(invitedBy.provider))}</p>
       <dl className="join-facts">
         <div>
-          <dt>In the household</dt>
-          <dd>{listNames(members)}</dd>
+          <dt>{t.join.inHousehold}</dt>
+          <dd>{t.common.names(members)}</dd>
         </div>
         <div>
-          <dt>You will share</dt>
-          <dd>Every recipe ({recipeCount} there now), the week, the shopping list and what is at home. Everyone can change and delete them.</dd>
+          <dt>{t.join.share}</dt>
+          <dd>{t.join.shareWhat(recipeCount)}</dd>
         </div>
         <div>
-          <dt>They will see</dt>
-          <dd>Your name, and where you sign in</dd>
+          <dt>{t.join.see}</dt>
+          <dd>{t.join.seeWhat}</dd>
         </div>
         <div>
-          <dt>What you have now</dt>
-          <dd>Is put away, and comes back if you leave. You then get a copy of the shared recipes too.</dd>
+          <dt>{t.join.now}</dt>
+          <dd>{t.join.nowWhat}</dd>
         </div>
       </dl>
       {own > 0 && (
         <label className="check">
           <input type="checkbox" checked={bring} onChange={(event) => setBring(event.target.checked)} />
-          <span>Bring {own === 1 ? "a copy of my recipe" : `copies of my ${count(own, "recipe")}`}</span>
+          <span>{t.join.bring(own)}</span>
         </label>
       )}
       {error && (
@@ -156,7 +162,7 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
       )}
       <div className="join-buttons">
         <button className="btn" disabled={joining} onClick={() => void say(() => join(token, bring))}>
-          {joining ? "Joining…" : "Join the household"}
+          {joining ? t.join.joining : t.join.yes}
         </button>
         <button
           className="btn soft"
@@ -166,7 +172,7 @@ function Asked({ invitation, household, own, token, onJoined }: Found & { token:
             go("/", true);
           }}
         >
-          No, thanks
+          {t.join.no}
         </button>
       </div>
     </>
