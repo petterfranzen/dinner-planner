@@ -45,7 +45,7 @@ export function RecipeScreen({ id }: { id: number }) {
   const steps = stepsOf(recipe.instructions);
   const time = minutes(id);
   const lang = langOf(`${recipe.title} ${recipe.instructions}`);
-  // The photograph is the page's picture. Without one, or if it won't load, the drawn plate is.
+  // The photograph is the page's picture. Without one, or if it won't load, the plate is.
   const photo = recipe.photo && recipe.photo.large !== broken ? recipe.photo : null;
 
   return (

@@ -18,7 +18,7 @@ const edged = (radius: number, fill: string, width = 4) => circle(0, 0, radius, 
 
 const china = (r: Rng) => edged(182, "#fffcf4") + border(r, 142, 180) + edged(138, "#fbf5e9", 2.5);
 
-/** An empty plate with the dish's own border: while the recipe loads, and under an initial. */
+/** An empty plate with the dish's own border: while the recipe loads, and under a camera or an initial. */
 export const drawBarePlate = (title: string) => '<circle cx="5" cy="16" r="178" class="below"/>' + china(randomFrom(title));
 
 /** Eating out: a finished plate. */

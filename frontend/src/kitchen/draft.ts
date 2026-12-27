@@ -12,7 +12,7 @@ export interface Check {
   about: string;
 }
 
-/** What is in the recipe editor. Every change is kept, so leaving the page or closing the phone loses nothing. */
+/** What is in the recipe editor. Every change to the text is kept, also when the page is left or the phone is closed. The photo isn't (see `keepPhoto`): after a reload the form asks for it again. */
 export interface Draft {
   title: string;
   servings: number;

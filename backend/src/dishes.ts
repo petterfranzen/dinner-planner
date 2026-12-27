@@ -7,7 +7,7 @@ import { RecipeImportError } from "./services/recipePage.js";
 
 // Every photo gets a painted picture, shown round where dishes are listed. It is made
 // after the photo is saved, one at a time and in the background, so that nobody waits
-// for it and nothing is lost if it fails: the app then shows a drawn plate.
+// for it and nothing is lost if it fails: the app then shows the photo itself.
 
 interface Waiting {
   photo_id: number;
