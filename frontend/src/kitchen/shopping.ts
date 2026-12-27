@@ -1,4 +1,5 @@
 import { api } from "../api/client";
+import { texts } from "../i18n";
 import { AISLES, amountOf, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
 import { read, useStored, write } from "../lib/store";
@@ -73,6 +74,6 @@ export async function toggleHome(name: string): Promise<void> {
     for (const mark of changed) await api.setPantry(mark, have);
   } catch {
     write("pantry", pantry);
-    toast("That wasn't saved. Check the connection and try again.");
+    toast(texts().common.notSaved);
   }
 }

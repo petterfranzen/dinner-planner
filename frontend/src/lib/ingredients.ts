@@ -107,7 +107,7 @@ const nearest = (part: number, all: readonly (readonly [number, string])[]) =>
   all.reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
 
 /** 1.2 in English, 1,2 in Swedish. */
-const decimal = (n: number) => (currentLang() === "sv" ? String(n).replace(".", ",") : String(n));
+const decimal = (n: number, lang = currentLang()) => (lang === "sv" ? String(n).replace(".", ",") : String(n));
 
 /** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down, and a plain fraction only when it is within 5 %. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
@@ -170,8 +170,8 @@ export function needsMore(had: Amount[], need: Amount[]): boolean {
 const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 
 /** One line for the editor, from what is stored. */
-export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }) =>
-  [i.quantity === null ? null : decimal(Math.round(i.quantity * 1000) / 1000), i.unit, i.name].filter(Boolean).join(" ");
+export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }, lang = currentLang()) =>
+  [i.quantity === null ? null : decimal(Math.round(i.quantity * 1000) / 1000, lang), i.unit, i.name].filter(Boolean).join(" ");
 
 /** The same line whichever language its decimals were written in. */
 const sameLine = (line: string) => line.trim().replace(/^(\d+),(?=\d)/, "$1.");

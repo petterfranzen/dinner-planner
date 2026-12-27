@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { api, ApiError } from "../api/client";
 import { currentWeekStart } from "../dateUtils";
+import { texts } from "../i18n";
 import type { Part } from "../lib/aisles";
 import { currentTurn } from "../lib/session";
 import { keysLike, read, useStored, write } from "../lib/store";
@@ -104,7 +105,7 @@ function heard(week: string, state: ShoppingState): void {
   if (waiting.some((w) => w.household !== id)) {
     const kept = waiting.filter((w) => w.household === undefined || w.household === id);
     write(WAITING, kept.map((w) => ({ ...w, household: id })));
-    if (kept.length < waiting.length) toast("You are in another household now. Changes that were waiting for the old shopping list were not saved.");
+    if (kept.length < waiting.length) toast(texts().shopping.movedOn);
   }
   write(stateKey(week), state);
 }

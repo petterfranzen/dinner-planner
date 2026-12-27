@@ -5,15 +5,6 @@ import { formatAmount, isMarked, stem } from "./ingredients";
 export const AISLES = ["Produce", "Bakery", "Meat & Fish", "Dairy", "Pantry", "Frozen", "Other"] as const;
 export type Aisle = (typeof AISLES)[number];
 
-export const AISLE_NAME: Record<Aisle, string> = {
-  Produce: "Fruit and vegetables",
-  Bakery: "Bread and baking",
-  "Meat & Fish": "Meat and fish",
-  Dairy: "Dairy and eggs",
-  Pantry: "Cupboard",
-  Frozen: "Frozen",
-  Other: "Everything else",
-};
 
 /** Not "färsk eller fryst lax", which is with the fresh fish, nor "ej fryst". The server has the same. */
 const FROZEN =
