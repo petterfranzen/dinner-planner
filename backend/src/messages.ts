@@ -94,6 +94,7 @@ const SWEDISH = {
   "The upload was cut off.": "Bilden kom inte fram. Försök igen.",
   "Use a JPEG, PNG or WebP picture.": "Använd en bild i JPEG, PNG eller WebP.",
   "HEIC and AVIF pictures can't be read here yet.": "Bilder i HEIC och AVIF går inte att läsa här än.",
+  "A credit must be a site and the https address of its page.": "En källa ska vara en webbplats och https-adressen till sidan.",
   "That picture is too large (maximum {max} MB).": "Bilden är för stor (högst {max} MB).",
   "That picture has too many pixels. Try a smaller copy.": "Bilden har för många bildpunkter. Prova en mindre kopia.",
   "That picture can't be read. It may be damaged.": "Bilden går inte att läsa. Den kan vara skadad.",

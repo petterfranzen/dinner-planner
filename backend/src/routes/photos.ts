@@ -48,7 +48,7 @@ photoUploadRouter.put("/:id/photo", async (req, res, next) => {
   const crop = x === undefined && y === undefined && radius === undefined ? null : readCrop({ x: part(x), y: part(y), radius: part(radius) });
   if (crop === undefined) return res.status(400).json(BAD_CROP);
   const credit = readCredit(req.query.site, req.query.url);
-  if (credit === undefined) return res.status(400).json({ error: "A credit must be a site and the https address of its page." });
+  if (credit === undefined) return res.status(400).json({ error: say("A credit must be a site and the https address of its page.") });
   // The first bytes decide in the end; this answers an ordinary mistake sooner.
   if (!req.is("image/*")) return res.status(415).json({ error: say("Use a JPEG, PNG or WebP picture.") });
   if (Number(req.headers["content-length"]) > MAX_PICTURE_BYTES) return res.status(413).json({ error: TOO_LARGE_MESSAGE });
