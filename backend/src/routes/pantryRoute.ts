@@ -4,6 +4,7 @@ import { memoryBudget } from "../middleware/memoryBudget.js";
 import { ownerId } from "../owner.js";
 import { RECIPE_LIMITS } from "../services/recipeLimits.js";
 import { maxBytes, textError } from "../services/textLimits.js";
+import { say } from "../messages.js";
 
 export const pantryRouter = Router();
 
@@ -83,7 +84,7 @@ pantryRouter.put("/pantry", (req, res) => {
   // The household's marks are listed all at once too, so they have the same cap.
   const { n } = db.prepare(sql.count).get(...who) as { n: number };
   if (n >= MARKS_MAX) {
-    return res.status(429).json({ error: "Pantry limit reached - clear your marks to add more." });
+    return res.status(429).json({ error: say("Pantry limit reached - clear your marks to add more.") });
   }
   db.prepare(sql.insert).run(name, ...who);
   res.json({ have: true });

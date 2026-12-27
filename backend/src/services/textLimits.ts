@@ -1,3 +1,5 @@
+import { say, type Message } from "../messages.js";
+
 /**
  * The rules every piece of text a client can store goes through, and the SQL
  * that reads such text back safely.
@@ -12,10 +14,12 @@
  */
 
 /** Why this text can't be stored ("<label> is too long ..."), or null if it can. */
-export function textError(label: string, value: string | null, max: number): string | null {
+export function textError(label: Message, value: string | null, max: number): string | null {
   if (value === null) return null;
-  if (value.length > max) return `${label} ${label.endsWith("s") ? "are" : "is"} too long (maximum ${max} characters).`;
-  if (value.includes("\0")) return `${label}: remove the invalid character (NUL).`;
+  if (value.length > max) {
+    return say(label.endsWith("s") ? "{label} are too long (maximum {max} characters)." : "{label} is too long (maximum {max} characters).", { label, max });
+  }
+  if (value.includes("\0")) return say("{label}: remove the invalid character (NUL).", { label });
   return null;
 }
 

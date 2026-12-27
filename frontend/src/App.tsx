@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, setUnauthorizedHandler, type AuthUser } from "./api/client";
+import { useTexts, type Texts } from "./i18n";
 import { loadRecipes, useRecipes } from "./kitchen/recipes";
 import { loadWeek, useWeek } from "./kitchen/plan";
 import { loadShopping } from "./kitchen/shopping";
@@ -46,6 +47,7 @@ function SignedIn({ path }: { path: string }) {
   // The backend sends a failed sign-in back here with this flag.
   const [signInFailed] = useState(() => location.search === "?signin=failed");
 
+  const t = useTexts();
   const invited = useInvitation() !== null;
   // Goes up when the person joins or leaves a household: everything on the page starts over.
   const [moves, setMoves] = useState(0);
@@ -105,7 +107,7 @@ function SignedIn({ path }: { path: string }) {
   }, [load]);
 
   if (unreachable) {
-    return <Unreachable title="The kitchen is closed" retry={() => void load()} />;
+    return <Unreachable title={t.app.closed} retry={() => void load()} choose />;
   }
   if (!who) return <Loading />;
   if (who.providers.length > 0 && !who.user) return <SignIn providers={who.providers} failed={signInFailed} invited={invited} />;
@@ -113,19 +115,22 @@ function SignedIn({ path }: { path: string }) {
   return <Kitchen key={moves} onMoved={onMoved} path={path} user={who.user} onSignedOut={signedOut} />;
 }
 
-const TABS: [string, string, IconName][] = [
-  ["/", "Week", "calendar"],
-  ["/recipes", "Recipes", "book"],
-  ["/shopping", "Shopping", "basket"],
+const TABS: [string, keyof Texts["app"]["tabs"], IconName][] = [
+  ["/", "week", "calendar"],
+  ["/recipes", "recipes", "book"],
+  ["/shopping", "shopping", "basket"],
 ];
 
-function titleOf(path: string, recipes: Recipe[] | null): string {
+const PAGES: Record<string, keyof Texts["app"]["pages"]> = { "/recipes": "recipes", "/shopping": "shopping", "/add": "add", "/add/check": "check", "/add/file": "file", "/add/ours": "ours" };
+
+function titleOf(path: string, recipes: Recipe[] | null, t: Texts): string {
   const id = Number(path.match(/^\/recipes\/(\d+)/)?.[1]);
-  const page = id ? recipes?.find((r) => r.id === id)?.title : { "/recipes": "Recipes", "/shopping": "Shopping", "/add": "Add a recipe", "/add/check": "New recipe", "/add/file": "Recipes from a file", "/add/ours": "Starter recipes" }[path];
+  const page = id ? recipes?.find((r) => r.id === id)?.title : t.app.pages[PAGES[path]];
   return page ? `${page} · Dinner planner` : "Dinner planner";
 }
 
 function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: AuthUser | null; onSignedOut: () => void; onMoved: () => void }) {
+  const t = useTexts();
   const recipes = useRecipes();
   const [settings, setSettings] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -161,8 +166,8 @@ function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: Aut
     else main.current?.focus({ preventScroll: true });
   }, [path]);
   useEffect(() => {
-    document.title = titleOf(path, recipes);
-  }, [path, recipes]);
+    document.title = titleOf(path, recipes, t);
+  }, [path, recipes, t]);
 
   const cook = path.match(/^\/recipes\/(\d+)\/cook$/);
   const edit = path.match(/^\/recipes\/(\d+)\/edit$/);
@@ -202,39 +207,37 @@ function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: Aut
   return (
     <div className="app" data-screen={edit || path === "/add/check" ? "edit" : one ? "recipe" : undefined}>
       <a className="skip" href="#main">
-        Skip to content
+        {t.app.skip}
       </a>
       <header className="top">
-        <Link to="/" aria-label="Dinner planner, this week">
+        <Link to="/" aria-label={t.app.home}>
           <Wordmark />
         </Link>
-        <nav aria-label="Main">
+        <nav aria-label={t.app.main}>
           {TABS.map(([to, label, icon]) => (
             <Link key={to} to={to} aria-current={here(to) ? "page" : undefined}>
               <Icon name={icon} />
-              <span>{label}</span>
+              <span>{t.app.tabs[label]}</span>
             </Link>
           ))}
           <Link to="/add" className="nav-add" aria-current={here("/add") ? "page" : undefined}>
             <Icon name="plus" />
-            <span>
-              Add<span className="nav-more"> recipe</span>
-            </span>
+            <span>{t.app.add((more) => <span className="nav-more">{more}</span>)}</span>
           </Link>
         </nav>
-        <button className="round" aria-label="Settings" onClick={() => setSettings(true)}>
+        <button className="round" aria-label={t.account.settings} onClick={() => setSettings(true)}>
           <Icon name="user" />
         </button>
       </header>
       <Timers shown />
       {failed && !recipes && (
         <p className="notice" role="alert">
-          Your recipes couldn&rsquo;t be loaded. <button onClick={load}>Try again</button>
+          {t.app.notLoaded} <button onClick={load}>{t.common.tryAgain}</button>
         </p>
       )}
       {!online && path !== "/shopping" && (
         <p className="notice" role="status">
-          <Icon name="offline" size={20} /> No connection. This is the copy on this device; changes have to wait.
+          <Icon name="offline" size={20} /> {t.app.offline}
         </p>
       )}
       <div id="main" tabIndex={-1} ref={main}>

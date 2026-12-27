@@ -56,7 +56,8 @@ const underTheBar = (page: Page) =>
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["double text size", 390, 844, 200], ["double text size at 320 px", 320, 640, 200], ["a phone on its side", 844, 390, 100], ["double text size on a computer", 1280, 800, 200], ["double text size on a tablet", 900, 1200, 200]] as const)
-  test(`nothing is cut off with ${name}`, async ({ page, server }) => {
+  for (const lang of ["en", "sv"] as const)
+  test(`nothing is cut off with ${name}, in ${lang}`, async ({ page, server }) => {
     server.recipes[0].ingredients[0].name = "vetemjölstortillabröd";
     server.recipes[0].instructions = "Rör i Västerbottensost, låt sjuda.\nBaka i 12 minuter.";
     server.recipes[1].title = "Citronpastasallad";
@@ -64,6 +65,7 @@ for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["
     await page.setViewportSize({ width, height });
     // As a reader sets it in the browser, so that it is there from the first drawing.
     await page.addInitScript((size) => document.documentElement?.style.setProperty("font-size", `${size}%`), text);
+    await page.addInitScript((l) => localStorage.setItem("dinner:language", l), lang);
     for (const path of PATHS) {
       await page.goto(path);
       await expect(page.locator("h1").first()).toBeAttached();
@@ -83,11 +85,21 @@ for (const [name, width, height, text] of [["a 320 px phone", 320, 640, 100], ["
     }
     await page.goto("/");
     await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
-    await page.getByRole("button", { name: /account|settings/i }).first().click();
+    await page.getByRole("button", { name: /account|settings|inställningar/i }).first().click();
     const sheet = page.locator("dialog");
     await expect(sheet.getByText("Kim Test").first()).toBeVisible();
     expect.soft(await cutOff(page), "settings").toEqual([]);
     expect.soft(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), "settings").toBeLessThanOrEqual(0);
+    // Before anyone is signed in, where the languages are chosen on the page.
+    server.signedIn = false;
+    for (const path of ["/", "/join#good-token", "/join#old"]) {
+      await page.goto("/privacy");
+      await page.goto(path);
+      await expect(page.getByRole("button", { name: "Svenska" })).toBeVisible();
+      await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}%`), text);
+      expect.soft(await cutOff(page), `${path}, signed out`).toEqual([]);
+      expect.soft(await sideways(page), `${path}, signed out`).toBeLessThanOrEqual(0);
+    }
   });
 
 test("on its side a phone shows the shopping list, not the box to add to it", async ({ page }) => {

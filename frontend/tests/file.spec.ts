@@ -127,10 +127,10 @@ test("one that can't be saved doesn't hold up the others", async ({ page, server
     ]),
   );
   await expect(card(page, "Utan ingredienser")).toContainText("Add at least one ingredient.");
-  await expect(card(page, "Morotssoppa")).toContainText("The photo in the file can't be read.");
-  await expect(card(page, "Broccolisoppa")).toContainText("The photo in the file can't be used.");
+  await expect(card(page, "Morotssoppa")).toContainText("The photo in the file can’t be read.");
+  await expect(card(page, "Broccolisoppa")).toContainText("The photo in the file can’t be used.");
   const same = card(page, "Pannkakor");
-  for (const note of ["You already have a recipe with this name", "how many it serves", "no method", "isn't a web address"]) await expect(same).toContainText(note);
+  for (const note of ["You already have a recipe with this name", "how many it serves", "no method", "isn’t a web address"]) await expect(same).toContainText(note);
   await expect(same.getByRole("checkbox")).not.toBeChecked();
   await expect(page.getByText("1 ticked recipe needs a change first.")).toBeVisible();
 
@@ -205,7 +205,7 @@ test("a file that isn't one of ours is explained", async ({ page, server }) => {
   await page.goto("/add/file");
   const alert = page.getByRole("alert");
   for (const [content, says] of [
-    ["PK\u0003\u0004 not json", "can't be read"],
+    ["PK\u0003\u0004 not json", "can’t be read"],
     [{ recipes: [] }, "no recipes in that file"],
     [fileOf([]), "empty"],
     [fileOf(SOUPS, { version: 2 }), "another version"],

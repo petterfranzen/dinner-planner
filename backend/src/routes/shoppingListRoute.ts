@@ -6,6 +6,7 @@ import { memoryBudget } from "../middleware/memoryBudget.js";
 import { buildShoppingList, shoppingListBytes } from "../services/shoppingList.js";
 import { toCsv, toPlainText } from "../services/icaExport.js";
 import { applyOps, opsError, ShoppingFullError, shoppingState, stateBytes, tooOld, type Op } from "../services/shoppingState.js";
+import { langOf, say } from "../messages.js";
 
 export const shoppingListRouter = Router();
 
@@ -56,11 +57,11 @@ shoppingListRouter.get("/state", roomForState, (req, res) => {
 // with `moved`.
 shoppingListRouter.post("/state", roomForState, (req, res) => {
   const week = weekOf(req);
-  const error = opsError(req.body?.ops) ?? (tooOld(week) ? "That week is too long ago to change." : null);
+  const error = opsError(req.body?.ops) ?? (tooOld(week) ? say("That week is too long ago to change.") : null);
   if (error) return res.status(400).json({ error });
   const { household } = req.body;
   if (household !== null && !Number.isSafeInteger(household)) return res.status(400).json({ error: "body.household must be a household's id or null" });
-  if (household !== householdId(req)) return res.status(409).json({ error: "These changes were made in another household.", moved: true });
+  if (household !== householdId(req)) return res.status(409).json({ error: say("These changes were made in another household."), moved: true });
   try {
     applyOps(ownerId(req), week, req.body.ops as Op[]);
   } catch (refused) {
@@ -81,13 +82,16 @@ shoppingListRouter.get("/export", roomForList, (req, res) => {
   const planned = plannedRecipesForWeek(week, ownerId(req));
   const items = buildShoppingList(planned);
 
+  const name = langOf(req) === "sv" ? "inkopslista" : "shopping-list";
+  res.vary("Accept-Language");
+
   if (format === "csv") {
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="shopping-list-${week}.csv"`);
-    res.send(toCsv(items));
+    res.setHeader("Content-Disposition", `attachment; filename="${name}-${week}.csv"`);
+    res.send(toCsv(items, langOf(req)));
   } else {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="shopping-list-${week}.txt"`);
-    res.send(toPlainText(items));
+    res.setHeader("Content-Disposition", `attachment; filename="${name}-${week}.txt"`);
+    res.send(toPlainText(items, langOf(req)));
   }
 });

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { say } from "../messages.js";
 
 export interface RateLimitOptions {
   /** Length of the fixed window, in milliseconds. */
@@ -41,7 +42,7 @@ export function createRateLimiter({ windowMs, max, key: clientKey }: RateLimitOp
     if (entry.count > max) {
       const retryAfterSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
       res.setHeader("Retry-After", String(retryAfterSeconds));
-      res.status(429).json({ error: "Too many requests" });
+      res.status(429).json({ error: say("Too many requests") });
       return;
     }
 

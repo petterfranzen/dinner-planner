@@ -10,7 +10,8 @@ before relying on this for anything more than a household MVP.
 
 ## What it does
 
-The interface is described in [docs/redesign.md](docs/redesign.md).
+The interface is described in [docs/redesign.md](docs/redesign.md). It is in Swedish and
+English; see [Swedish and English](#swedish-and-english).
 
 1. **Recipes** — add a recipe by hand (title, servings, ingredients with
    quantity/unit, instructions), or import one:
@@ -395,6 +396,31 @@ a recipe never fetches one.
 pictures for the next upgrade. Deleting a recipe or an account there deletes its pictures too.
 Someone who leaves a household meanwhile gets their copies without pictures.
 
+### Swedish and English
+
+Everything the app writes itself is in both languages. Each person chooses, on the sign-in,
+invitation and privacy pages and in the settings. Until then the browser's preferred language
+decides: Swedish if it asks for Swedish, otherwise English. The choice is kept in that browser
+(`dinner:language` in localStorage), also after signing out. It is not in the database and not
+shared with the household.
+
+- **The app's texts** are in `frontend/src/i18n/en.tsx` and `sv.tsx`. English gives the shape, so
+  a text missing in Swedish fails the type check. Use `useTexts()` in a component and `texts()`
+  elsewhere, when the text is shown and not when the file loads.
+- **The server's messages** are in `backend/src/messages.ts`, by their English text. Write each one
+  a person may see as `say("…")`; a message that isn't in the list fails the type check. The app sends the language in
+  `Accept-Language`, and refusals are translated on the way out. A client that doesn't ask for
+  Swedish gets English. Messages only a programmer can cause stay in English in the code, and
+  Swedish readers get a general one.
+- **The shopping list's files** take `?lang=sv` or `?lang=en`.
+- **People's own words** (recipes, notes, own items) are never translated.
+- **The same food in both languages** is in `frontend/src/lib/sameWords.ts`, so "mjölk" and "milk" are one
+  row on the list and one thing at home. Only pairs that always mean the same are there: "paprika"
+  and "peppar" are left out, and give two rows. The exported files keep a row for each name.
+
+`frontend/tests/languages.spec.ts` reads every page, dialog and button in one language and fails
+on words of the other.
+
 ## ICA export research findings
 
 I looked (actual web search, not assumption) for any real, documented way
@@ -480,6 +506,7 @@ ordinary log lines.
   logic (unit conversion, merging, rounding, servings scaling); unit
   tested in `backend/test/aggregator.test.ts`.
 - `backend/src/services/icaExport.ts` — the plain-text/CSV export.
+- `backend/src/messages.ts` — every message a person may see, in Swedish and English.
 - `backend/src/services/textLimits.ts` — the check on every text a client can
   store, and the SQL that shortens older over-long text on reading.
 - `backend/src/services/recipeSize.ts` and `recipeLimits.ts` — the per-recipe and

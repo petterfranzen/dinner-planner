@@ -1,3 +1,4 @@
+import { currentLang, texts } from "../i18n";
 import { forOwner } from "../lib/session";
 import type { Household, Invitation, MealPlanEntry, MealType, Recipe, RecipeWithIngredients, ShoppingListItem, ShoppingOp, ShoppingState, Crop, Photo } from "../types";
 
@@ -38,11 +39,12 @@ function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    // The server writes its messages in the language of the one who asks.
+    headers: { "Content-Type": "application/json", "Accept-Language": currentLang(), ...init?.headers },
   });
   if (!res.ok) {
-    let message = res.status === 413 ? "That is too large to send." : `Request failed (${res.status})`;
+    let message = res.status === 413 ? texts().common.tooLarge : texts().common.requestFailed(res.status);
     let body: Record<string, unknown> = {};
     try {
       body = (await res.json()) ?? {};
@@ -158,7 +160,7 @@ export const api = {
     }),
   clearPantry: () =>
     request<{}>("/shopping-list/pantry", { method: "DELETE" }),
-  exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}`,
+  exportUrl: (week: string, format: "txt" | "csv") => `/api/shopping-list/export?week=${week}&format=${format}&lang=${currentLang()}`,
 
   /** 404 when the app runs without a login: there is nobody to share with. */
   household: () => request<Household>("/household"),

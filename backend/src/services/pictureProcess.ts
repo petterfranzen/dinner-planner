@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { MAX_DISH_BYTES, MAX_PICTURE_BYTES, MAX_STORED_BYTES, PICTURE_SIZES, type Crop, type Picture } from "./pictureLimits.js";
 import { RecipeImportError } from "./recipePage.js";
 import { createLine, stopFirst } from "./turns.js";
+import { say } from "../messages.js";
 
 // Every picture is decoded and encoded again, in a short-lived process of its own.
 // What is stored is only ever our own encoder's output: no location or camera
@@ -22,9 +23,9 @@ export interface PictureOptions {
   waitMs?: number;
 }
 
-export const TOO_LARGE_MESSAGE = `That picture is too large (maximum ${MAX_PICTURE_BYTES / 1024 / 1024} MB).`;
-const TOO_COMPLEX_MESSAGE = "That picture is too complicated to read. Try another one, or a smaller copy.";
-const BUSY_MESSAGE = "Many pictures are being added right now. Please try again in a minute.";
+export const TOO_LARGE_MESSAGE = say("That picture is too large (maximum {max} MB).", { max: MAX_PICTURE_BYTES / 1024 / 1024 });
+const TOO_COMPLEX_MESSAGE = say("That picture is too complicated to read. Try another one, or a smaller copy.");
+const BUSY_MESSAGE = say("Many pictures are being added right now. Please try again in a minute.");
 const MAX_PER_OWNER = 3;
 
 const TIMEOUT_MS = 10_000;
@@ -40,7 +41,7 @@ const inTurn = createLine({
   maxPerOwner: MAX_PER_OWNER,
   maxWaiting: 30,
   busy: BUSY_MESSAGE,
-  tooMany: `You already have ${MAX_PER_OWNER} pictures under way. Wait for one to finish, then try again.`,
+  tooMany: say("You already have {max} pictures under way. Wait for one to finish, then try again.", { max: MAX_PER_OWNER }),
 });
 
 // As in importProcess.ts: compiled, it may read nothing but the code. It needs the
@@ -80,7 +81,7 @@ function readAnswer(stdout: Buffer): Picture {
 /** Gives the process all of `upload`, and its answer to `read`. */
 function runProcess<T>(upload: Readable, read: (stdout: Buffer) => T, { script = PICTURE_SCRIPT, timeoutMs = TIMEOUT_MS }: PictureOptions) {
   return new Promise<T>((resolve, reject) => {
-    if (upload.destroyed) return reject(new RecipeImportError("The upload was cut off.", 400));
+    if (upload.destroyed) return reject(new RecipeImportError(say("The upload was cut off."), 400));
     let refusal: RecipeImportError | null = null;
     const child = execFile(
       process.execPath,
@@ -117,7 +118,7 @@ function runProcess<T>(upload: Readable, read: (stdout: Buffer) => T, { script =
       if (size > MAX_PICTURE_BYTES) stop(new RecipeImportError(TOO_LARGE_MESSAGE, 413));
     }
     function cutOff() {
-      if (!upload.readableEnded) stop(new RecipeImportError("The upload was cut off.", 400));
+      if (!upload.readableEnded) stop(new RecipeImportError(say("The upload was cut off."), 400));
     }
     // Without a listener, a process that ends before it has read it all would take the server down.
     child.stdin?.on("error", () => {});

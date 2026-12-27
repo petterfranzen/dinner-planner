@@ -1,22 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
-import { doesNotFit, leave, listNames, othersIn, providerName, type useHousehold } from "../kitchen/household";
+import { dayAndMonth } from "../dateUtils";
+import { texts, useLang, useTexts } from "../i18n";
+import { doesNotFit, leave, othersIn, providerName, type useHousehold } from "../kitchen/household";
 import { linkFor } from "../lib/invitation";
-import { count } from "../lib/text";
+
 import { Icon } from "../ui/bits";
 import { toast } from "../ui/toast";
 
-const OFFLINE = "There’s no connection right now. Try again.";
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+/** The day here, not the one in Greenwich. */
+const dateOf = (iso: string) => {
+  const at = new Date(iso);
+  return dayAndMonth(new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10));
+};
 
 /** Who you plan with, in the settings: invite someone, take a link back, or leave. */
 export function HouseholdPart({ household, load, onLeft }: { household: NonNullable<ReturnType<typeof useHousehold>["household"]>; load: () => void; onLeft: () => void }) {
+  const t = useTexts();
+  const lang = useLang();
   const [link, setLink] = useState<{ id: number; url: string } | null>(null);
   const [leaving, setLeaving] = useState(false);
   /** Shared recipes that don't fit in the person's own household. */
   const [tooMany, setTooMany] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // It was said in the language of before.
+  useEffect(() => setError(null), [lang]);
   const others = othersIn(household);
 
   async function run(what: () => Promise<unknown>) {
@@ -26,7 +35,7 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
       await what();
     } catch (e) {
       if (doesNotFit(e) > 0) setTooMany(doesNotFit(e));
-      else setError(e instanceof ApiError ? e.message : OFFLINE);
+      else setError(e instanceof ApiError ? e.message : texts().join.offline);
       if (e instanceof ApiError) load();
     }
     setBusy(false);
@@ -43,23 +52,24 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
       await api.takeBack(id);
       if (link?.id === id) setLink(null);
       load();
-      toast("That link no longer works.");
+      toast(texts().household.takenBack);
     });
   const go = () =>
     run(async () => {
       const { recipesCopied, lost } = await leave(tooMany > 0);
       onLeft();
-      toast(`You plan on your own again.${recipesCopied > 0 ? ` ${count(recipesCopied, "recipe")} came along.` : ""}${lost}`);
+      const { alone, cameAlong } = texts().household;
+      toast(`${alone}${recipesCopied > 0 ? cameAlong(recipesCopied) : ""}${lost}`);
     });
   const copy = (url: string) =>
     navigator.clipboard.writeText(url).then(
-      () => toast("Copied. Paste it anywhere."),
-      () => toast("Copying isn't allowed here."),
+      () => toast(texts().household.copied),
+      () => toast(texts().household.copyFailed),
     );
 
   return (
     <section className="household" aria-labelledby="household">
-      <h3 id="household">Household</h3>
+      <h3 id="household">{t.household.title}</h3>
       {others.length > 0 && (
         <ul className="members">
           {household.members.map((m, i) => (
@@ -67,7 +77,7 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
               <Icon name="user" size={20} />
               <span>
                 <bdi>{m.name}</bdi>
-                {m.you && " (you)"} <small>{providerName(m.provider)}</small>
+                {m.you && ` ${t.household.you}`} <small>{providerName(m.provider)}</small>
               </span>
             </li>
           ))}
@@ -80,43 +90,37 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
       )}
       {link ? (
         <div className="invitation">
-          <label htmlFor="invitation-link">Send this link to one person</label>
+          <label htmlFor="invitation-link">{t.household.sendLink}</label>
           <input id="invitation-link" readOnly value={link.url} onFocus={(event) => event.target.select()} />
-          <p className="quiet small">
-            It works once, for 7 days. Whoever opens it and says yes sees and changes everything you do here, and only they can take themselves out again.
-          </p>
+          <p className="quiet small">{t.household.linkRules}</p>
           <div className="sheet-row">
             {"share" in navigator && (
-              <button className="btn" onClick={() => void navigator.share({ text: "Plan dinners with me", url: link.url }).catch(() => {})}>
-                <Icon name="share" size={20} /> Share
+              <button className="btn" onClick={() => void navigator.share({ text: t.household.shareText, url: link.url }).catch(() => {})}>
+                <Icon name="share" size={20} /> {t.household.share}
               </button>
             )}
             <button className={"share" in navigator ? "btn soft" : "btn"} onClick={() => void copy(link.url)}>
-              <Icon name="copy" size={20} /> Copy
+              <Icon name="copy" size={20} /> {t.household.copy}
             </button>
           </div>
         </div>
       ) : (
         <>
-          <p className="quiet small">
-            {others.length > 0
-              ? "You share recipes, the week, what is at home and the shopping list. What one of you ticks or adds to the list, everyone sees."
-              : "Plan with someone: you then share recipes, the week, what is at home and the shopping list."}
-          </p>
+          <p className="quiet small">{others.length > 0 ? t.household.sharing : t.household.planWith}</p>
           <button className="btn soft" disabled={busy} onClick={() => void invite()}>
-            <Icon name="people" size={20} /> Invite someone
+            <Icon name="people" size={20} /> {t.household.invite}
           </button>
         </>
       )}
       {household.invites.length > 0 && (
-        <ul className="invites" aria-label="Open invitations">
+        <ul className="invites" aria-label={t.household.open}>
           {household.invites.map((i) => (
             <li key={i.id}>
               <span>
-                {link?.id === i.id ? "This link" : <>Link from <bdi>{i.createdBy}</bdi></>} <small>works until {dateOf(i.expiresAt)}</small>
+                {link?.id === i.id ? t.household.thisLink : t.household.linkFrom(<bdi>{i.createdBy}</bdi>)} <small>{t.household.until(dateOf(i.expiresAt))}</small>
               </span>
-              <button className="text-btn" disabled={busy} aria-label={`Take back ${link?.id === i.id ? "this link" : `the link from ${i.createdBy}, ${dateOf(i.expiresAt)}`}`} onClick={() => void takeBack(i.id)}>
-                Take back
+              <button className="text-btn" disabled={busy} aria-label={link?.id === i.id ? t.household.takeBackThis : t.household.takeBackFrom(i.createdBy, dateOf(i.expiresAt))} onClick={() => void takeBack(i.id)}>
+                {t.household.takeBack}
               </button>
             </li>
           ))}
@@ -126,19 +130,13 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
         (leaving ? (
           <div className="notice" role="alert">
             {tooMany > 0 ? (
-              <p>
-                <strong>Not everything fits.</strong> There is no room for {count(tooMany, "of the shared recipes", "of the shared recipes")} in your own household. You can leave
-                without {tooMany === 1 ? "it" : "them"}, or stay and save what you want first.
-              </p>
+              <p>{t.household.tooMany(tooMany)}</p>
             ) : (
-              <p>
-                <strong>Leave the household?</strong> You get copies of the shared recipes. The week, the shopping list and what is at home stay with {listNames(others)}. If you
-                came here by invitation, what you had before comes back. To return you need a new invitation.
-              </p>
+              <p>{t.household.leaveSure(t.common.names(others))}</p>
             )}
             <div className="sheet-row">
               <button className="btn danger-btn" disabled={busy} onClick={() => void go()}>
-                {tooMany > 0 ? "Leave without them" : "Leave"}
+                {tooMany > 0 ? t.household.leaveWithout : t.household.leaveNow}
               </button>
               <button
                 className="btn soft"
@@ -148,13 +146,13 @@ export function HouseholdPart({ household, load, onLeft }: { household: NonNulla
                   setTooMany(0);
                 }}
               >
-                Stay
+                {t.household.stay}
               </button>
             </div>
           </div>
         ) : (
           <button className="text-btn leave" onClick={() => setLeaving(true)}>
-            Leave the household
+            {t.household.leave}
           </button>
         ))}
     </section>

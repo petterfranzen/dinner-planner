@@ -8,6 +8,7 @@ import { MOST_SERVINGS, NOTE_MAX, RECIPE_LIMITS } from "../services/recipeLimits
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import { entryVersion, isStale } from "../services/version.js";
 import { MEAL_TYPES, type MealPlanEntryRow } from "../types.js";
+import { say } from "../messages.js";
 
 export const mealPlanRouter = Router();
 
@@ -91,7 +92,7 @@ function entryIn(owner: number | null, week: string, day: number, mealType: stri
   return entry ? withVersion(entry) : null;
 }
 
-const SLOT_CHANGED = "Someone changed this day while you had it open.";
+const SLOT_CHANGED = say("Someone changed this day while you had it open.");
 
 const roomForWeek = memoryBudget.reserve((req) => {
   const week = weekParam(req);
@@ -151,7 +152,7 @@ function upsertError(body: UpsertBody): string | null {
     return "servingsOverride must be positive";
   }
   if (typeof body.servingsOverride === "number" && body.servingsOverride > MOST_SERVINGS) {
-    return `A dinner can be for ${MOST_SERVINGS} at most.`;
+    return say("A dinner can be for {max} at most.", { max: MOST_SERVINGS });
   }
   if (body.note != null && typeof body.note !== "string") return "note must be a string";
   return null;
@@ -238,7 +239,7 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const { sql, who } = scope(owner);
   if (body.recipeId != null) {
     const exists = db.prepare(sql.recipeExists).get(body.recipeId, ...who);
-    if (!exists) return res.status(400).json({ error: "recipeId does not exist" });
+    if (!exists) return res.status(400).json({ error: say("recipeId does not exist") });
   }
 
   const existing = entryIn(owner, week, day, mealType);
@@ -246,7 +247,7 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
     return res.status(409).json({ error: SLOT_CHANGED, current: existing });
   }
   if (atRowLimit("user_meal_plan_entry", owner) && !existing) {
-    return res.status(429).json({ error: "Meal plan limit reached - clear some slots to add more." });
+    return res.status(429).json({ error: say("Meal plan limit reached - clear some slots to add more.") });
   }
 
   // A client changing only the servings sends the note back as it was shown. For

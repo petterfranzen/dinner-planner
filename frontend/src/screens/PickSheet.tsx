@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { dayAndMonth, dayName } from "../dateUtils";
+import { useTexts } from "../i18n";
 import { EATING_OUT, LEFTOVERS, setDinner, type Slot } from "../kitchen/plan";
 import { useKitchen, type DayView } from "../kitchen/useKitchen";
 import { ideasFor } from "../lib/ideas";
@@ -16,6 +17,7 @@ interface Props {
 
 /** Picks what a day has: a recipe, leftovers, a meal out, or a few words. */
 export function PickSheet({ week, view, days, onClose }: Props) {
+  const t = useTexts();
   const kitchen = useKitchen();
   const [query, setQuery] = useState("");
   const [asking, setAsking] = useState<null | "leftovers" | "out" | "note">(null);
@@ -33,37 +35,37 @@ export function PickSheet({ week, view, days, onClose }: Props) {
 
   const found = query.trim()
     ? findRecipes(query, recipes, kitchen.details).map(({ recipe, reason }) => ({ recipe, reason }))
-    : ideasFor(view.day, { ...kitchen, recipes }, [], [], 0).map((idea) => (taken.includes(idea.recipe.id) ? { ...idea, reason: "Already on this week" } : idea));
+    : ideasFor(view.day, { ...kitchen, recipes }, [], [], 0).map((idea) => (taken.includes(idea.recipe.id) ? { ...idea, reason: t.pick.already } : idea));
   const sorted = query.trim() ? found : [...found.filter((f) => !taken.includes(f.recipe.id)), ...found.filter((f) => taken.includes(f.recipe.id))];
 
   return (
-    <Sheet label={`Dinner on ${day}`} onClose={onClose} wide>
+    <Sheet label={t.pick.label(day)} onClose={onClose} wide>
       <header className="sheet-head">
         <p className="quiet">{cap(day)} {dayAndMonth(view.iso)}</p>
-        <h2>What&rsquo;s for dinner?</h2>
+        <h2>{t.pick.title}</h2>
       </header>
 
       <div className="shortcuts">
         <button aria-pressed={asking === "leftovers"} onClick={() => setAsking(asking === "leftovers" ? null : "leftovers")}>
-          <Icon name="leftovers" /> Leftovers
+          <Icon name="leftovers" /> {t.week.leftovers}
         </button>
         <button aria-pressed={asking === "out"} onClick={() => setAsking(asking === "out" ? null : "out")}>
-          <Icon name="out" /> Eating out
+          <Icon name="out" /> {t.week.out}
         </button>
         <button aria-pressed={asking === "note"} onClick={() => setAsking(asking === "note" ? null : "note")}>
-          <Icon name="note" /> A note
+          <Icon name="note" /> {t.pick.note}
         </button>
       </div>
 
       {asking === "leftovers" && (
         <div className="asking">
           {cooked.map((d) => (
-            <button className="btn soft" key={d.day} lang={langOf(d.title)} onClick={() => note(`${LEFTOVERS}: ${d.title}`, `${day} has leftovers. Remember to cook extra.`)}>
+            <button className="btn soft" key={d.day} lang={d.lang} onClick={() => note(`${LEFTOVERS}: ${d.title}`, t.pick.cookExtra(day))}>
               {d.title}
             </button>
           ))}
-          <button className="btn soft" onClick={() => note(LEFTOVERS, `${day} has leftovers.`)}>
-            Whatever is left
+          <button className="btn soft" onClick={() => note(LEFTOVERS, t.pick.hasLeftovers(day))}>
+            {t.pick.whatever}
           </button>
         </div>
       )}
@@ -73,25 +75,25 @@ export function PickSheet({ week, view, days, onClose }: Props) {
           onSubmit={(event) => {
             event.preventDefault();
             const text = words.trim();
-            if (asking === "out") note(text ? `${EATING_OUT}: ${text}` : EATING_OUT, `Eating out on ${day}.`);
-            else if (text) note(text, `Noted for ${day}.`);
+            if (asking === "out") note(text ? `${EATING_OUT}: ${text}` : EATING_OUT, t.pick.eatingOut(day));
+            else if (text) note(text, t.pick.noted(day));
           }}
         >
           <input
             autoFocus
-            aria-label={asking === "out" ? "Where, if you know" : "Note"}
-            placeholder={asking === "out" ? "Where? You can leave this empty" : "Soup from the freezer"}
+            aria-label={asking === "out" ? t.pick.where : t.pick.noteLabel}
+            placeholder={asking === "out" ? t.pick.whereHint : t.pick.noteHint}
             maxLength={200}
             value={words}
             onChange={(event) => setWords(event.target.value)}
           />
-          <button className="btn">Save</button>
+          <button className="btn">{t.pick.save}</button>
         </form>
       )}
 
       <label className="search">
         <Icon name="search" size={20} />
-        <input type="search" aria-label="Search your recipes" placeholder="Dish or food" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input type="search" aria-label={t.pick.search} placeholder={t.pick.searchHint} value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
 
       <ul className="picks">
@@ -99,7 +101,7 @@ export function PickSheet({ week, view, days, onClose }: Props) {
           const dish = kitchen.dish(recipe);
           return (
             <li key={recipe.id}>
-              <button onClick={() => choose({ recipeId: recipe.id, servingsOverride: null, note: null }, `${recipe.title} is on for ${day}.`)}>
+              <button onClick={() => choose({ recipeId: recipe.id, servingsOverride: null, note: null }, t.week.isOn(recipe.title, day))}>
                 <DishArt dish={dish} />
                 <span>
                   <strong lang={langOf(recipe.title)}>{recipe.title}</strong>
@@ -110,10 +112,10 @@ export function PickSheet({ week, view, days, onClose }: Props) {
           );
         })}
       </ul>
-      {recipes.length > 0 && sorted.length === 0 && <p className="quiet none">None of your recipes match that.</p>}
+      {recipes.length > 0 && sorted.length === 0 && <p className="quiet none">{t.pick.noMatch}</p>}
       {recipes.length === 0 && (
         <p className="quiet none">
-          No recipes yet. <Link to="/add">Add one</Link>
+          {t.pick.noRecipes} <Link to="/add">{t.pick.addOne}</Link>
         </p>
       )}
     </Sheet>

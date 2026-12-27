@@ -4,6 +4,7 @@ import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { BlockList, isIP } from "node:net";
 import { parseRecipePage, PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
+import { say } from "../messages.js";
 
 export { RecipeImportError };
 
@@ -57,10 +58,10 @@ const REQUEST_HEADERS: Record<string, string> = {
 };
 
 const PRIVATE_ADDRESS_MESSAGE =
-  "That URL points at a private or internal network address, which this importer won't fetch.";
+  say("That URL points at a private or internal network address, which this importer won't fetch.");
 
 const TOO_LARGE_MESSAGE =
-  `That page is too large to import (the importer only reads pages up to 2 MB). ${PASTE_INSTEAD}`;
+  `${say("That page is too large to import (the importer only reads pages up to 2 MB).")} ${PASTE_INSTEAD}`;
 
 // --- target validation -----------------------------------------------------
 
@@ -189,12 +190,12 @@ function isOneOf(hosts: string[], hostname: string): boolean {
 function assertNotRefusing(url: URL): void {
   if (!isOneOf(REFUSING_HOSTS, url.hostname)) return;
   const site = url.hostname.replace(/^www\./, "");
-  throw new RecipeImportError(`${site} doesn't let this app fetch its recipes. ${PASTE_INSTEAD}`);
+  throw new RecipeImportError(`${say("{site} doesn't let this app fetch its recipes.", { site })} ${PASTE_INSTEAD}`);
 }
 
 function assertScheme(url: URL): void {
   if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new RecipeImportError("Only http/https URLs are supported.", 400);
+    throw new RecipeImportError(say("Only http/https URLs are supported."), 400);
   }
 }
 
@@ -202,7 +203,7 @@ function parseUrl(rawUrl: string): URL {
   try {
     return new URL(rawUrl);
   } catch {
-    throw new RecipeImportError("That doesn't look like a valid URL.", 400);
+    throw new RecipeImportError(say("That doesn't look like a valid URL."), 400);
   }
 }
 
@@ -217,7 +218,7 @@ export function assertSupportedUrl(rawUrl: string): URL {
   assertNotRefusing(url);
   if (!isOneOf(ALLOWED_HOSTS, url.hostname)) {
     throw new RecipeImportError(
-      `Import only supports links from ${ALLOWED_HOSTS.join(" and ")}, not ${url.hostname}. ${PASTE_INSTEAD}`,
+      `${say("Import only supports links from {hosts}, not {site}.", { hosts: ALLOWED_HOSTS.join(", "), site: url.hostname })} ${PASTE_INSTEAD}`,
     );
   }
   return url;
@@ -296,7 +297,7 @@ async function vettedAddress(url: URL, resolve: HostResolver): Promise<string> {
   const host = unbracket(url.hostname);
   if (isIP(host)) return host; // literal IP - already judged by the caller
   const addresses = await resolve(host).catch(() => {
-    throw new RecipeImportError("Could not look up that URL's host. Check the link and try again.");
+    throw new RecipeImportError(say("Could not look up that URL's host. Check the link and try again."));
   });
   if (addresses.length === 0 || addresses.some((address) => isBlockedHost(address))) {
     throw new RecipeImportError(PRIVATE_ADDRESS_MESSAGE, 400);
@@ -320,8 +321,8 @@ async function readPage({ status, headers, body }: FetchResponse): Promise<strin
   if (status < 200 || status > 299) {
     const refused = status === 401 || status === 403 || status === 429;
     const why = refused
-      ? `That site refused to let this app fetch the page (HTTP ${status}).`
-      : `Could not fetch that page (HTTP ${status}). The link may be old, or the site may have a problem.`;
+      ? say("That site refused to let this app fetch the page (HTTP {status}).", { status })
+      : say("Could not fetch that page (HTTP {status}). The link may be old, or the site may have a problem.", { status });
     throw new RecipeImportError(`${why} ${PASTE_INSTEAD}`);
   }
   const tooLarge = () => new RecipeImportError(TOO_LARGE_MESSAGE, 413);
@@ -341,13 +342,13 @@ async function readPage({ status, headers, body }: FetchResponse): Promise<strin
 function redirectTarget(res: FetchResponse, current: URL): URL {
   const location = res.headers.get("location");
   if (!location) {
-    throw new RecipeImportError("That URL redirected without a destination.");
+    throw new RecipeImportError(say("That URL redirected without a destination."));
   }
   let next: URL;
   try {
     next = new URL(location, current);
   } catch {
-    throw new RecipeImportError("That URL redirected to something that isn't a valid link.");
+    throw new RecipeImportError(say("That URL redirected to something that isn't a valid link."));
   }
   return assertSafeRedirectUrl(next.toString()); // scheme + private block on the hop
 }
@@ -373,7 +374,7 @@ async function fetchHtml(
     if (!REDIRECT_STATUSES.has(res.status)) return await readPage(res);
     url = redirectTarget(res, url);
   }
-  throw new RecipeImportError("That URL redirected too many times. Try the final link.");
+  throw new RecipeImportError(say("That URL redirected too many times. Try the final link."));
 }
 
 /** Downloads a page and reads its recipe. `onPage` is called between the two. */
@@ -384,7 +385,7 @@ export async function downloadRecipe(
 ): Promise<PageRecipe> {
   const html = await fetchHtml(rawUrl, options).catch((err) => {
     if (err instanceof RecipeImportError) throw err;
-    throw new RecipeImportError("Could not reach that URL. Check the link, or try again later.");
+    throw new RecipeImportError(say("Could not reach that URL. Check the link, or try again later."));
   });
   onPage();
   return parseRecipePage(html);

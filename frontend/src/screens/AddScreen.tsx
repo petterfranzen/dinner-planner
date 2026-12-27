@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { Bench, Loose } from "../plate/Loose";
+import { texts, useTexts } from "../i18n";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
 import { go } from "../lib/router";
 import { headingOf, recipeSource } from "../pastedPage";
@@ -12,10 +13,13 @@ const AROUND = ["tomat", "citron", "basilika", "vitlök", "morot", "paneer"];
 
 /** One box for a link or a whole copied page, and a way to write it down instead. */
 export function AddScreen() {
+  const t = useTexts();
+  const say = t.add;
   const [text, setText] = useState("");
   const [heading, setHeading] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [say]);
   const [replacing, setReplacing] = useState(false);
   const waiting = unsaved();
   const link = asLink(text);
@@ -32,10 +36,10 @@ export function AddScreen() {
       go("/add/check");
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 0) setError("There's no connection right now. What you pasted is still here.");
+      if (status === 0) setError(texts().add.offline);
       else if (link && (status === 422 || status === 413))
-        setError("That site doesn't let us read its page. Open the recipe, select all of it, copy, and paste the text here instead.");
-      else if (status === 413) setError("That is too much text. Copy only the recipe, from its name to the end of the method.");
+        setError(texts().add.cantRead);
+      else if (status === 413) setError(texts().add.tooMuch);
       else setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -50,19 +54,19 @@ export function AddScreen() {
         className="add-box"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!text.trim()) return setError("Paste a link or a recipe first.");
+          if (!text.trim()) return setError(say.nothing);
           if (waiting && !replacing) return setReplacing(true);
           void readIt();
         }}
       >
-        <h1>Add a recipe</h1>
-        <label htmlFor="paste">Paste a link, or the whole recipe copied from any page. Swedish or English.</label>
+        <h1>{say.title}</h1>
+        <label htmlFor="paste">{say.lead}</label>
         <textarea
           id="paste"
           rows={5}
           value={text}
           disabled={busy}
-          placeholder={"https://www.arla.se/recept/…\n\nor\n\nPannkakor\n3 dl mjöl, 6 dl mjölk …"}
+          placeholder={say.hint}
           aria-describedby={error ? "add-error" : undefined}
           onChange={(event) => {
             setText(event.target.value);
@@ -81,30 +85,30 @@ export function AddScreen() {
         )}
         {replacing ? (
           <div className="notice" role="alert">
-            <p>You have an unsaved recipe{waiting?.title ? `, ${waiting.title}` : ""}. Reading this one replaces it.</p>
+            <p>{say.unsaved(waiting?.title ?? "")}</p>
             <div className="sheet-row">
               <Link className="btn" to="/add/check">
-                Go back to it
+                {say.goBack}
               </Link>
               <button className="btn soft" type="button" onClick={() => void readIt()}>
-                Replace it
+                {say.replace}
               </button>
             </div>
           </div>
         ) : (
           <div className="add-actions">
             <button className="btn" disabled={busy}>
-              {busy ? "Reading…" : link ? "Get the recipe" : "Read the recipe"}
+              {busy ? say.reading : link ? say.get : say.read}
             </button>
             <Link className="btn soft" to="/add/check">
-              <Icon name="pencil" size={20} /> {waiting ? "Continue your unsaved recipe" : "Write it yourself"}
+              <Icon name="pencil" size={20} /> {waiting ? say.goOn : say.write}
             </Link>
           </div>
         )}
-        <p className="quiet small">Links work with Arla, and with some others. ICA and BBC Good Food don&rsquo;t let us read their pages: copy the page there, and paste it here.</p>
+        <p className="quiet small">{say.sites}</p>
         <p className="small add-more">
-          <Link to="/add/ours">Pick starter recipes</Link>
-          <Link to="/add/file">Add many from a file</Link>
+          <Link to="/add/ours">{t.recipes.pickOurs}</Link>
+          <Link to="/add/file">{say.many}</Link>
         </p>
       </form>
       <Bench from={11} />

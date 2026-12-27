@@ -1,5 +1,6 @@
 import { db } from "../db.js";
 import type { SizedRecipe } from "./recipeSize.js";
+import { say } from "../messages.js";
 
 export * from "./recipeSize.js";
 
@@ -59,7 +60,7 @@ export function storedRecipeBytes(owner: number | null): number {
 
 /** Message returned with the 413 when an account is out of storage. */
 export const STORAGE_LIMIT_MESSAGE =
-  "Recipe storage is full - delete some recipes to free space.";
+  say("Recipe storage is full - delete some recipes to free space.");
 
 /**
  * True when this account cannot take another recipe of this size. The household

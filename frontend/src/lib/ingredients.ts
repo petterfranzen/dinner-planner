@@ -1,3 +1,6 @@
+import { currentLang, texts } from "../i18n";
+import { allNames, NOT_ITS_LAST_WORD } from "./sameWords";
+
 /**
  * Reads one ingredient line ("2 dl mjölk", "1 1/2 tsp salt") the way the
  * server does (backend/src/services/ingredientParser.ts), so the recipe draws
@@ -30,11 +33,12 @@ unit("förp", "förpackning", "förpackningar");
 unit("paket");
 unit("klyfta", "klyftor");
 unit("skiva", "skivor");
-unit("knippe");
+unit("knippe", "knippen");
+unit("nypa", "nypor");
 unit("kruka", "krukor");
 unit("cup", "cups");
-unit("tbsp", "tablespoon", "tablespoons");
-unit("tsp", "teaspoon", "teaspoons");
+unit("tbsp", "tbsps", "tablespoon", "tablespoons");
+unit("tsp", "tsps", "teaspoon", "teaspoons");
 unit("oz", "ounce", "ounces");
 unit("lb", "lbs", "pound", "pounds");
 unit("clove", "cloves");
@@ -43,7 +47,7 @@ unit("tin", "tins");
 unit("package", "packages", "pkg");
 unit("bunch", "bunches");
 unit("slice", "slices");
-unit("pinch");
+unit("pinch", "pinches");
 unit("dash");
 unit("pint", "pints");
 unit("quart", "quarts");
@@ -91,7 +95,7 @@ const FINE = [...NICE, [0.125, "⅛"], [0.375, "⅜"], [0.625, "⅝"], [0.875, "
 const IN_TENTHS = new Set(["dl", "oz", "lb"]);
 const WEIGHED = new Set(["g", "ml", "kg", "l", "cl"]);
 
-const PLURAL: Record<string, string> = { klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
+const PLURAL: Record<string, string> = { nypa: "nypor", pinch: "pinches", klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
 
 /** How finely a scale or a measuring jug is read: never more than 5 % from the real amount. */
 function weighed(q: number, unitName: string): number {
@@ -103,6 +107,9 @@ function weighed(q: number, unitName: string): number {
 
 const nearest = (part: number, all: readonly (readonly [number, string])[]) =>
   all.reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
+
+/** 1.2 in English, 1,2 in Swedish. */
+const decimal = (n: number, lang = currentLang()) => (lang === "sv" ? String(n).replace(".", ",") : String(n));
 
 /** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down, and a plain fraction only when it is within 5 %. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
@@ -117,7 +124,7 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
   let shown: string;
   if (u && WEIGHED.has(u)) {
     value = weighed(q, u);
-    shown = String(value);
+    shown = decimal(value);
   } else {
     const whole = Math.floor(q);
     const part = q - whole;
@@ -128,10 +135,10 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
     shown = `${Math.floor(value) || ""}${sign}`;
     if (!plain && u && IN_TENTHS.has(u) && value !== q) {
       value = Number(q.toFixed(q >= 1 ? 1 : 2));
-      shown = String(value);
+      shown = decimal(value);
     }
   }
-  if (value === 0) return "a little";
+  if (value === 0) return texts().recipe.aLittle;
   return u ? `${shown}\u00a0${value > 1 ? (PLURAL[u] ?? u) : u}` : shown;
 }
 
@@ -165,8 +172,11 @@ export function needsMore(had: Amount[], need: Amount[]): boolean {
 const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 
 /** One line for the editor, from what is stored. */
-export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }) =>
-  [i.quantity === null ? null : String(Math.round(i.quantity * 1000) / 1000), i.unit, i.name].filter(Boolean).join(" ");
+export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }, lang = currentLang()) =>
+  [i.quantity === null ? null : decimal(Math.round(i.quantity * 1000) / 1000, lang), i.unit, i.name].filter(Boolean).join(" ");
+
+/** The same line whichever language its decimals were written in. */
+const sameLine = (line: string) => line.trim().replace(/^(\d+),(?=\d)/, "$1.");
 
 /**
  * The editor's lines, read back. A recipe's own units ("stor burk") are not in
@@ -175,12 +185,13 @@ export const lineOf = (i: { quantity: number | null; unit: string | null; name: 
  */
 export function readLines(lines: string[], stored: { raw_text: string; quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
   const before = new Map<string, typeof stored>();
-  for (const i of stored) before.set(lineOf(i).trim(), [...(before.get(lineOf(i).trim()) ?? []), i]);
-  const own = stored.flatMap(({ unit: u }) => (u && !Object.hasOwn(UNITS, u.toLowerCase()) ? [u] : [])).sort((a, b) => b.length - a.length);
+  for (const i of stored) before.set(sameLine(lineOf(i)), [...(before.get(sameLine(lineOf(i))) ?? []), i]);
+  // "Nypa salt" has no number, so a unit from the table isn't seen in it either.
+  const own = stored.flatMap(({ unit: u, quantity }) => (u && (quantity === null || !Object.hasOwn(UNITS, u.toLowerCase())) ? [u] : [])).sort((a, b) => b.length - a.length);
   return lines.map((line) => {
     const read = parseLine(line);
     // Two lines can read the same and have been written differently: each takes its own.
-    const alike = before.get(line.trim());
+    const alike = before.get(sameLine(line));
     const same = alike && alike.length > 1 ? alike.shift() : alike?.[0];
     // Older recipes can hold a longer original than the server now takes.
     if (same) return { rawText: same.raw_text && same.raw_text.length <= 500 ? same.raw_text : read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
@@ -198,19 +209,25 @@ export const stem = (name: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Whether what someone typed or marked ("lax", "gul lök") covers an ingredient ("laxfilé"). */
+/** Whether what someone typed ("lax", "gul lök") covers an ingredient ("laxfilé"), in either language. */
 export function sameFood(have: string, ingredient: string): boolean {
-  const a = singular(stem(have));
-  const b = stem(ingredient);
-  return a.length > 1 && b.split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(a));
+  const typed = allNames(stem(have)).map(singular).filter((word) => word.length > 1);
+  return allNames(stem(ingredient)).some((name) =>
+    name.split(" ").some((_, i, words) => typed.some((word) => words.slice(i).join(" ").startsWith(word))),
+  );
 }
 
-/** Whether a mark in the pantry is this ingredient: "lök" covers "gul lök", but "ris" not "riskakor". */
+/** Whether a mark in the pantry is this ingredient: "lök" covers "gul lök" and "yellow onion", but "ris" not "riskakor". */
 export function isMarked(mark: string, ingredient: string): boolean {
   const a = singular(stem(mark));
-  const words = stem(ingredient).split(" ");
-  return a.length > 1 && words.some((_, i) => singular(words.slice(i).join(" ")) === a);
+  if (a.length < 2) return false;
+  const names = allNames(stem(ingredient));
+  return names.includes(stem(mark)) || names.some((name) => {
+    const words = NOT_ITS_LAST_WORD.test(name) ? [name] : name.split(" ");
+    return words.some((_, i) => singular(words.slice(i).join(" ")) === a);
+  });
 }
 
+/** "Peppar" and "pepper" have no ending to take off, and are not always the same food. */
 const singular = (word: string) =>
-  word.length > 5 ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;
+  word.length > 5 && !/pepp[ae]r$/.test(word) ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;

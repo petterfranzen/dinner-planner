@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import { say } from "../messages.js";
 
 /**
  * Hash the value before comparing so timingSafeEqual never sees inputs of
@@ -25,7 +26,7 @@ export function createTokenGate(token: string | undefined) {
     const match = /^Bearer\s+(.+)$/i.exec((req.get("authorization") ?? "").trim());
     const provided = match ? match[1] : "";
     if (!timingSafeEqual(digest(provided), expected)) {
-      res.status(401).json({ error: "Unauthorized" });
+      res.status(401).json({ error: say("Unauthorized") });
       return;
     }
     next();

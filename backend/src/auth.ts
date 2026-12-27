@@ -6,6 +6,7 @@ import { db } from "./db.js";
 import { dataOwnerOf, deleteAccount, removeEmptyHouseholds } from "./household.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { COOKIE_OPTIONS, DISPLAY_NAME_MAX, deleteExpiredSessions, endSession, plainName, readCookie, sessionUser, startSession } from "./session.js";
+import { say } from "./messages.js";
 
 // ---- configuration ----
 
@@ -374,14 +375,14 @@ export function authRouter(config: LoginConfig | null): Router {
   router.get("/api/auth/me", (req, res) => {
     const user = sessionUser(req, res);
     if (user) res.json(user);
-    else res.status(401).json({ error: "Not signed in" });
+    else res.status(401).json({ error: say("Not signed in") });
   });
 
   // "Delete my account": everything a user owns, sessions included, references
   // the user row with ON DELETE CASCADE. What they share stays with the others.
   router.delete("/api/auth/account", (req, res) => {
     const user = sessionUser(req, res);
-    if (!user) return res.status(401).json({ error: "Not signed in" });
+    if (!user) return res.status(401).json({ error: say("Not signed in") });
     deleteAccount(user.id);
     endSession(req, res);
     res.json({ ok: true });

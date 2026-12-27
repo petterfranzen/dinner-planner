@@ -1,5 +1,6 @@
 import { Loose } from "../plate/Loose";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTexts } from "../i18n";
 import { loadRecipe } from "../kitchen/recipes";
 import { startTimer, stopTimer, useTimers } from "../kitchen/timers";
 import { useKitchen } from "../kitchen/useKitchen";
@@ -14,6 +15,7 @@ import { Timed } from "./RecipeScreen";
 
 /** One step at a time, readable from across the worktop, with targets for an elbow. */
 export function CookScreen({ id }: { id: number }) {
+  const t = useTexts();
   const { details, dish } = useKitchen();
   const recipe = details[id];
   const [step, setStep] = useState(() => Math.max(0, Math.floor(Number(new URLSearchParams(location.search).get("step"))) - 1 || 0));
@@ -67,7 +69,7 @@ export function CookScreen({ id }: { id: number }) {
   return (
     <main className="cook" data-ground={groundOf(plate)}>
       <header className="cook-bar">
-        <button className="round" aria-label="Stop cooking" onClick={leave}>
+        <button className="round" aria-label={t.cook.stop} onClick={leave}>
           <Icon name="close" />
         </button>
         <ol className="cook-progress" aria-hidden="true">
@@ -76,7 +78,7 @@ export function CookScreen({ id }: { id: number }) {
           ))}
         </ol>
         <button className="btn soft" onClick={() => setList(true)}>
-          <Icon name="list" size={20} /> All <span className="hidden">ingredients</span>
+          <Icon name="list" size={20} /> {t.cook.all((text) => <span className="hidden">{text}</span>)}
         </button>
       </header>
 
@@ -85,29 +87,29 @@ export function CookScreen({ id }: { id: number }) {
           <Loose foods={plate.foods ?? []} places={8} />
           <DishArt dish={plate} />
           <h1 ref={heading} tabIndex={-1}>
-            Dinner is ready
+            {t.cook.ready}
           </h1>
           <p lang={lang}>{recipe.title}</p>
         </section>
       ) : (
         <section className="cook-step">
           <h1 ref={heading} tabIndex={-1}>
-            Step {step + 1} <span>of {steps.length}</span>
+            {t.cook.step(step + 1, steps.length, (text) => <span>{text}</span>)}
           </h1>
           <p className="cook-text" lang={lang} data-long={text.length > 130 || undefined}>
             <Timed text={text} />
           </p>
           {findTimes(text).map((time) => {
             const key = `${id}:${step}:${time.start}`;
-            const running = timers.some((t) => t.id === key);
+            const running = timers.some((timer) => timer.id === key);
             return running ? null : (
               <button key={key} className="btn timer-btn" onClick={() => startTimer({ id: key, recipe: id, title: recipe.title, servings, step, endsAt: Date.now() + time.seconds * 1000 })}>
-                <Icon name="timer" /> Start {inWords(time.seconds)}
+                <Icon name="timer" /> {t.cook.start(inWords(time.seconds))}
               </button>
             );
           })}
           {foods.length > 0 && (
-            <ul className="cook-foods" aria-label="For this step" lang={lang}>
+            <ul className="cook-foods" aria-label={t.cook.forStep} lang={lang}>
               {foods.map((food) => (
                 <li key={food.id}>
                   <strong>{amount(food)}</strong> <span>{food.name}</span>
@@ -119,17 +121,17 @@ export function CookScreen({ id }: { id: number }) {
       )}
 
       {timers.length > 0 && (
-        <ul className="cook-timers" aria-label="Timers">
+        <ul className="cook-timers" aria-label={t.cook.timers}>
           {timers.map((timer) => {
             const left = (timer.endsAt - now) / 1000;
             const other = timer.recipe !== id;
-            const name = `${other ? `${timer.title}, ` : ""}step ${timer.step + 1}`;
+            const name = t.cook.timerFor(other ? timer.title : null, timer.step + 1);
             return (
               <li key={timer.id} data-over={left <= 0 || undefined}>
                 <button onClick={() => (other ? go(`/recipes/${timer.recipe}/cook?for=${timer.servings}&step=${timer.step + 1}`) : setStep(timer.step))}>
-                  <strong>{left <= 0 ? "Time's up" : clock(left)}</strong> {name}
+                  <strong>{left <= 0 ? t.timers.over : clock(left)}</strong> {name}
                 </button>
-                <button className="round" aria-label={`Stop the timer for ${name}`} onClick={() => stopTimer(timer.id)}>
+                <button className="round" aria-label={t.cook.stopTimer(name)} onClick={() => stopTimer(timer.id)}>
                   <Icon name="close" size={20} />
                 </button>
               </li>
@@ -138,22 +140,22 @@ export function CookScreen({ id }: { id: number }) {
         </ul>
       )}
 
-      <nav className="cook-nav" aria-label="Steps">
-        <button aria-label="Previous step" disabled={step === 0} onClick={() => setStep(step - 1)}>
+      <nav className="cook-nav" aria-label={t.cook.steps}>
+        <button aria-label={t.cook.previous} disabled={step === 0} onClick={() => setStep(step - 1)}>
           <Icon name="left" size={32} />
         </button>
         <button className="cook-next" data-finished={finished || undefined} onClick={() => (finished ? go("/") : setStep(step + 1))}>
-          {finished ? "Back to the week" : step === steps.length - 1 ? "Done" : "Next"}
+          {finished ? t.cook.toWeek : step === steps.length - 1 ? t.cook.done : t.cook.next}
           <Icon name={finished || step === steps.length - 1 ? "check" : "right"} size={28} />
         </button>
       </nav>
-      <p className="cook-awake">{awake ? "The screen stays on while you cook" : "\u00a0"}</p>
+      <p className="cook-awake">{awake ? t.cook.awake : "\u00a0"}</p>
 
       {list && (
-        <Sheet label="Ingredients" onClose={() => setList(false)}>
+        <Sheet label={t.recipe.ingredients} onClose={() => setList(false)}>
           <header className="sheet-head">
-            <h2>Ingredients</h2>
-            <p className="quiet">For {servings}</p>
+            <h2>{t.recipe.ingredients}</h2>
+            <p className="quiet">{t.recipes.serves(servings)}</p>
           </header>
           <ul className="amounts" lang={lang}>
             {recipe.ingredients.map((i) => (

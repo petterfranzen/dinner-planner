@@ -9,6 +9,7 @@ import {
   revokeInvite,
 } from "../household.js";
 import { isPlainObject } from "../requestBody.js";
+import { say } from "../messages.js";
 
 export const householdRouter = Router();
 
@@ -18,7 +19,7 @@ const forUser =
   (req: Request, res: Response): void => {
     if (!req.user) {
       // Login off, or the API_TOKEN bearer: there is nobody to share with.
-      res.status(404).json({ error: "Households need a login." });
+      res.status(404).json({ error: say("Households need a login.") });
       return;
     }
     try {
@@ -45,7 +46,7 @@ householdRouter.post("/invites", forUser((userId, _req, res) => res.status(201).
 householdRouter.delete(
   "/invites/:id",
   forUser((userId, req, res) => {
-    if (!revokeInvite(userId, Number(req.params.id))) throw new HouseholdError(404, "Invitation not found");
+    if (!revokeInvite(userId, Number(req.params.id))) throw new HouseholdError(404, say("Invitation not found"));
     res.status(204).send();
   }),
 );
