@@ -22,6 +22,25 @@ test("raw ingredients are found in Swedish and English names", () => {
   expect(looseFrom(["gul lök", "chopped tomatoes", "salt"])).toEqual(["onion", "tomato", "tomatowedge"]);
 });
 
+test("part of a word doesn't draw another ingredient", () => {
+  const cases: [string[], string[]][] = [
+    [["citrongräs", "2 stjälkar citrongräs", "lemongrass", "lemon grass", "citronpeppar"], []],
+    [["citron", "citronsaft", "lemon juice"], ["lemonhalf", "lemon"]],
+    [["purjolök", "purjo", "leeks"], ["leek"]],
+    [["gräslök"], []],
+    [["gul lök", "schalottenlök"], ["onion"]],
+    [["paprikakrydda", "paprikapulver", "rökt paprika", "rökt paprikapulver", "smoked paprika"], []],
+    [["paprika", "röd paprika", "red pepper"], ["pepperstrip"]],
+  ];
+  for (const [names, drawn] of cases) for (const name of names) expect(looseFrom([name]), name).toEqual(drawn);
+});
+
+test("an egg is drawn for ägg, and only for eggs", () => {
+  for (const name of ["ägg", "Ägg", "3 ägg", "kokta ägg", "äggula", "eggs"]) expect(looseFrom([name]), name).toEqual(["egg"]);
+  for (const name of ["äggnudlar", "egg noodles"]) expect(looseFrom([name]), name).toEqual(["noodles"]);
+  for (const name of ["skägg", "eggplant"]) expect(looseFrom([name]), name).not.toContain("egg");
+});
+
 test("a tartare is no pie, and cottage pie has mash on top", () => {
   for (const title of ["Steak tartare", "Laxtartar", "Starter salad"]) expect(readServing(title, ["beef", "egg yolk"]).base, title).not.toBe("pie");
   for (const title of ["Citrontarte", "Lemon tart", "Tomato tarts", "Västerbottenpaj", "Apple pie"]) expect(readServing(title, ["citron", "tomat"]).base, title).toBe("pie");
