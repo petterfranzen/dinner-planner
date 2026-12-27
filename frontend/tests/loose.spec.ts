@@ -172,3 +172,13 @@ test("ingredients follow a change to dark mode, where the ink has a light edge",
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(src).toContain("url(%23edged)");
 });
+
+test("the row at the end of a recipe keeps off the plate that stays beside it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/recipes/1");
+  await expect(page.locator(".bench")).toBeAttached();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator(".bench [data-arrived]").first()).toBeInViewport();
+  const [row, plate] = await Promise.all([page.locator(".bench").boundingBox(), page.locator(".recipe-hero").boundingBox()]);
+  expect(row!.x).toBeGreaterThanOrEqual(plate!.x + plate!.width);
+});
