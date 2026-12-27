@@ -1,23 +1,20 @@
 import { useState } from "react";
 import { Bench, Loose } from "../plate/Loose";
+import { useTexts } from "../i18n";
 import { useKitchen } from "../kitchen/useKitchen";
 import { coverage } from "../lib/ideas";
 import { findRecipes } from "../lib/search";
-import { count, langOf } from "../lib/text";
+import { langOf } from "../lib/text";
 import { DishArt, Icon, Link } from "../ui/bits";
 import { sizeOf } from "../ui/title";
 
-const FILTERS = [
-  ["all", "All"],
-  ["quick", "Quick"],
-  ["home", "Mostly at home"],
-  ["lately", "Not lately"],
-] as const;
+const FILTERS = ["all", "quick", "home", "lately"] as const;
 const AROUND = ["morot", "citron", "tomat", "champinjon", "rödlök", "basilika"];
-type Filter = (typeof FILTERS)[number][0];
+type Filter = (typeof FILTERS)[number];
 
 /** Every recipe served: the plate first, then its name. */
 export function RecipesScreen() {
+  const t = useTexts();
   const kitchen = useKitchen();
   const { recipes, details, pantry, lastCooked, minutes, dish } = kitchen;
   const [query, setQuery] = useState("");
@@ -27,7 +24,7 @@ export function RecipesScreen() {
     ? findRecipes(query, recipes ?? [], details)
     : (recipes ?? []).map((recipe) => {
         const time = minutes(recipe.id);
-        return { recipe, reason: time ? `About ${time}\u00a0min` : `For ${recipe.servings}` };
+        return { recipe, reason: time ? t.week.about(time) : t.recipes.serves(recipe.servings) };
       });
   const share = (id: number) => {
     const { needed, found } = coverage(details[id], pantry);
@@ -47,13 +44,13 @@ export function RecipesScreen() {
     return (
       <main className="recipes">
         <header className="page-head">
-          <h1>Recipes</h1>
-          <p className="quiet">Yours will be here. Paste one you already cook, or start with a few of ours.</p>
+          <h1>{t.recipes.title}</h1>
+          <p className="quiet">{t.recipes.emptyLead}</p>
           <Link className="btn" to="/add">
-            <Icon name="plus" size={20} /> Add a recipe
+            <Icon name="plus" size={20} /> {t.recipes.add}
           </Link>
           <Link className="btn soft" to="/add/ours">
-            Pick starter recipes
+            {t.recipes.pickOurs}
           </Link>
         </header>
         <Bench from={4} />
@@ -64,27 +61,27 @@ export function RecipesScreen() {
   return (
     <main className="recipes">
       <header className="page-head">
-        <h1>Recipes</h1>
+        <h1>{t.recipes.title}</h1>
         <label className="search">
           <Icon name="search" size={20} />
           <input
             type="search"
-            aria-label="Search by name, or list what you have at home"
-            placeholder="Dish or food"
+            aria-label={t.recipes.search}
+            placeholder={t.pick.searchHint}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <div className="filters" role="group" aria-label="Show">
-          {FILTERS.map(([id, label]) => (
+        <div className="filters" role="group" aria-label={t.recipes.show}>
+          {FILTERS.map((id) => (
             <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-              {label}
+              {t.recipes.filters[id]}
             </button>
           ))}
         </div>
       </header>
       <p className="hidden" role="status">
-        {recipes ? count(shown.length, "recipe") : "Loading recipes"}
+        {recipes ? t.count.recipes(shown.length) : t.recipes.loading}
       </p>
       <ul className="menu">
         {shown.map(({ recipe, reason }) => {
@@ -97,7 +94,7 @@ export function RecipesScreen() {
                 <strong lang={langOf(recipe.title)} data-size={sizeOf(recipe.title)}>
                   {recipe.title}
                 </strong>
-                <small>{filter === "home" && !query ? `${found.length} of ${needed} at home` : reason}</small>
+                <small>{filter === "home" && !query ? t.recipes.home(found.length, needed) : reason}</small>
               </Link>
             </li>
           );
@@ -106,7 +103,7 @@ export function RecipesScreen() {
       {recipes && shown.length === 0 && (
         <div className="none">
           <Loose foods={AROUND} places={6} />
-          <p>Nothing matches.</p>
+          <p>{t.recipes.noMatch}</p>
           <button
             className="text-btn"
             onClick={() => {
@@ -114,7 +111,7 @@ export function RecipesScreen() {
               setFilter("all");
             }}
           >
-            Show all recipes
+            {t.recipes.showAll}
           </button>
         </div>
       )}

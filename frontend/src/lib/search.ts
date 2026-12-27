@@ -1,5 +1,5 @@
 import type { Recipe, RecipeWithIngredients } from "../types";
-import { count } from "./text";
+import { texts } from "../i18n";
 import { sameFood } from "./ingredients";
 
 /**
@@ -7,6 +7,7 @@ import { sameFood } from "./ingredients";
  * what uses the most of what is lying in the fridge.
  */
 export function findRecipes(query: string, recipes: Recipe[], details: Record<number, RecipeWithIngredients>) {
+  const t = texts();
   const text = query.trim().toLowerCase();
   const foods = text.split(/\s*(?:,|\boch\b|\band\b)\s*/).filter((food) => food.length > 1);
   return recipes
@@ -16,7 +17,7 @@ export function findRecipes(query: string, recipes: Recipe[], details: Record<nu
       const named = recipe.title.toLowerCase().includes(text);
       if (!named && used.length === 0) return [];
       const others = ingredients.length - used.length;
-      const reason = foods.length > 1 ? `Uses ${used.join(", ")}` : named && ingredients.length ? count(ingredients.length, "ingredient") : `Uses ${used[0] ?? text}`;
+      const reason = foods.length > 1 ? t.recipes.uses(used.join(", ")) : named && ingredients.length ? t.count.ingredients(ingredients.length) : t.recipes.uses(used[0] ?? text);
       return [{ recipe, reason, score: (named ? 10 : 0) + used.length - others / 100 }];
     })
     .sort((a, b) => b.score - a.score);

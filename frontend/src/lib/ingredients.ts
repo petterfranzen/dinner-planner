@@ -1,3 +1,5 @@
+import { currentLang, texts } from "../i18n";
+
 /**
  * Reads one ingredient line ("2 dl mjölk", "1 1/2 tsp salt") the way the
  * server does (backend/src/services/ingredientParser.ts), so the recipe draws
@@ -104,6 +106,9 @@ function weighed(q: number, unitName: string): number {
 const nearest = (part: number, all: readonly (readonly [number, string])[]) =>
   all.reduce((a, b) => (Math.abs(b[0] - part) < Math.abs(a[0] - part) ? b : a));
 
+/** 1.2 in English, 1,2 in Swedish. */
+const decimal = (n: number) => (currentLang() === "sv" ? String(n).replace(".", ",") : String(n));
+
 /** An amount as a cook would write it: 1½ dl, 450 g, 1.2 kg. Always the nearest one, up or down, and a plain fraction only when it is within 5 %. */
 export function formatAmount(quantity: number | null, unitName: string | null): string {
   if (quantity === null) return "";
@@ -117,7 +122,7 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
   let shown: string;
   if (u && WEIGHED.has(u)) {
     value = weighed(q, u);
-    shown = String(value);
+    shown = decimal(value);
   } else {
     const whole = Math.floor(q);
     const part = q - whole;
@@ -128,10 +133,10 @@ export function formatAmount(quantity: number | null, unitName: string | null): 
     shown = `${Math.floor(value) || ""}${sign}`;
     if (!plain && u && IN_TENTHS.has(u) && value !== q) {
       value = Number(q.toFixed(q >= 1 ? 1 : 2));
-      shown = String(value);
+      shown = decimal(value);
     }
   }
-  if (value === 0) return "a little";
+  if (value === 0) return texts().recipe.aLittle;
   return u ? `${shown}\u00a0${value > 1 ? (PLURAL[u] ?? u) : u}` : shown;
 }
 
@@ -166,7 +171,10 @@ const isExact = (q: number) => Math.abs(q * 100 - Math.round(q * 100)) < 1e-6;
 
 /** One line for the editor, from what is stored. */
 export const lineOf = (i: { quantity: number | null; unit: string | null; name: string }) =>
-  [i.quantity === null ? null : String(Math.round(i.quantity * 1000) / 1000), i.unit, i.name].filter(Boolean).join(" ");
+  [i.quantity === null ? null : decimal(Math.round(i.quantity * 1000) / 1000), i.unit, i.name].filter(Boolean).join(" ");
+
+/** The same line whichever language its decimals were written in. */
+const sameLine = (line: string) => line.trim().replace(/^(\d+),(?=\d)/, "$1.");
 
 /**
  * The editor's lines, read back. A recipe's own units ("stor burk") are not in
@@ -175,12 +183,12 @@ export const lineOf = (i: { quantity: number | null; unit: string | null; name: 
  */
 export function readLines(lines: string[], stored: { raw_text: string; quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
   const before = new Map<string, typeof stored>();
-  for (const i of stored) before.set(lineOf(i).trim(), [...(before.get(lineOf(i).trim()) ?? []), i]);
+  for (const i of stored) before.set(sameLine(lineOf(i)), [...(before.get(sameLine(lineOf(i))) ?? []), i]);
   const own = stored.flatMap(({ unit: u }) => (u && !Object.hasOwn(UNITS, u.toLowerCase()) ? [u] : [])).sort((a, b) => b.length - a.length);
   return lines.map((line) => {
     const read = parseLine(line);
     // Two lines can read the same and have been written differently: each takes its own.
-    const alike = before.get(line.trim());
+    const alike = before.get(sameLine(line));
     const same = alike && alike.length > 1 ? alike.shift() : alike?.[0];
     // Older recipes can hold a longer original than the server now takes.
     if (same) return { rawText: same.raw_text && same.raw_text.length <= 500 ? same.raw_text : read.rawText, quantity: same.quantity, unit: same.unit, name: same.name };
