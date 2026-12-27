@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { safely } from "./storage";
 
 /**
  * Small things kept in this browser: what is ticked, drafts and copies for when
@@ -68,7 +69,9 @@ export function shutStore(): void {
 export function clearScope(): void {
   shut = true;
   const mine = `${PREFIX}${scope}:`;
-  for (const key of Object.keys(localStorage)) if (key.startsWith(mine)) localStorage.removeItem(key);
+  safely(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(mine)) localStorage.removeItem(key);
+  }, undefined);
   cache.clear();
   listeners.forEach((listener) => listener());
 }
@@ -79,7 +82,9 @@ const OWN = /^(?:draft:|timers|welcomed)/;
 /** After moving to another household: the copies here are of the one before. */
 export function forgetCopies(): void {
   const mine = `${PREFIX}${scope}:`;
-  for (const key of Object.keys(localStorage)) if (key.startsWith(mine) && !OWN.test(key.slice(mine.length))) localStorage.removeItem(key);
+  safely(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(mine) && !OWN.test(key.slice(mine.length))) localStorage.removeItem(key);
+  }, undefined);
   for (const id of [...cache.keys()]) if (!OWN.test(id.slice(mine.length))) cache.delete(id);
   listeners.forEach((listener) => listener());
 }
