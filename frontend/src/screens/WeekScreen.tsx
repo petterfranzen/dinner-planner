@@ -10,6 +10,7 @@ import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Stepper } from "../ui/bits";
 import { OutArt } from "../ui/OutArt";
 import { useCarry } from "../ui/useCarry";
+import { autoRetryDelay } from "../lib/retry";
 import { useThisWeek, useWeekOnShow } from "../ui/useWeekNow";
 import { useWide } from "../ui/useWide";
 import { Others } from "./Others";
@@ -26,6 +27,8 @@ export function WeekScreen() {
   const [open, setOpen] = useState<Open>(null);
   const [shuffles, setShuffles] = useState<Record<number, number>>({});
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [waiting, setWaiting] = useState(false);
   const wide = useWide();
   const entries = useWeek(week);
   const kitchen = useKitchen();
@@ -33,10 +36,30 @@ export function WeekScreen() {
   const today = isThisWeek ? todayIndex() : week < thisWeek ? 7 : -1;
 
   useEffect(() => {
+    let stopped = false;
+    let retried = false;
+    let timer: number | undefined;
+    setWaiting(false);
     const load = () =>
       loadWeek(week).then(
-        () => setFailed(false),
-        () => setFailed(true),
+        () => {
+          if (stopped) return;
+          setFailed(false);
+          setWaiting(false);
+        },
+        (error) => {
+          if (stopped) return;
+          setFailed(true);
+          // Asked once already by itself: leave it to the person now.
+          if (retried) return setWaiting(false);
+          const wait = autoRetryDelay(error);
+          if (wait === null) return setWaiting(false);
+          retried = true;
+          setWaiting(true);
+          timer = window.setTimeout(() => {
+            if (!stopped) void load();
+          }, wait);
+        },
       );
     const look = () => document.visibilityState === "visible" && void load();
     void load();
@@ -44,10 +67,12 @@ export function WeekScreen() {
     document.addEventListener("visibilitychange", look);
     window.addEventListener("online", load);
     return () => {
+      stopped = true;
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("online", load);
     };
-  }, [week]);
+  }, [week, tries]);
 
   // A sheet left open on Sunday is about a day that is now last week.
   useEffect(() => setOpen(null), [thisWeek]);
@@ -141,7 +166,7 @@ export function WeekScreen() {
       {!isThisWeek && <h1 className="hidden">{t.week.weekOf(dayAndMonth(week))}</h1>}
       {failed && !entries && (
         <p className="notice" role="alert">
-          {t.week.failed} <button onClick={() => loadWeek(week).then(() => setFailed(false), () => {})}>{t.common.tryAgain}</button>
+          {t.week.failed} {!waiting && <button onClick={() => setTries(tries + 1)}>{t.common.tryAgain}</button>}
         </p>
       )}
       {isThisWeek && entries && (

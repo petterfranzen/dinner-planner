@@ -4,6 +4,7 @@ import { Bench, Loose } from "../plate/Loose";
 import { texts, useTexts } from "../i18n";
 import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
 import { go } from "../lib/router";
+import { useStored } from "../lib/store";
 import { headingOf, recipeSource } from "../pastedPage";
 import { Icon, Link } from "../ui/bits";
 
@@ -15,7 +16,8 @@ const AROUND = ["tomat", "citron", "basilika", "vitlök", "morot", "paneer"];
 export function AddScreen() {
   const t = useTexts();
   const say = t.add;
-  const [text, setText] = useState("");
+  // Kept on the device, so a switch to another tab and back does not empty the box.
+  const [text, setText] = useStored("add:paste", "");
   const [heading, setHeading] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,8 @@ export function AddScreen() {
         const source = recipeSource(text);
         keepDraft(null, fromPage(await api.draftRecipe({ text: source }), heading, source !== text));
       }
+      // The text has served its purpose; a failed read keeps it, this one does not.
+      setText(null);
       go("/add/check");
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;

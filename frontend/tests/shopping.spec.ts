@@ -203,3 +203,43 @@ test("a tap that is still on its way when the person joins doesn't land in the n
   await expect(page.getByText("Hemligt")).toHaveCount(0);
   expect(server.shop.items).toEqual([]);
 });
+
+test("copying the list works with no clipboard, by hand", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { get: () => undefined }));
+  await page.goto("/shopping");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "Copy as text", exact: true }).click();
+  await expect(page.getByText(/Select the text below and copy it by hand/)).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Copy as text" });
+  await expect(box).toBeVisible();
+  await expect(box).toHaveValue(/potatis/i);
+});
+
+test("a shopping list held at 503 is asked again by itself, then offered Try again", async ({ page, server }) => {
+  server.answers["GET /api/shopping-list"] = { status: 503, headers: { "Retry-After": "2" }, json: { error: "Busy" } };
+  await page.goto("/shopping");
+  await expect(page.getByRole("alert")).toContainText("The list couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  delete server.answers["GET /api/shopping-list"];
+  await page.clock.fastForward(2000);
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toBeVisible();
+});
+
+test("a shopping list still busy after its own retry offers Try again", async ({ page, server }) => {
+  server.answers["GET /api/shopping-list"] = { status: 503, headers: { "Retry-After": "2" }, json: { error: "Busy" } };
+  await page.goto("/shopping");
+  await expect(page.getByRole("alert")).toContainText("The list couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.clock.fastForward(2000);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("a wait that is dropped does not keep Try again hidden here", async ({ page, server }) => {
+  server.answers["GET /api/shopping-list"] = { status: 503, headers: { "Retry-After": "9" }, json: { error: "Busy" } };
+  await page.goto("/shopping");
+  await expect(page.getByRole("alert")).toContainText("The list couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  server.answers["GET /api/shopping-list"] = { status: 500, json: { error: "No" } };
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});

@@ -363,6 +363,7 @@ export const en = {
     send: "Send it as a message",
     copied: "Copied. Paste it anywhere.",
     cantCopy: "Copying isn’t allowed here.",
+    copyByHand: "Copying isn’t allowed here. Select the text below and copy it by hand.",
     copy: "Copy as text",
     asText: "Download as a text file",
     asTable: "Download as a table (CSV)",

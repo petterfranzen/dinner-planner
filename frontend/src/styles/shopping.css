@@ -65,3 +65,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
   .empty .loose [data-place="5"] { --w: 6rem; left: 5%; bottom: 5rem; }
   .empty .loose [data-place="6"] { --w: 6rem; right: 5%; bottom: 6rem; --turn: 24deg; }
 }
+
+/* The list put in a box to copy by hand, where there is no clipboard. */
+.by-hand { padding: 0 var(--edge) 1rem; }
+.copy-text { width: 100%; min-height: 8rem; margin-top: 0.5rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--card); color: var(--ink); font: inherit; white-space: pre-wrap; resize: vertical; }

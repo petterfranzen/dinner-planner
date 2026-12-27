@@ -209,3 +209,51 @@ test.describe("less motion", () => {
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
   });
 });
+
+test("a day's title button is a thumb high on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: /^Friday: Mormor/ });
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+});
+
+test("the add screen's paste box keeps its text across a tab switch", async ({ page }) => {
+  await page.goto("/add");
+  await page.locator("#paste").fill("Pannkakor\n3 dl mjöl\n6 dl mjölk");
+  await page.goto("/recipes");
+  await page.goto("/add");
+  await expect(page.locator("#paste")).toHaveValue("Pannkakor\n3 dl mjöl\n6 dl mjölk");
+});
+
+test("a week held at 503 is asked again by itself, then offered Try again", async ({ page, server }) => {
+  server.answers["GET /api/meal-plan"] = { status: 503, headers: { "Retry-After": "3" }, json: { error: "Busy" } };
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The week couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  // The server is answering again by the time the app asks on its own.
+  delete server.answers["GET /api/meal-plan"];
+  await page.clock.fastForward(3000);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
+});
+
+test("a week still busy after its own retry offers Try again", async ({ page, server }) => {
+  server.answers["GET /api/meal-plan"] = { status: 503, headers: { "Retry-After": "2" }, json: { error: "Busy" } };
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The week couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await page.clock.fastForward(2000);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("a wait that is dropped does not keep Try again hidden", async ({ page, server }) => {
+  server.answers["GET /api/meal-plan"] = { status: 503, headers: { "Retry-After": "9" }, json: { error: "Busy" } };
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The week couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  // Another week fails at once, with no wait to sit out.
+  server.answers["GET /api/meal-plan"] = { status: 500, json: { error: "No" } };
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
