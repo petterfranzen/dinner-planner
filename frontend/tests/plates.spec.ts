@@ -67,12 +67,19 @@ test("without its main thing a dish gets its initial, not a nearly empty plate",
     ["Falafel", ["kikärtor", "persilja"], "meatball"],
     ["Pad thai", ["rice noodles", "prawns", "lime"], "shrimp"],
     ["Pannkakor med sylt", ["mjölk", "sylt"], "berry"],
-    ["Korv med mos", ["falukorv", "potatis"], "sausage"],
+    ["Korv med mos", ["falukorv", "potatis"], "falukorv"],
+    ["Korvstroganoff med ris", ["falukorv", "gul lök", "ris"], "falukorv"],
+    ["Sausage stroganoff with rice", ["cooked smoked sausage", "rice"], "falukorv"],
+    ["Prinskorv med mos", ["prinskorv", "potatismos"], "sausage"],
+    ["Sausage and mash", ["pork sausages", "potatoes"], "sausage"],
   ];
   for (const [title, foods, main] of drawn) {
     expect(plateFor({ title, foods }).initial, title).toBe(null);
     expect(readServing(title, foods).food, title).toContain(main);
   }
+  // One kind of sausage on the plate, and no pork chop for a pork sausage.
+  expect(readServing("Korv med mos", ["falukorv", "potatis"]).food).not.toContain("sausage");
+  expect(readServing("Sausage and mash", ["pork sausages", "potatoes"]).food).not.toContain("pork");
   expect(readServing("Pad thai", ["rice noodles"]).base).toBe("pasta");
 });
 

@@ -164,6 +164,13 @@ export const PIECES = {
     size: 34, pack: 0.95, max: 9,
     draw: (r) => `<rect x="-24" y="-9" width="48" height="18" rx="8" fill="#b8493a"/><rect x="-24" y="-9" width="48" height="13" rx="6.5" fill="${pick(r, ["#e07a63", "#e58a70"])}"/>`,
   },
+  // A thick sausage in slices: pink, with a thin red skin, and browned where it lay in the pan.
+  falukorv: {
+    size: 50, pack: 0.8, max: 6,
+    draw: (r) =>
+      path(blob(r, 30, 0.03, 10), "#a8382a", 'transform="translate(2 5)"') + path(blob(r, 30, 0.03, 10), "#c94f3a") + path(blob(r, 26.5, 0.04, 10), "#f3b39c") +
+      at(0, 0, r() * 360, line("M-15 -9Q-9 -17 1 -17M16 6Q12 15 3 17", "#b9683a", 5) + line("M-10 5Q-3 0 6 3M-3 -8L5 -9", "#d08a5c", 4.5)),
+  },
   bacon: {
     size: 40, pack: 0.8, max: 5, bundle: true,
     draw: () =>

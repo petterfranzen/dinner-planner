@@ -93,10 +93,12 @@ const FOOD: [RegExp, PieceName][] = [
   [/halloumi/, "halloumi"],
   [/tofu/, "tofu"],
   [/paneer/, "paneer"],
-  [/falukorv|korv|sausage|chorizo|prinskorv/, "sausage"],
+  // Falukorv is thick and served in slices; so are the dishes that are always made with it.
+  [/falukorv|korv ?stroganoff|sausage stroganoff|ugnskorv|(?:cooked smoked|falu) sausage/, "falukorv"],
+  [/korv|sausage|chorizo/, "sausage"],
   [/kotlett|\bchops?\b(?! suey)/, "chop"],
   [/bacon|pancetta|guanciale|sidfläsk|(?:rökt|stekt) fläsk|pork belly/, "bacon"],
-  [/fläsk|kassler|\bpork\b/, "pork"],
+  [/fläsk(?!korv)|kassler|\bpork\b(?! sausage)/, "pork"],
   [/biff|entrecote|rostbiff|steak|lamm|lamb/, "beef"],
   [/högrev|grytbit|nötkött|\bbeef\b/, "stewbeef"],
   [/aubergine|eggplant/, "aubergine"],
@@ -153,7 +155,7 @@ const QUIET = new Set<PieceName>(["yellowonion", "egg", "leek"]);
 /** Goes with something; when that something isn't known, these don't make a dinner by themselves. */
 const SIDES = new Set<PieceName>(["lingon", "berry", "cheese", "pea", "corn", "olive", "onion", "yellowonion", "leek", "rice", "mash", "wedge", "potato"]);
 /** What a dish is named after and built round: it gets the largest heap. */
-const MAINS = new Set<PieceName>(["meatball", "salmon", "shrimp", "whitefish", "drumstick", "chicken", "kebab", "mince", "halloumi", "tofu", "paneer", "sausage", "chop", "bacon", "pork", "beef", "stewbeef", "gnocchi"]);
+const MAINS = new Set<PieceName>(["meatball", "salmon", "shrimp", "whitefish", "drumstick", "chicken", "kebab", "mince", "halloumi", "tofu", "paneer", "sausage", "falukorv", "chop", "bacon", "pork", "beef", "stewbeef", "gnocchi"]);
 /** Dishes whose main thing there is no drawing of, though other words in the recipe would find one. */
 const UNDRAWN = /steak tartar|biff tartar|råbiff|^tartar|kåldolm|cabbage rolls?|blodpudding|black pudding|omelett|\bmac\b.*cheese|hot ?dog|varmkorv|korv med bröd|toad.in.the.hole|korv i pannkakssmet/;
 /** A jar of it; not the jam served with something. */
@@ -168,6 +170,7 @@ const GROUND_FOR: Partial<Record<PieceName, Ground[]>> = {
   chicken: ["pea", "mint"],
   drumstick: ["tomato", "sky"],
   sausage: ["butter", "mint"],
+  falukorv: ["butter", "mint"],
   bacon: ["sky", "pea"],
   beef: ["linen", "pea"],
   stewbeef: ["linen", "pea"],
@@ -243,8 +246,9 @@ export function readServing(title: string, ingredients: string[]): Serving {
   const name = title.toLowerCase();
   const list = ingredients.map((i) => i.toLowerCase());
   const all = [name, ...list].join(" | ");
-  const inTitle = foundIn(plainly(title));
   const inList = list.flatMap((i) => foundIn(plainly(i)).slice(0, 1));
+  // The title often just says "korv"; the ingredients know which.
+  const inTitle = foundIn(plainly(title)).map((p) => (p === "sausage" && inList.includes("falukorv") ? "falukorv" : p));
   const seen = [...new Set([...inTitle, ...inList])];
 
   const soup = /soppa|soup|ramen|\bpho\b|chowder|dal\b|buljong med/.test(name);
@@ -260,7 +264,7 @@ export function readServing(title: string, ingredients: string[]): Serving {
   const salad = /sallad|salad|bowl\b|poke/.test(name);
 
   // A piece in the title outranks any other; two kinds of the same thing are one.
-  const doubles: [PieceName, PieceName][] = [["mash", "potato"], ["wedge", "potato"], ["cherry", "tomato"], ["drumstick", "chicken"], ["lingon", "berry"], ["shaving", "cheese"], ["meatball", "beef"], ["meatball", "mince"], ["meatball", "chickpea"], ["kebab", "mince"], ["kebab", "beef"], ["beef", "stewbeef"], ["chop", "pork"], ["bacon", "pork"], ["chicken", "mince"]];
+  const doubles: [PieceName, PieceName][] = [["mash", "potato"], ["wedge", "potato"], ["cherry", "tomato"], ["drumstick", "chicken"], ["lingon", "berry"], ["shaving", "cheese"], ["falukorv", "sausage"], ["meatball", "beef"], ["meatball", "mince"], ["meatball", "chickpea"], ["kebab", "mince"], ["kebab", "beef"], ["beef", "stewbeef"], ["chop", "pork"], ["bacon", "pork"], ["chicken", "mince"]];
   const kept = seen.filter((p) => !doubles.some(([first, second]) => p === second && seen.includes(first)));
   let food = kept.filter((p) => !GARNISH.has(p) && (inTitle.includes(p) || !QUIET.has(p)));
   const garnish = kept.filter((p) => GARNISH.has(p));
