@@ -78,6 +78,10 @@ export function plateFor({ title, foods }: Dish): PlatePicture {
 
 /** What an ingredient looks like before it is cooked, for the ones that drift around a title. */
 const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
+  // Named after something they don't look like: nothing is drawn for these.
+  [/citrongräs|lemon ?grass|citronmeliss|lemon balm|citronpeppar|lemon pepper|gräslök/i],
+  [/paprika(?:pulver|krydda| powder)|(?:rökt|smoked|malen|ground|sweet|hot) paprika/i],
+  [/purjo|leek/i, "leek"],
   [/vitlök|garlic/i, "garlic"],
   [/salladslök|spring onion|scallion/i, "springonion"],
   [/rödlök|red onion/i, "redonion"],
@@ -89,7 +93,8 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/morot|morötter|carrot/i, "carrot"],
   [/chili|chilli|sambal|currypasta/i, "chilli"],
   [/aubergine|eggplant/i, "aubergine"],
-  [/\bägg|\beggs?\b/i, "egg"],
+  // Not \b before "ägg": it only knows a to z.
+  [/(?:^|\P{L})ägg(?!nudl|plant)|\beggs?\b(?! noodle)/iu, "egg"],
   [/lingon/i, "lingon"],
   [/bär\b|berries/i, "berry"],
   [/gurka|cucumber/i, "cucumber"],
@@ -104,8 +109,7 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/timjan|thyme|dragon|rosmarin/i, "thyme"],
   [/ärtor|\bpeas?\b/i, "pea"],
   [/oliver|olives/i, "olive"],
-  [/purjo|leek/i, "leek"],
-  [/paprika(?!pulver)|bell pepper|(?:red|green|yellow) pepper/i, "pepperstrip"],
+  [/paprika|bell pepper|(?:red|green|yellow) pepper/i, "pepperstrip"],
   [/haricots|green beans|gröna bönor/i, "greenbeans"],
   [/pak choi|bok choy|pak choy/i, "pakchoi"],
   [/nudlar|noodle|ramen|udon/i, "noodles"],
