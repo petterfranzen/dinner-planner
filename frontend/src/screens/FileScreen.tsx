@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useTexts, type Say } from "../i18n";
 import { changeItem, chooseAll, forgetFile, openFile, problemOf, rowsOf, saveChosen, standingOf, stopSaving, useFileImport, type FileImport, type Item, type Standing } from "../kitchen/fileImport";
-import { photosKept, useRecipes } from "../kitchen/recipes";
+import { artFrom, photosKept, useRecipes } from "../kitchen/recipes";
 import { FileProblem } from "../lib/recipeFile";
 import { langOf, stepsOf } from "../lib/text";
 import type { Recipe } from "../types";
@@ -112,7 +112,7 @@ function Review({ file }: { file: FileImport }) {
       </header>
       <ul className="file-list">
         {all.map(({ item, standing, recipe }) => (
-          <Row key={item.key} item={item} standing={standing} savedAs={recipe?.id} busy={saving !== null} asked={asked} />
+          <Row key={item.key} item={item} standing={standing} savedAs={recipe?.id} savedPhoto={recipe?.photo} busy={saving !== null} asked={asked} />
         ))}
       </ul>
       <div className="edit-foot" ref={foot}>
@@ -153,7 +153,7 @@ function Review({ file }: { file: FileImport }) {
   );
 }
 
-const Row = memo(function Row({ item, standing, savedAs, busy, asked }: { item: Item; standing: Standing; savedAs?: number; busy: boolean; asked: boolean }) {
+const Row = memo(function Row({ item, standing, savedAs, savedPhoto, busy, asked }: { item: Item; standing: Standing; savedAs?: number; savedPhoto?: Recipe["photo"]; busy: boolean; asked: boolean }) {
   const t = useTexts();
   const [open, setOpen] = useState(false);
   const change = (part: Partial<Item>) => changeItem(item.key, { refused: null, ...part });
@@ -179,7 +179,7 @@ const Row = memo(function Row({ item, standing, savedAs, busy, asked }: { item: 
           {item.photo ? (
             <Thumb photo={item.photo} onUnreadable={() => changeItem(item.key, { photo: null, notes: [...item.notes, (t) => t.file.filePhotoUnread] })} />
           ) : (
-            <DishArt dish={{ title: name, foods: rows.map((row) => row.name), photo: asked ? null : undefined }} />
+            <DishArt dish={{ title: name, foods: rows.map((row) => row.name), photo: saved ? artFrom(savedPhoto) : asked ? null : undefined }} />
           )}
         </span>
         <div className="file-text">

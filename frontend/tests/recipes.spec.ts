@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, test } from "./kitchen";
+import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, SOUP, test } from "./kitchen";
 
 const TEXT = "Linsgryta\nIngredienser\nGryta\n3 dl linser\nsalt\nGör så här\nKoka linserna.";
 const DRAFT = {
@@ -407,4 +407,47 @@ test("a recipe from a link without a picture asks for one", async ({ page, serve
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
   expect(server.writes.map((w) => w.path)).toEqual(["/api/recipes/draft"]);
+});
+
+test("on a small screen, saving without a photo brings the button that adds one into view", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn\n4 dl vatten\n1 krm salt");
+  await page.getByLabel(/^Method/).fill("Koka upp.\nSjud i tre minuter.");
+  const button = page.locator(".ask-photo");
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
+    await expect(button).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [at, foot] = [(await button.boundingBox())!, (await page.locator(".edit-foot").boundingBox())!];
+        return at.y >= 0 && at.y + at.height <= foot.y;
+      })
+      .toBe(true);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  }
+});
+
+test("a draft from a link has the page's picture after a reload too, unless another was chosen", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  const url = "https://www.arla.se/recept/linsgryta/";
+  server.answers[DRAFTED] = { json: { ...DRAFT, title: "Linsgryta", leftOut: [], source: { url, site: "arla.se" }, photo: SOUP.toString("base64") } };
+  await page.goto("/add");
+  await page.getByRole("textbox").fill(url);
+  await page.getByRole("button", { name: "Get the recipe" }).click();
+  await page.getByLabel("Name of the dish").fill("Vår linsgryta");
+  await page.reload();
+  await expect(page.locator(".edit-hero canvas")).toHaveJSProperty("width", 480);
+  await expect(page.getByLabel("Name of the dish")).toHaveValue("Vår linsgryta");
+  expect(server.writes.filter((w) => w.path === "/api/recipes/draft")).toHaveLength(2);
+
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage))).not.toContain('picture\\":true');
+  await page.reload();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
+  expect(server.writes.filter((w) => w.path === "/api/recipes/draft")).toHaveLength(2);
 });

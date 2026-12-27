@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, isConflict } from "../api/client";
+import { api, ApiError, isConflict } from "../api/client";
 import { texts, useTexts } from "../i18n";
-import { BLANK, draftKey, fromRecipe, keepDraft, keepPhoto, photoFor, printOf, type Draft } from "../kitchen/draft";
+import { BLANK, draftKey, fromRecipe, keepDraft, keepPhoto, photoFor, photoOfPage, printOf, unsaved, type Draft } from "../kitchen/draft";
 import { artFrom, loadRecipe, photosKept, saveRecipe, useDetails, useRecipes } from "../kitchen/recipes";
 import { formatAmount, readLines } from "../lib/ingredients";
 import { back, go } from "../lib/router";
+import { currentTurn } from "../lib/session";
 import { useStored } from "../lib/store";
 import { langOf, stepsOf } from "../lib/text";
 import { DishArt, groundOf, Icon, Stepper, Loading, Unreachable } from "../ui/bits";
@@ -28,6 +29,15 @@ export function EditScreen({ id }: { id: number | null }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [t]);
+  // On a small screen the button that puts it right is far above the one that was pressed.
+  const [noPhoto, setNoPhoto] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!noPhoto) return;
+    const button = form.current?.querySelector<HTMLElement>(".ask-photo");
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "center" });
+  }, [noPhoto]);
 
   // Always starts from what the server has now: a copy kept here may be older than a change made elsewhere.
   const [fetched, setFetched] = useState<"yes" | "no" | "gone" | null>(id === null ? "yes" : null);
@@ -47,6 +57,22 @@ export function EditScreen({ id }: { id: number | null }) {
   const change = (part: Partial<Draft>) => setKept({ ...draft, from: draft.from ?? now, ...part });
   const changedElsewhere = fetched === "yes" && id !== null && kept?.from !== undefined && kept.from !== now;
 
+  // The picture that came with a page is too large to keep with the text, so after a reload it is fetched once more.
+  const pictured = id === null && !photo && draft.source?.picture ? draft.source.url : null;
+  useEffect(() => {
+    if (!pictured) return;
+    const mine = currentTurn();
+    const again = api.draftRecipe({ url: pictured }).then(photoOfPage, () => null);
+    coming.current = again;
+    void again.then((picture) => {
+      // They may have chosen one, thrown the draft away or signed out meanwhile.
+      if (!picture || coming.current !== again || mine !== currentTurn() || unsaved()?.source?.url !== pictured) return;
+      keepPhoto(null, picture);
+      setPhoto(picture);
+      setError(null);
+    });
+  }, [pictured]);
+
   const rows = readLines(linesOf(draft.ingredients), stored?.ingredients ?? []);
   const plate = { title: draft.title || t.edit.newRecipe, foods: rows.map((r) => r.name), photo: stored ? artFrom(stored.photo) : asked ? null : undefined };
   const steps = stepsOf(draft.method);
@@ -59,6 +85,7 @@ export function EditScreen({ id }: { id: number | null }) {
     const picture = (await coming.current) ?? photo;
     if (id === null && asked && !picture) {
       setSaving(false);
+      setNoPhoto((times) => times + 1);
       return setError(texts().edit.noPhoto);
     }
     try {
@@ -94,6 +121,7 @@ export function EditScreen({ id }: { id: number | null }) {
     <main className="edit">
       <h1 className="hidden">{id === null ? t.edit.newRecipe : t.recipe.edit}</h1>
       <form
+        ref={form}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -127,6 +155,7 @@ export function EditScreen({ id }: { id: number | null }) {
                 keepPhoto(id, chosen);
                 setPhoto(chosen);
                 setError(null);
+                if (draft.source?.picture) change({ source: { ...draft.source, picture: false } });
               }}
             />
           )}

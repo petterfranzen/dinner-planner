@@ -194,8 +194,8 @@ and 500 recipes:
 }
 ```
 
-`instructions` may also be one text. `sourceUrl` and `photo` can be left out. A
-photo is JPEG, PNG or WebP, and is scaled down before it is sent.
+`instructions` may also be one text. `sourceUrl` and `photo` can be left out, but the
+app asks for a photo of each recipe without one before it saves it. A photo is JPEG, PNG or WebP, and is scaled down before it is sent.
 
 `crop` can be left out. It is the circle a round picture of the dish should show:
 `x` and `y` are its centre as parts of the width and height (0 to 1), and `radius`
@@ -390,6 +390,9 @@ camera until it has one. (`DELETE` on the same address is still there.)
   the same access checks, counts in the same caps and goes with the photo. Until it
   is made, or if it can't be, the app shows the photo itself. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
   it shows.
+- **Whose it is:** a picture that isn't the household's own, as with our starter recipes, is sent with
+  `?site=` (who made it and its licence) and `?url=` (its page), which are shown with it. Another
+  picture in its place takes them away.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the

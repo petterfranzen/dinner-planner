@@ -3,7 +3,7 @@ import { db } from "../db.js";
 import { dishesWanted } from "../dishes.js";
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { ownerId } from "../owner.js";
-import { PHOTO_SIZES, photoFile, photoOf, removePhoto, savePhoto, setCrop, type PhotoSize } from "../photos.js";
+import { PHOTO_SIZES, photoFile, photoOf, readCredit, removePhoto, savePhoto, setCrop, type PhotoSize } from "../photos.js";
 import { MAX_DISH_BYTES, MAX_PICTURE_BYTES, MAX_STORED_BYTES, readCrop } from "../services/pictureLimits.js";
 import { pictureFromUpload, TOO_LARGE_MESSAGE } from "../services/pictureProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
@@ -40,12 +40,15 @@ export const photoUploadRouter = Router();
 const part = (value: unknown) => (typeof value === "string" && value.trim() ? Number(value) : NaN);
 const BAD_CROP = { error: "The part to show must be x, y and radius: parts of the picture, the radius at most 0.5." };
 
-// PUT /api/recipes/:id/photo   the picture itself as the body; ?x=&y=&radius= for the part to show round
+// PUT /api/recipes/:id/photo   the picture itself as the body; ?x=&y=&radius= for the part to show round,
+// and ?site=&url= for whose it is, when it isn't their own
 photoUploadRouter.put("/:id/photo", async (req, res, next) => {
   if (!isTheirs(req)) return res.status(404).json(NOT_FOUND);
   const { x, y, radius } = req.query;
   const crop = x === undefined && y === undefined && radius === undefined ? null : readCrop({ x: part(x), y: part(y), radius: part(radius) });
   if (crop === undefined) return res.status(400).json(BAD_CROP);
+  const credit = readCredit(req.query.site, req.query.url);
+  if (credit === undefined) return res.status(400).json({ error: "A credit must be a site and the https address of its page." });
   // The first bytes decide in the end; this answers an ordinary mistake sooner.
   if (!req.is("image/*")) return res.status(415).json({ error: say("Use a JPEG, PNG or WebP picture.") });
   if (Number(req.headers["content-length"]) > MAX_PICTURE_BYTES) return res.status(413).json({ error: TOO_LARGE_MESSAGE });
@@ -53,7 +56,7 @@ photoUploadRouter.put("/:id/photo", async (req, res, next) => {
     const picture = await pictureFromUpload(req, ownerId(req));
     if (!isTheirs(req)) return res.status(404).json(NOT_FOUND); // deleted, or left, meanwhile
     const id = Number(req.params.id);
-    const full = savePhoto(id, ownerId(req), picture, crop);
+    const full = savePhoto(id, ownerId(req), picture, crop, credit);
     if (full) return res.status(429).json({ error: full });
     dishesWanted();
     res.json(photoOf(id));

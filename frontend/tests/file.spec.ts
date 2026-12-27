@@ -169,6 +169,21 @@ test("a recipe keeps the photo it was given here", async ({ page, server }) => {
   expect(photos(server)).toHaveLength(1);
 });
 
+test("one that is saved already shows the photo it got here, when the file has none", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  const bare = fileOf([{ ...SOUPS[0], photo: undefined }]);
+  await page.goto("/add/file");
+  await choose(page, bare);
+  await page.getByLabel(/^Photo of/).setInputFiles("tests/fixtures/soup.webp");
+  await page.getByRole("button", { name: "Save 1 recipe" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
+  server.recipes[3].photo = photoAt("/api/recipes/53/photo?own");
+  await page.reload();
+  await choose(page, bare);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All in your recipes");
+  await expect(page.locator('.file-photo img[src="/api/recipes/53/photo?own"]')).toBeVisible();
+});
+
 test("saving goes on while another page is open, and stops when asked", async ({ page, server }) => {
   await page.goto("/add/file");
   await choose(page, fileOf(SOUPS));

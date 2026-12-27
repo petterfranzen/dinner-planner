@@ -79,8 +79,8 @@ async function unlessChanged<T>(change: Promise<T>): Promise<T> {
 const versionOf = (id: number) => read("details", NONE)[id]?.version;
 
 /** Puts a photo on a recipe, instead of the one it had. */
-export async function setPhoto(id: number, photo: Blob, crop: Crop | null = null): Promise<void> {
-  keepPhoto(id, await api.setPhoto(id, photo, crop));
+export async function setPhoto(id: number, photo: Blob, crop: Crop | null = null, credit: Photo["credit"] = null): Promise<void> {
+  keepPhoto(id, await api.setPhoto(id, photo, crop, credit));
 }
 
 /** Says which part of a recipe's photo its painted one shows. */

@@ -130,7 +130,8 @@ const roomForAll = memoryBudget.reserve((req) => {
   const { bytes } = db
     .prepare(
       `SELECT COALESCE(SUM(${sentBytes("title", RECIPE_LIMITS.titleMax)}
-                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + COALESCE(OCTET_LENGTH(import_key), 0) + ${ROW_BYTES + PHOTO_BYTES}), 0) AS bytes
+                           + ${sentBytes("source_site", RECIPE_LIMITS.sourceSiteMax)} + COALESCE(OCTET_LENGTH(import_key), 0) + ${ROW_BYTES + PHOTO_BYTES}
+                           + COALESCE((SELECT OCTET_LENGTH(credit) FROM recipe_photo WHERE recipe_id = recipe.id), 0)), 0) AS bytes
        FROM recipe WHERE user_id IS ?`,
     )
     .get(ownerId(req)) as { bytes: number };

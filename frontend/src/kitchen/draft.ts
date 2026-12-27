@@ -12,7 +12,7 @@ export interface Check {
   about: string;
 }
 
-/** What is in the recipe editor. Every change to the text is kept, also when the page is left or the phone is closed. The photo isn't (see `keepPhoto`): after a reload the form asks for it again. */
+/** What is in the recipe editor. Every change to the text is kept, also when the page is left or the phone is closed. The photo isn't (see `keepPhoto`): after a reload a page's own is fetched again, and the form asks for any other. */
 export interface Draft {
   title: string;
   servings: number;
@@ -27,7 +27,7 @@ export interface Draft {
   /** Page text taken off the end of the method, in case it belonged there. */
   leftOut: string;
   /** The page it was read from, if it came from a link. */
-  source?: { url: string; site: string | null };
+  source?: { url: string; site: string | null; /** Whether the page's own picture is the one to use. */ picture?: boolean };
   /** The saved recipe as it was when this change of it began (see `printOf`). */
   from?: string;
 }
@@ -76,5 +76,5 @@ export function fromPage(page: RecipeDraft, heading: string, certain: boolean): 
   if (!method) look("noMethod");
   if (page.shortenedIngredients > 0) look("shortened");
   if (page.leftOut.length > 0) look("leftOut", page.leftOut.join(", "));
-  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map((i) => lineOf(i)).join("\n"), method, read: true, checks, leftOut, ...(page.source?.url && { source: { url: page.source.url, site: page.source.site } }) };
+  return { title, servings: page.servings ?? 4, ingredients: page.ingredients.map((i) => lineOf(i)).join("\n"), method, read: true, checks, leftOut, ...(page.source?.url && { source: { url: page.source.url, site: page.source.site, ...(page.photo && { picture: true }) } }) };
 }
