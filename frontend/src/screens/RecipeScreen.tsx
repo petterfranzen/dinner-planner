@@ -213,7 +213,7 @@ export function RecipeScreen({ id }: { id: number }) {
           </div>
         </Sheet>
       )}
-      <Bench from={8} />
+      <Bench foods={plate.foods ?? []} />
     </main>
   );
 }

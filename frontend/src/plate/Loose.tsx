@@ -154,18 +154,27 @@ export const Loose = memo(function Loose({ foods, places = 8 }: { foods: string[
 
 const BENCH = ["citron", "basilika", "rödlök", "tomat", "champinjon", "morot", "gröna bönor", "vitlök", "paneer", "chili", "broccoli", "ägg", "salladslök", "aubergine", "dill", "avokado", "nudlar"];
 
-/** A row of ingredients that ends a page. It has its own room, and holds as many as fit beside each other. */
-export const Bench = memo(function Bench({ from = 0 }: { from?: number }) {
+/**
+ * A row of ingredients that ends a page. It has its own room, and holds as many
+ * as fit beside each other. With `foods` it shows only those, and nothing when
+ * there are too few to make a row: a recipe never ends with food it doesn't use.
+ */
+export const Bench = memo(function Bench({ from = 0, foods }: { from?: number; foods?: string[] }) {
+  const names = looseFrom(foods ?? [...BENCH.slice(from), ...BENCH.slice(0, from)]);
+  return foods && names.length < 3 ? null : <Row names={names} />;
+});
+
+function Row({ names }: { names: ReturnType<typeof looseFrom> }) {
   const box = useRef<HTMLDivElement>(null);
   const dark = useDark();
-  useArrival(box, from);
+  useArrival(box, names.join());
   return (
     <div className="bench" ref={box} aria-hidden="true">
-      {looseFrom([...BENCH.slice(from), ...BENCH.slice(0, from)]).map((name) => (
+      {names.map((name) => (
         <span key={name}>
           <img src={loosePicture(name, dark)} alt="" draggable={false} />
         </span>
       ))}
     </div>
   );
-});
+}
