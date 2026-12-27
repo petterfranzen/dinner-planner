@@ -1,4 +1,5 @@
 import { currentLang, texts } from "../i18n";
+import { allNames, NOT_ITS_LAST_WORD } from "./sameWords";
 
 /**
  * Reads one ingredient line ("2 dl mjölk", "1 1/2 tsp salt") the way the
@@ -32,11 +33,12 @@ unit("förp", "förpackning", "förpackningar");
 unit("paket");
 unit("klyfta", "klyftor");
 unit("skiva", "skivor");
-unit("knippe");
+unit("knippe", "knippen");
+unit("nypa", "nypor");
 unit("kruka", "krukor");
 unit("cup", "cups");
-unit("tbsp", "tablespoon", "tablespoons");
-unit("tsp", "teaspoon", "teaspoons");
+unit("tbsp", "tbsps", "tablespoon", "tablespoons");
+unit("tsp", "tsps", "teaspoon", "teaspoons");
 unit("oz", "ounce", "ounces");
 unit("lb", "lbs", "pound", "pounds");
 unit("clove", "cloves");
@@ -45,7 +47,7 @@ unit("tin", "tins");
 unit("package", "packages", "pkg");
 unit("bunch", "bunches");
 unit("slice", "slices");
-unit("pinch");
+unit("pinch", "pinches");
 unit("dash");
 unit("pint", "pints");
 unit("quart", "quarts");
@@ -93,7 +95,7 @@ const FINE = [...NICE, [0.125, "⅛"], [0.375, "⅜"], [0.625, "⅝"], [0.875, "
 const IN_TENTHS = new Set(["dl", "oz", "lb"]);
 const WEIGHED = new Set(["g", "ml", "kg", "l", "cl"]);
 
-const PLURAL: Record<string, string> = { klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
+const PLURAL: Record<string, string> = { nypa: "nypor", pinch: "pinches", klyfta: "klyftor", skiva: "skivor", burk: "burkar", påse: "påsar", kruka: "krukor", cup: "cups", clove: "cloves", can: "cans", tin: "tins", slice: "slices", bunch: "bunches", package: "packages" };
 
 /** How finely a scale or a measuring jug is read: never more than 5 % from the real amount. */
 function weighed(q: number, unitName: string): number {
@@ -184,7 +186,8 @@ const sameLine = (line: string) => line.trim().replace(/^(\d+),(?=\d)/, "$1.");
 export function readLines(lines: string[], stored: { raw_text: string; quantity: number | null; unit: string | null; name: string }[]): ParsedLine[] {
   const before = new Map<string, typeof stored>();
   for (const i of stored) before.set(sameLine(lineOf(i)), [...(before.get(sameLine(lineOf(i))) ?? []), i]);
-  const own = stored.flatMap(({ unit: u }) => (u && !Object.hasOwn(UNITS, u.toLowerCase()) ? [u] : [])).sort((a, b) => b.length - a.length);
+  // "Nypa salt" has no number, so a unit from the table isn't seen in it either.
+  const own = stored.flatMap(({ unit: u, quantity }) => (u && (quantity === null || !Object.hasOwn(UNITS, u.toLowerCase())) ? [u] : [])).sort((a, b) => b.length - a.length);
   return lines.map((line) => {
     const read = parseLine(line);
     // Two lines can read the same and have been written differently: each takes its own.
@@ -206,18 +209,23 @@ export const stem = (name: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Whether what someone typed or marked ("lax", "gul lök") covers an ingredient ("laxfilé"). */
+/** Whether what someone typed ("lax", "gul lök") covers an ingredient ("laxfilé"), in either language. */
 export function sameFood(have: string, ingredient: string): boolean {
-  const a = singular(stem(have));
-  const b = stem(ingredient);
-  return a.length > 1 && b.split(" ").some((_, i, words) => words.slice(i).join(" ").startsWith(a));
+  const typed = allNames(stem(have)).map(singular).filter((word) => word.length > 1);
+  return allNames(stem(ingredient)).some((name) =>
+    name.split(" ").some((_, i, words) => typed.some((word) => words.slice(i).join(" ").startsWith(word))),
+  );
 }
 
-/** Whether a mark in the pantry is this ingredient: "lök" covers "gul lök", but "ris" not "riskakor". */
+/** Whether a mark in the pantry is this ingredient: "lök" covers "gul lök" and "yellow onion", but "ris" not "riskakor". */
 export function isMarked(mark: string, ingredient: string): boolean {
   const a = singular(stem(mark));
-  const words = stem(ingredient).split(" ");
-  return a.length > 1 && words.some((_, i) => singular(words.slice(i).join(" ")) === a);
+  if (a.length < 2) return false;
+  const names = allNames(stem(ingredient));
+  return names.includes(stem(mark)) || names.some((name) => {
+    const words = NOT_ITS_LAST_WORD.test(name) ? [name] : name.split(" ");
+    return words.some((_, i) => singular(words.slice(i).join(" ")) === a);
+  });
 }
 
 const singular = (word: string) =>

@@ -1,6 +1,7 @@
 import type { Recipe, RecipeWithIngredients } from "../types";
 import { texts } from "../i18n";
 import { sameFood } from "./ingredients";
+import { allNames } from "./sameWords";
 
 /**
  * One box for both questions: "carbonara" finds a dish, and "lax, citron" finds
@@ -13,7 +14,7 @@ export function findRecipes(query: string, recipes: Recipe[], details: Record<nu
   return recipes
     .flatMap((recipe) => {
       const ingredients = details[recipe.id]?.ingredients.map((i) => i.name) ?? [];
-      const used = foods.filter((food) => recipe.title.toLowerCase().includes(food) || ingredients.some((name) => sameFood(food, name)));
+      const used = foods.filter((food) => allNames(food).some((name) => recipe.title.toLowerCase().includes(name)) || ingredients.some((name) => sameFood(food, name)));
       const named = recipe.title.toLowerCase().includes(text);
       if (!named && used.length === 0) return [];
       const others = ingredients.length - used.length;

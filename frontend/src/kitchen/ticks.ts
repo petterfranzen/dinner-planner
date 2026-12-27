@@ -71,7 +71,9 @@ export function useTicks(week: string) {
   const [waiting] = useStored(WAITING, NONE);
   return shown(state, waiting, week);
 }
-export const ownItems = (week: string) => shown(read<ShoppingState | null>(stateKey(week), null), read(WAITING, NONE), week).items;
+const shownNow = (week: string) => shown(read<ShoppingState | null>(stateKey(week), null), read(WAITING, NONE), week);
+export const ownItems = (week: string) => shownNow(week).items;
+export const isTicked = (week: string, key: string) => shownNow(week).ticks.has(key);
 
 // ---- sending ----
 

@@ -108,7 +108,7 @@ test("a timer goes on outside cooking mode, and through a reload", async ({ page
   await expect(timers).toContainText("Ugnslax med potatis");
   await page.getByRole("link", { name: "Shopping", exact: true }).click();
   await page.clock.fastForward("12:10");
-  await expect(timers).toContainText("Time's up");
+  await expect(timers).toContainText("Time’s up");
   await timers.getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Step 2 of 2");
   await page.getByRole("button", { name: "Stop the timer for step 2" }).click();
@@ -160,7 +160,7 @@ test("a swap that never reached the server is not shown as done", async ({ page,
   await context.setOffline(true);
   await page.route("**/api/meal-plan/**", (route) => route.abort());
   await page.getByRole("dialog").getByRole("button", { name: "Friday, Mormor" }).click();
-  await expect(page.getByText("That wasn't saved.")).toBeVisible();
+  await expect(page.getByText("That wasn’t saved.")).toBeVisible();
   await expect(page.locator('.day[data-day="3"]')).toContainText("Linssoppa");
   expect(server.writes).toEqual([]);
 });

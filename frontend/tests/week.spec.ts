@@ -74,7 +74,7 @@ test("a change the server refuses is taken back and said", async ({ page, server
   await page.goto("/");
   server.answers[`PUT ${PUT(2)}`] = { status: 500, json: { error: "No" } };
   await page.locator(".tonight").getByRole("button", { name: "More servings" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "wasn’t saved" })).toBeVisible();
 });
 
 test("a new kitchen starts with recipes picked and added in one go", async ({ page, server }) => {
@@ -84,14 +84,14 @@ test("a new kitchen starts with recipes picked and added in one go", async ({ pa
   await expect(page.getByRole("heading", { name: "Welcome, Kim" })).toBeVisible();
   expect(server.writes).toEqual([]); // nothing is put there for them
   await expect(page.getByRole("button", { name: "Skip to the week" })).toBeVisible();
-  await page.getByRole("button", { name: /^Kalops/ }).click();
+  await page.getByRole("button", { name: /^Swedish beef stew/ }).click();
   await page.getByRole("button", { name: "Further away" }).click();
   await page.getByRole("button", { name: /^Falafel/ }).click();
   expect(server.writes).toEqual([]); // picked is not added yet
   await page.getByRole("button", { name: "Add 2 recipes" }).click();
   await page.getByRole("button", { name: "Plan my week with 2 recipes" }).click();
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
-  expect(server.recipes.map((r) => r.title)).toEqual(["Kalops", "Falafel i pitabröd"]);
+  expect(server.recipes.map((r) => r.title)).toEqual(["Swedish beef stew", "Falafel in pitta bread"]);
 });
 
 test("signed out, the page offers the providers and the privacy page", async ({ page, server }) => {
@@ -112,7 +112,7 @@ test("breakfasts and lunches planned before stay until they are taken away", asy
   await page.goto("/");
   await expect(page.locator(".tonight")).toContainText("Lunch: Linssoppa");
   await expect(page.locator('.days [data-day="5"]')).toContainText("Breakfast: Gröt"); // also on a day without a dinner
-  await page.getByRole("button", { name: "Remove Saturday's breakfast, Gröt" }).click();
+  await page.getByRole("button", { name: "Remove Saturday’s breakfast, Gröt" }).click();
   await expect(page.getByText("Breakfast: Gröt")).toHaveCount(0);
   expect(server.writes).toEqual([{ method: "DELETE", path: `/api/meal-plan/${WEEK}/5/breakfast`, body: null }]);
   await page.getByRole("button", { name: "Undo" }).click();
@@ -127,7 +127,7 @@ test("a swap is one request, and one that fails changes nothing", async ({ page,
   await page.goto("/");
   server.answers["POST /api/meal-plan/move"] = { status: 503, json: { error: "Busy" } };
   await swap();
-  await expect(page.getByRole("status").filter({ hasText: "wasn't saved" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "wasn’t saved" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ugnslax med potatis");
   delete server.answers["POST /api/meal-plan/move"];
   server.writes.length = 0;

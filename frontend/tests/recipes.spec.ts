@@ -38,7 +38,7 @@ test("a pasted recipe is shown before it is saved, without the page's comments",
   await page.getByRole("button", { name: "Read the recipe" }).click();
 
   await expect(page.getByText("Not saved yet.")).toBeVisible();
-  await expect(page.getByText("It didn't say how many it serves, so it is 4 for now.")).toBeVisible();
+  await expect(page.getByText("It didn’t say how many it serves, so it is 4 for now.")).toBeVisible();
   await expect(page.getByText("Left out of the ingredients: Gryta.")).toBeVisible();
   await expect(page.getByLabel(/^Method/)).toHaveValue("Koka linserna.");
   await expect(page.getByText("Page text left out of the end")).toBeVisible();

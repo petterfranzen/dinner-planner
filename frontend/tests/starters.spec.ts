@@ -74,7 +74,7 @@ test("the texts are fetched when they are shown, not before", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Add a recipe" })).toBeVisible();
   expect(fetched).toEqual([]);
   await page.getByRole("link", { name: "Pick starter recipes" }).click();
-  await expect(card(page, "Kalops")).toContainText("90 min");
+  await expect(card(page, "Swedish beef stew")).toContainText("90 min");
   expect(fetched.length).toBe(1);
 });
 
@@ -94,32 +94,32 @@ test("recipes are shown a kind at a time, and all of them somewhere", async ({ p
 
 test("several are added at once, from different kinds, and are whole", async ({ page, server }) => {
   await page.goto("/add/ours");
-  await card(page, "Ärtsoppa").click();
-  await card(page, "Kalops").click();
-  await card(page, "Ärtsoppa").click(); // changed their mind
-  await expect(card(page, "Ärtsoppa")).toHaveAttribute("aria-pressed", "false");
+  await card(page, "Pea soup").click();
+  await card(page, "Swedish beef stew").click();
+  await card(page, "Pea soup").click(); // changed their mind
+  await expect(card(page, "Pea soup")).toHaveAttribute("aria-pressed", "false");
   await kind(page, "Vegetarian");
   await card(page, "Shakshuka").click();
   await kind(page, "Swedish");
-  await expect(card(page, "Kalops")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Swedish beef stew")).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Add 2 recipes" }).click();
-  await expect(card(page, "Kalops")).toContainText("In your recipes");
-  await expect(card(page, "Kalops")).toBeDisabled();
+  await expect(card(page, "Swedish beef stew")).toContainText("In your recipes");
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
   await expect(page.getByRole("link", { name: "See your recipes" })).toBeVisible();
 
   const kalops = STARTERS.find((s) => s.id === "kalops")!;
   const writes = server.writes.filter((w) => w.path === "/api/recipes");
-  expect(writes.map((w) => w.body.title)).toEqual(["Kalops", "Shakshuka"]);
-  expect(writes[0].body).toMatchObject({ servings: 4, instructions: kalops.sv.steps.join("\n"), ingredients: kalops.sv.ingredients.map(parseLine) });
+  expect(writes.map((w) => w.body.title)).toEqual(["Swedish beef stew", "Shakshuka"]);
+  expect(writes[0].body).toMatchObject({ servings: 4, instructions: kalops.en.steps.join("\n"), ingredients: kalops.en.ingredients.map(parseLine) });
   for (const { body } of writes) expect(body.importKey).toMatch(/^[0-9a-f]{64}$/);
 });
 
 test("over plain http, where browsers have no crypto.subtle, they load and are added", async ({ page, server }) => {
   await page.addInitScript(() => Object.defineProperty(crypto, "subtle", { value: undefined }));
   await page.goto("/add/ours");
-  await card(page, "Kalops").click();
+  await card(page, "Swedish beef stew").click();
   await page.getByRole("button", { name: "Add 1 recipe" }).click();
-  await expect(card(page, "Kalops")).toBeDisabled();
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
   expect(await page.evaluate(() => crypto.subtle)).toBeUndefined();
   expect(server.writes.find((w) => w.path === "/api/recipes")!.body.importKey).toBe(STARTERS.find((s) => s.id === "kalops")!.key);
 });
@@ -140,21 +140,21 @@ test("a card tabbed to is not behind the button", async ({ page }) => {
 
 test("one that is there already can't be added again, whatever it is called now", async ({ page, server }) => {
   await page.goto("/add/ours");
-  await card(page, "Kalops").click();
+  await card(page, "Swedish beef stew").click();
   await page.getByRole("button", { name: "Add 1 recipe" }).click();
-  await expect(card(page, "Kalops")).toBeDisabled();
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
   // Renamed; and one from before the recipes had keys.
   server.recipes.at(-1)!.title = "Farmors gryta";
   server.recipes[0].title = "Ugnslax med dill och citronpotatis";
   await page.reload();
-  await expect(card(page, "Kalops")).toBeDisabled();
-  await expect(card(page, "Ugnslax")).toContainText("In your recipes");
-  await expect(card(page, "Pytt i panna")).toBeEnabled();
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
+  await expect(card(page, "Baked salmon")).toContainText("In your recipes");
+  await expect(card(page, "Swedish potato hash")).toBeEnabled();
 });
 
 test("a lost answer in the middle leaves no copy, and the rest can be added after", async ({ page, server }) => {
   await page.goto("/add/ours");
-  for (const title of ["Korvstroganoff", "Kalops", "Pytt i panna"]) await card(page, title).click();
+  for (const title of ["Sausage stroganoff", "Swedish beef stew", "Swedish potato hash"]) await card(page, title).click();
   let posts = 0;
   await page.route("**/api/recipes", async (route) => {
     // The second is saved, but the answer never arrives.
@@ -169,7 +169,7 @@ test("a lost answer in the middle leaves no copy, and the rest can be added afte
   await expect(page.getByRole("link", { name: "See your recipes" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   const titles = server.recipes.map((r) => r.title);
-  for (const { sv } of STARTERS) expect(titles.filter((title) => title === sv.title).length, sv.title).toBeLessThanOrEqual(1);
+  for (const { sv, en } of STARTERS) expect(titles.filter((title) => title === sv.title || title === en.title).length, en.title).toBeLessThanOrEqual(1);
   expect(server.recipes.length).toBe(6);
 });
 
@@ -179,7 +179,7 @@ test("without a connection it says so, and tries again", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("couldn’t be loaded");
   await page.unroute(FILE);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(card(page, "Kalops")).toBeVisible();
+  await expect(card(page, "Swedish beef stew")).toBeVisible();
 });
 
 test("a page from before an update asks to be reloaded", async ({ page }) => {
@@ -188,5 +188,5 @@ test("a page from before an update asks to be reloaded", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("has been updated");
   await page.unroute(FILE);
   await page.getByRole("button", { name: "Reload" }).click();
-  await expect(card(page, "Kalops")).toBeVisible();
+  await expect(card(page, "Swedish beef stew")).toBeVisible();
 });

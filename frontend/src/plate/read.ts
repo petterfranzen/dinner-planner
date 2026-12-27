@@ -30,6 +30,11 @@ const PLAIN: [RegExp, string][] = [
   [/lammkotlett(?:er)?|lamb chops?/g, "kotlett"],
   [/(halloumi|paneer|tofu)(?:ost| cheese)/g, "$1"],
   [/lemon wedges/g, "lemon"],
+  [/lemon potatoes/g, "citronpotatis"],
+  // Not on the plate as olives, tomatoes or berries.
+  [/olive oil|tomato (?:pur[ée]e|paste|ketchup)|allspice berr(?:y|ies)/g, ""],
+  // Potatoes, which the name doesn't say either.
+  [/bubble and squeak/g, "potatis"],
   // Eggs in tomato sauce, which the name doesn't say.
   [/shakshuka/g, "ägg"],
   [/bläckfisk|tonfisk|fiskpinn\w*|fish ?(?:fingers?|cakes?)/g, ""],
@@ -133,7 +138,7 @@ const FOOD: [RegExp, PieceName][] = [
   [/ost\b|cheese|cheddar|feta|mozzarella/, "cheese"],
   [/citron|lemon/, "lemon"],
   [/\blime/, "lime"],
-  [/crème fraiche|creme fraiche|gräddfil|yoghurt|yogurt|sour cream|vispad grädde/, "cream"],
+  [/crème fraiche|creme fraiche|gräddfil|yoghurt|yogurt|sour(?:ed)? cream|vispad grädde/, "cream"],
   [/\bdill/, "dill"],
   [/timjan|thyme|rosmarin|rosemary|dragon|tarragon/, "thyme"],
   [/basilika|basil/, "basil"],
@@ -226,8 +231,8 @@ function liquidTone(title: string, all: string): string {
   if (/rödbet|borsch/.test(title)) return "#a62a5c";
   if (/svamp|mushroom|champinjon/.test(title)) return "#caa27a";
   if (/curry|kokos|coconut/.test(all)) return "#e8883a";
-  if (/lasagne|moussaka/.test(title) || /tomat(?!puré)|chili/.test(all)) return "#d9512f";
-  if (/grädde|cream|crème/.test(all)) return /tomatpuré|paprika/.test(all) ? "#e79a5b" : "#efd5a0";
+  if (/lasagne|moussaka/.test(title) || /tomat(?!puré|o pur[ée]e|o paste)|chili/.test(all)) return "#d9512f";
+  if (/grädde|cream|crème/.test(all)) return /tomatpuré|tomato pur[ée]e|tomato paste|paprika/.test(all) ? "#e79a5b" : "#efd5a0";
   return "#c98a45";
 }
 
@@ -251,7 +256,7 @@ export function readServing(title: string, ingredients: string[]): Serving {
   const mashed = /(?:cottage|shepherd.?s|fisherman.?s|fish) pie|herdepaj|paj med (?:potatis)?mos/.test(name);
   // "Tart", and not "tartare" or "starter".
   const pie = !mashed && /\bpaj|paj\b|quiche|\bpie\b|pizza|(?:^|[^s])tart(?!ar)|ugnspannkak/.test(name);
-  const tray = /lasagne|moussaka|gratäng|gratin|låda|bake\b|sheet-pan|plåt|ugnsrostad|frestelse|formbak/.test(name);
+  const tray = /lasagne|moussaka|gratäng|gratin|låda|bake\b|sheet-pan|plåt|ugnsrostad|frestelse|temptation|cauliflower cheese|formbak/.test(name);
   const salad = /sallad|salad|bowl\b|poke/.test(name);
 
   // A piece in the title outranks any other; two kinds of the same thing are one.
