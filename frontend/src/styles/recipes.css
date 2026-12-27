@@ -277,6 +277,12 @@
 .privacy h1 { font-size: var(--t-1); }
 .privacy section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .privacy main ul { list-style: disc; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
+.privacy main .credits { list-style: none; padding: 0; gap: 1.5rem; }
+.credits li { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
+.credits .art { flex: none; width: 7rem; }
+.credits li > div { flex: 1 1 14rem; min-width: 0; }
+.credits h2 { font-size: 1.125rem; }
+.credits a { display: inline-block; padding-block: 0.4rem; }
 
 /* The household: in the settings, and where an invitation leads */
 .household { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.75rem; padding: 0.5rem var(--edge) 0.75rem; }

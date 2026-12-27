@@ -393,6 +393,10 @@ camera until it has one. (`DELETE` on the same address is still there.)
 - **Whose it is:** a picture that isn't the household's own, as with our starter recipes, is sent with
   `?site=` (who made it and its licence) and `?url=` (its page), which are shown with it. Another
   picture in its place takes them away.
+- **The starter recipes' photos** are files in `frontend/src/starters/photos`, a photo and a painted
+  version of each. `photos.json` next to them says who took it, the licence (CC0, public domain,
+  CC BY or CC BY-SA only) and its page, and the app lists them all at `/photos`. To add or change
+  one, write its entry there and run `backend/scripts/starter-photos.mjs`.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the

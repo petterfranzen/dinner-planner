@@ -500,7 +500,18 @@ export const en = {
     left: (n: number) => `${people(n, "recipe", "recipes")} left to add.`,
     adding: (n: number, of: number) => `Adding ${n} of ${of}…`,
     add: (n: number) => `Add ${people(n, "recipe", "recipes")}`,
+    addPhotos: (n: number) => `Add ${people(n, "photo", "photos")}`,
+    photoless: "In your recipes, without its photo",
     facts: (minutes: number, vegetarian: boolean) => `${minutes} min${vegetarian ? ", vegetarian" : ""}`,
+  },
+  photos: {
+    start: "Dinner planner, start page",
+    title: "Who took the photos",
+    lead: "The photos of our starter recipes were taken by other people, who let everyone use them. Thank you!",
+    changed: "We have made them smaller, and painted a picture from each. Where the licence asks for it (BY-SA), our versions may be used on the same terms.",
+    by: (name: string) => `Photo: ${name},`,
+    original: "See the original",
+    originalOf: (dish: string) => `See the original: ${dish}`,
   },
   count: {
     ingredients: (n: number) => people(n, "ingredient", "ingredients"),

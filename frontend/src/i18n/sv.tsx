@@ -493,7 +493,18 @@ export const sv: Texts = {
     left: (n) => `${n} recept kvar att lägga till.`,
     adding: (n, of) => `Lägger till ${n} av ${of}…`,
     add: (n) => `Lägg till ${n} recept`,
+    addPhotos: (n) => `Lägg till ${antal(n, "foto", "foton")}`,
+    photoless: "Finns bland dina recept, utan sitt foto",
     facts: (minutes, vegetarian) => `${minutes} min${vegetarian ? ", vegetariskt" : ""}`,
+  },
+  photos: {
+    start: "Dinner planner, startsidan",
+    title: "Vem som tog fotona",
+    lead: "Fotona på våra startrecept har tagits av andra, som låter alla använda dem. Tack!",
+    changed: "Vi har gjort dem mindre och målat en bild av vart och ett. Där licensen kräver det (BY-SA) får våra versioner användas på samma villkor.",
+    by: (name) => `Foto: ${name},`,
+    original: "Se originalet",
+    originalOf: (dish) => `Se originalet: ${dish}`,
   },
   count: {
     ingredients: (n) => antal(n, "ingrediens", "ingredienser"),

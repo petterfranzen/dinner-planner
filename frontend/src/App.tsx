@@ -17,6 +17,7 @@ import { FileScreen } from "./screens/FileScreen";
 import { CookScreen } from "./screens/CookScreen";
 import { EditScreen } from "./screens/EditScreen";
 import { JoinScreen } from "./screens/JoinScreen";
+import { PhotosPage } from "./screens/PhotosPage";
 import { PrivacyPage } from "./screens/PrivacyPage";
 import { RecipeScreen } from "./screens/RecipeScreen";
 import { RecipesScreen } from "./screens/RecipesScreen";
@@ -35,9 +36,10 @@ import { Wordmark } from "./ui/Wordmark";
 
 export default function App() {
   const path = usePath();
-  // The privacy page is public: it renders whatever the sign-in state is, and
-  // needs no session (Google asks for one on the consent screen).
-  return path === "/privacy" ? <PrivacyPage /> : <SignedIn path={path} />;
+  // These two are public: they render whatever the sign-in state is, and need no
+  // session (Google asks for a privacy page on the consent screen).
+  if (path === "/privacy") return <PrivacyPage />;
+  return path === "/photos" ? <PhotosPage /> : <SignedIn path={path} />;
 }
 
 function SignedIn({ path }: { path: string }) {

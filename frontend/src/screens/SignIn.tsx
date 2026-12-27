@@ -3,18 +3,15 @@ import { useTexts } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import type { IconName } from "../ui/iconPaths";
 import { Loose } from "../plate/Loose";
+import { STARTER_PHOTOS } from "../starters/photos";
 import { DishArt, Icon } from "../ui/bits";
 import { Wordmark } from "../ui/Wordmark";
 
 const LOGO: Record<string, IconName> = { google: "google", github: "github" };
 
 const AROUND = ["tomat", "dill", "citron", "blåbär", "rödlök", "basilika", "chili", "potatis", "lingon", "champinjon", "morot", "vitlök"];
-/** Example dishes. Names and foods only: the starter recipes themselves are fetched when they are needed. */
-const SERVED = [
-  { title: "Röd linssoppa med kokos", foods: ["röda linser", "gul lök", "vitlök", "röd currypasta", "kokosmjölk", "krossade tomater", "lime", "koriander"] },
-  { title: "Ugnslax med dill och citronpotatis", foods: ["laxfilé", "potatis", "citron", "dill", "crème fraiche", "olivolja", "haricots verts", "salt"] },
-  { title: "Köttbullar med potatismos och lingon", foods: ["blandfärs", "gul lök", "ströbröd", "ägg", "mjölk", "potatis", "smör", "lingonsylt", "gurka"] },
-];
+/** Three of the starter recipes, by their photos: the recipes themselves are fetched when they are needed. */
+const SERVED = ["shakshuka", "ugnsbakad-lax", "kottbullar-med-potatismos"].map((id) => ({ title: id, photo: STARTER_PHOTOS[id] }));
 
 export function SignIn({ providers, failed, invited }: { providers: AuthProvider[]; failed: boolean; invited: boolean }) {
   const t = useTexts();
@@ -38,7 +35,7 @@ export function SignIn({ providers, failed, invited }: { providers: AuthProvider
           ))}
         </div>
         <p className="quiet small">
-          {t.signIn.free} <a href="/privacy">{t.account.privacy}</a>
+          {t.signIn.free} <a href="/privacy">{t.account.privacy}</a> · <a href="/photos">{t.photos.title}</a>
         </p>
         <LanguageSwitch />
       </section>
