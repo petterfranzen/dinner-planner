@@ -143,6 +143,7 @@ legend { padding: 0; }
 @media (hover: hover) { .actions button:hover, .actions a:hover, .picks button:hover { background: var(--card); } }
 .move, .theme { padding: 1rem var(--edge) 0.25rem; }
 .move legend, .theme legend { font-weight: 600; margin-bottom: 0.6rem; }
+.theme + .theme { margin-top: 1rem; }
 .move-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.75rem, 1fr)); gap: 0.2rem; margin: 0 -0.6rem; }
 .move-days button { position: relative; height: 3.5rem; padding-bottom: 0.9rem; font-weight: 600; font-size: var(--t-small); border-radius: 0.9rem; background: var(--card); }
 .move-days button::after { content: ""; position: absolute; left: 50%; bottom: 0.65rem; width: 0.55rem; height: 0.55rem; margin-left: -0.275rem; border-radius: 50%; background: var(--g); }

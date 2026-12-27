@@ -57,7 +57,7 @@
 
 @media (max-width: 56.24em) {
   .week-head { gap: 0.25rem; }
-  .week-head h2 { font-size: 1.8rem; white-space: nowrap; }
+  .week-head h2 { font-size: 1.8rem; }
   .wide-only { display: none; }
   .week-tools .btn { padding-inline: 0.95rem; }
   .week-tools .round { width: 2.75rem; }

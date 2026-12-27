@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { en } from "../src/i18n/en";
 import { sv } from "../src/i18n/sv";
-import { expect, test, type Server } from "./kitchen";
+import { expect, memberOf, test, type Server } from "./kitchen";
 
 /** The app in Swedish and in English: all of it, for each person, and changed at once. */
 
@@ -69,7 +69,7 @@ async function expectOnly(page: Page, lang: Lang, where: string) {
 /** Before the page's own code, as someone's earlier choice would be. */
 const speak = (page: Page, lang: Lang) => page.addInitScript((l) => localStorage.setItem("dinner:language", l), lang);
 
-const PATHS = ["/", "/?week=2026-11-09", "/?week=2026-10-26", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/file", "/add/ours", "/privacy", "/household", "/account", "/recipes/99"];
+const PATHS = ["/", "/?week=2026-11-09", "/?week=2026-10-26", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/file", "/add/ours", "/privacy", "/recipes/99"];
 
 test("no text is missing or left in the other language's catalogue", () => {
   expect([...TEXTS.sv.keys()].sort()).toEqual([...TEXTS.en.keys()].sort());
@@ -112,10 +112,22 @@ for (const lang of LANGS) {
       }
     });
 
+    test("the settings, with others in the household", async ({ page, server }) => {
+      server.household.members.push(memberOf("Mika", "github"));
+      server.household.invites.push({ id: 1, createdBy: "Mika", createdAt: "2026-11-04T10:00:00.000Z", expiresAt: "2026-11-11T17:00:00.000Z" });
+      server.household.canLeave = true;
+      await page.goto("/");
+      await page.getByRole("button", { name: { sv, en }[lang].account.settings }).click();
+      const buttons = page.getByRole("dialog").getByRole("button");
+      await expect(buttons.first()).toBeVisible();
+      await expectOnly(page, lang, "settings");
+      expect(server.writes).toEqual([]);
+    });
+
     test("everything that opens", async ({ page }) => {
       test.setTimeout(240_000);
       // Presses each button that opens something, on a page of its own.
-      for (const path of ["/", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/household", "/account"]) {
+      for (const path of ["/", "/shopping", "/recipes", "/recipes/1", "/recipes/1/cook", "/recipes/1/edit", "/add", "/add/ours"]) {
         await page.goto(path);
         await page.waitForLoadState("networkidle");
         const buttons = page.locator("main button:visible, .top button:visible");
@@ -166,7 +178,7 @@ test("chosen before signing in, it is still there after, after a reload, and aft
   server.signedIn = true;
   await page.goto("/");
   await expect(page.locator(".top nav").getByRole("link", { name: "Recept", exact: true })).toBeVisible();
-  await page.goto("/account");
+  await page.getByRole("button", { name: "Inställningar" }).click();
   await expect(page.getByRole("button", { name: "Svenska", exact: true })).toHaveAttribute("aria-pressed", "true");
   await choose(page, "English");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
