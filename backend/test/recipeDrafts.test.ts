@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
+import sharp from "sharp";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +15,7 @@ process.env.DATA_DIR = dataDir;
 process.env.IMPORT_RATE_LIMIT_MAX = "2";
 
 let instructions = "Stir.";
+let picture: Buffer | null = null;
 jest.unstable_mockModule("../src/services/importProcess.js", () => ({
   importRecipeFromUrl: async (url: string) => ({
     title: "Made-up soup",
@@ -23,6 +25,7 @@ jest.unstable_mockModule("../src/services/importProcess.js", () => ({
     shortenedIngredients: 0,
     sourceUrl: url,
     sourceSite: "example.com",
+    picture,
   }),
   readPastedRecipe: async () => ({ title: "Pasted" }),
 }));
@@ -90,7 +93,7 @@ const recipe = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("a draft from a link", () => {
-  it("says where it comes from, has no photo, and saves nothing", async () => {
+  it("says where it comes from, and saves nothing", async () => {
     expect(await post(`${asUser}/draft`, { url: " https://www.example.com/soup " })).toEqual({
       status: 200,
       body: {
@@ -106,6 +109,20 @@ describe("a draft from a link", () => {
     });
     expect(count()).toBe(0);
   });
+
+  it("brings the page's picture as our own WebP, and does without one that can't be read", async () => {
+    const draft = async () => (await post(`${asUser}/draft`, { url: "https://www.example.com/soup" })).body.photo;
+    try {
+      picture = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#c84" } }).jpeg().toBuffer();
+      const photo = Buffer.from((await draft()) as string, "base64");
+      expect(await sharp(photo).metadata()).toMatchObject({ format: "webp", width: 900, height: 600 });
+      picture = Buffer.from("\xff\xd8\xff nonsense", "latin1");
+      expect(await draft()).toBeNull();
+    } finally {
+      picture = null;
+    }
+    expect(count()).toBe(0);
+  }, 30_000);
 
   it("obeys the size and count limits", async () => {
     instructions = "x".repeat(20_001);

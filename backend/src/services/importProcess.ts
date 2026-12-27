@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { duringPhase } from "../phase.js";
+import { MAX_PICTURE_BYTES } from "./pictureLimits.js";
 import { assertSupportedUrl } from "./recipeImport.js";
 import { PASTE_INSTEAD, RecipeImportError, type PageRecipe } from "./recipePage.js";
 import type { RecipeDraft } from "./recipeText.js";
@@ -19,6 +20,9 @@ export interface ImportedRecipe extends PageRecipe {
   sourceUrl: string;
   sourceSite: string;
 }
+
+/** With the page's picture as it was there, not yet read by anything: only for pictureProcess.ts. */
+export type ImportedPage = ImportedRecipe & { picture: Buffer | null };
 
 export interface ImportOptions {
   /** The script to run; tests pass one that misbehaves. */
@@ -67,30 +71,49 @@ const NODE_FLAGS = [
     : ["--permission", `--allow-fs-read=${fileURLToPath(new URL("..", import.meta.url))}`]),
 ];
 
+const NEWLINE = 10;
+
+/** The JSON line and what follows it. `rest` is null while the line has no end: some of it may be missing. */
+function splitAnswer(stdout: Buffer) {
+  const start = stdout[0] === NEWLINE ? 1 : 0;
+  const end = stdout.indexOf(NEWLINE, start);
+  const line = stdout.subarray(start, end === -1 ? undefined : end);
+  return { json: line.toString("utf8"), rest: end === -1 ? null : stdout.subarray(end + 1) };
+}
+
 /** Reads a recipe from the page at `url`, or from what a person `pasted`. */
 function runProcess<T extends PageRecipe | RecipeDraft>(
-  input: { url: string } | { pasted: string },
+  input: { url: string; picture?: boolean } | { pasted: string },
   { script = IMPORT_SCRIPT, timeoutMs = TIMEOUT_MS }: ImportOptions,
 ) {
-  return new Promise<T>((resolve, reject) => {
+  const withPicture = "url" in input && input.picture === true;
+  return new Promise<{ recipe: T; picture: Buffer | null }>((resolve, reject) => {
     const child = execFile(
       process.execPath,
-      [...NODE_FLAGS, fileURLToPath(script), ...("url" in input ? [input.url] : [])],
+      [...NODE_FLAGS, fileURLToPath(script), ...("url" in input ? [input.url] : []), ...(withPicture ? ["picture"] : [])],
       // An empty environment: the process has no use for our secrets.
-      { env: {}, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: MAX_ANSWER_BYTES },
+      { env: {}, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: MAX_ANSWER_BYTES + (withPicture ? MAX_PICTURE_BYTES : 0), encoding: "buffer" },
       (err, stdout) => {
+        // Stopped while it fetched the picture: the recipe is here, whole.
+        const onlyPictureMissing = withPicture && err?.signal && splitAnswer(stdout).rest;
         // Stopped: out of time, or out of memory (Node aborts itself).
-        if (err?.killed && stdout === "") {
+        if (onlyPictureMissing) {
+          finish(false);
+        } else if (err?.killed && stdout.length === 0) {
           reject(new RecipeImportError(TOO_SLOW_MESSAGE)); // still downloading
         } else if (err?.signal) {
           reject(new RecipeImportError(TOO_COMPLEX_MESSAGE));
         } else if (err) {
           reject(new Error(`the import process failed (${err.code})`));
         } else {
+          finish(withPicture);
+        }
+        function finish(pictureToo: boolean) {
           // Thrown here, an error would take the server down: this is a callback.
           try {
-            const answer = JSON.parse(stdout) as ImportAnswer;
-            if ("recipe" in answer) resolve(answer.recipe as T);
+            const { json, rest } = splitAnswer(stdout);
+            const answer = JSON.parse(json) as ImportAnswer;
+            if ("recipe" in answer) resolve({ recipe: answer.recipe as T, picture: pictureToo && rest?.length ? rest : null });
             else reject(new RecipeImportError(answer.refused, answer.status));
           } catch {
             reject(new Error("the import process gave no readable answer"));
@@ -113,18 +136,18 @@ const inTurn = createLine({
   tooMany: say("You already have {max} imports under way. Wait for one to finish, then try again.", { max: MAX_PER_OWNER }),
 });
 
-/** Imports the recipe at `rawUrl` for `owner` (null: the household). */
+/** Imports the recipe at `rawUrl` for `owner` (null: the household), and with `picture` the page's picture of it. */
 export async function importRecipeFromUrl(
   rawUrl: string,
   owner: number | null,
-  options: ImportOptions = {},
-): Promise<ImportedRecipe> {
+  { picture: wanted = false, ...options }: ImportOptions & { picture?: boolean } = {},
+): Promise<ImportedPage> {
   const url = assertSupportedUrl(rawUrl);
-  const recipe = await inTurn(owner, options.waitMs ?? WAIT_MS, () =>
-    duringPhase(`importing a recipe from ${url.hostname}`, () => runProcess<PageRecipe>({ url: url.href }, options)),
+  const { recipe, picture } = await inTurn(owner, options.waitMs ?? WAIT_MS, () =>
+    duringPhase(`importing a recipe from ${url.hostname}`, () => runProcess<PageRecipe>({ url: url.href, picture: wanted }, options)),
   );
   // The URL as pasted, not as the URL class rewrites it.
-  return { ...recipe, sourceUrl: rawUrl, sourceSite: url.hostname.replace(/^www\./, "") };
+  return { ...recipe, picture, sourceUrl: rawUrl, sourceSite: url.hostname.replace(/^www\./, "") };
 }
 
 // Less than an import from a link: nothing is downloaded, and a large request is cut
@@ -138,9 +161,10 @@ export async function readPastedRecipe(
   owner: number | null,
   options: ImportOptions = {},
 ): Promise<RecipeDraft> {
-  return inTurn(owner, options.waitMs ?? PASTE_WAIT_MS, () =>
+  const { recipe } = await inTurn(owner, options.waitMs ?? PASTE_WAIT_MS, () =>
     duringPhase("reading a pasted recipe", () =>
       runProcess<RecipeDraft>({ pasted }, { timeoutMs: PASTE_TIMEOUT_MS, ...options }),
     ),
   );
+  return recipe;
 }

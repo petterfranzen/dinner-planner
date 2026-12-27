@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { Bench, Loose } from "../plate/Loose";
 import { texts, useTexts } from "../i18n";
-import { fromPage, keepDraft, unsaved } from "../kitchen/draft";
+import { fromPage, keepDraft, keepPhoto, photoOfPage, unsaved } from "../kitchen/draft";
 import { go } from "../lib/router";
 import { useStored } from "../lib/store";
 import { headingOf, recipeSource } from "../pastedPage";
@@ -30,11 +30,10 @@ export function AddScreen() {
     setBusy(true);
     setError(null);
     try {
-      if (link) keepDraft(null, fromPage(await api.draftRecipe({ url: text.trim() }), "", true));
-      else {
-        const source = recipeSource(text);
-        keepDraft(null, fromPage(await api.draftRecipe({ text: source }), heading, source !== text));
-      }
+      const source = link ? text : recipeSource(text);
+      const page = await api.draftRecipe(link ? { url: text.trim() } : { text: source });
+      keepDraft(null, link ? fromPage(page, "", true) : fromPage(page, heading, source !== text));
+      keepPhoto(null, photoOfPage(page));
       // The text has served its purpose; a failed read keeps it, this one does not.
       setText(null);
       go("/add/check");

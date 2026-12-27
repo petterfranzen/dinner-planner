@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { Router } from "express";
 import { db } from "../db.js";
 import { atRowLimit, ownerId } from "../owner.js";
@@ -5,6 +6,7 @@ import { isBlank, isOptionalNumber, isPlainObject, optionalText } from "../reque
 import { memoryBudget } from "../middleware/memoryBudget.js";
 import { PHOTO_BYTES, PHOTO_COLUMNS, PHOTO_JOIN, photoOf, withPhoto, type PhotoRow } from "../photos.js";
 import { categorize, parseIngredientLine } from "../services/ingredientParser.js";
+import { pictureFromUpload } from "../services/pictureProcess.js";
 import { importRecipeFromUrl, readPastedRecipe } from "../services/importProcess.js";
 import { RecipeImportError } from "../services/recipePage.js";
 import {
@@ -326,7 +328,7 @@ recipesRouter.post("/import", async (req, res, next) => {
   if (urlError) return res.status(400).json({ error: urlError });
   if (atRecipeLimit(ownerId(req))) return res.status(429).json(recipeLimitResponse);
   try {
-    const imported = await importRecipeFromUrl(url.trim(), ownerId(req));
+    const { picture: _, ...imported } = await importRecipeFromUrl(url.trim(), ownerId(req));
     const owner = ownerId(req);
     if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
     // Imported recipes obey the same size rules as typed-in ones, so a crafted
@@ -346,6 +348,16 @@ recipesRouter.post("/import", async (req, res, next) => {
   }
 });
 
+/**
+ * The page's picture for the form, as base64 of our own WebP: nothing is kept until
+ * the form sends it back like any photo. Null if it can't be read: they add their own.
+ */
+const photoForForm = (picture: Buffer, owner: number | null) =>
+  pictureFromUpload(Readable.from([picture]), owner, { waitMs: 5_000 }).then(
+    ({ large }) => large.toString("base64"),
+    () => null,
+  );
+
 // POST /api/recipes/draft
 // Reads a recipe from a link, or one the person copied from a page in their own
 // browser. Answers with a draft for the form and saves nothing: they check it, and
@@ -359,11 +371,11 @@ recipesRouter.post("/draft", async (req, res, next) => {
     const owner = ownerId(req);
     if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
     try {
-      const { sourceUrl, sourceSite, ...recipe } = await importRecipeFromUrl(url.trim(), owner);
+      const { sourceUrl, sourceSite, picture, ...recipe } = await importRecipeFromUrl(url.trim(), owner, { picture: true });
       const sizeError = recipeSizeError({ ...recipe, sourceUrl, sourceSite });
       if (sizeError) return res.status(400).json({ error: sizeError });
-      // Never a photo: the site's pictures aren't ours to copy.
-      return res.json({ ...recipe, leftOut: [], source: { url: sourceUrl, site: sourceSite }, photo: null });
+      const photo = picture && (await photoForForm(picture, owner));
+      return res.json({ ...recipe, leftOut: [], source: { url: sourceUrl, site: sourceSite }, photo: photo || null });
     } catch (err) {
       if (err instanceof RecipeImportError) return res.status(err.status).json({ error: err.message });
       return next(err);

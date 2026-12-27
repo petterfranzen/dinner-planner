@@ -49,6 +49,10 @@ export function keepPhoto(id: number | null, photo: Blob | null): void {
   else if (chosen?.id === id) chosen = null;
 }
 
+/** The picture that came with a page, as if they had chosen it. The app may not fetch a data: address, so it is unpacked here. */
+export const photoOfPage = ({ photo }: RecipeDraft) =>
+  photo ? new Blob([Uint8Array.from(atob(photo), (c) => c.charCodeAt(0))], { type: "image/webp" }) : null;
+
 export const fromRecipe = (recipe: RecipeWithIngredients, lang = currentLang()): Draft => ({
   ...BLANK,
   title: recipe.title,

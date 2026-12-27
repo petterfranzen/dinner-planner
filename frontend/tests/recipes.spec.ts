@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, test } from "./kitchen";
 
 const TEXT = "Linsgryta\nIngredienser\nGryta\n3 dl linser\nsalt\nGör så här\nKoka linserna.";
@@ -345,4 +346,31 @@ test("a dish without a photo has an empty plate with a camera in the lists", asy
   for (const recipe of server.recipes) recipe.photo = null;
   await page.goto("/recipes");
   await expect(page.locator(".menu li .initial svg")).toHaveCount(3);
+});
+
+test("a recipe from a link brings the page's picture, which can be changed and is sent when saved", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  const photo = readFileSync("tests/fixtures/soup.webp", "base64");
+  const url = "https://www.arla.se/recept/linsgryta/";
+  server.answers[DRAFTED] = { json: { ...DRAFT, title: "Linsgryta", leftOut: [], source: { url, site: "arla.se" }, photo } };
+  await page.goto("/add");
+  await page.getByRole("textbox").fill(url);
+  await page.getByRole("button", { name: "Get the recipe" }).click();
+  await expect(page.locator(".edit-hero canvas")).toHaveJSProperty("width", 480);
+  await expect(page.getByRole("button", { name: "Change the photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Linsgryta");
+  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["POST /api/recipes/draft", "POST /api/recipes", "PUT /api/recipes/53/photo"]);
+});
+
+test("a recipe from a link without a picture asks for one", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  const url = "https://www.arla.se/recept/linsgryta/";
+  server.answers[DRAFTED] = { json: { ...DRAFT, title: "Linsgryta", leftOut: [], source: { url, site: "arla.se" }, photo: null } };
+  await page.goto("/add");
+  await page.getByRole("textbox").fill(url);
+  await page.getByRole("button", { name: "Get the recipe" }).click();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
+  expect(server.writes.map((w) => w.path)).toEqual(["/api/recipes/draft"]);
 });

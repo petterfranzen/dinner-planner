@@ -81,6 +81,8 @@ export interface RecipeDraft {
   leftOut: string[];
   /** The page it was read from, for a link. */
   source?: { url: string | null; site: string | null };
+  /** The page's own picture of the dish, a WebP file as base64. */
+  photo?: string | null;
 }
 
 /**

@@ -97,6 +97,52 @@ function* flatten(root: unknown, inside?: (value: JsonObject) => unknown): Gener
   }
 }
 
+// --- finding the picture ---------------------------------------------------
+
+/** Pictures worth trying: a page can list hundreds, usually the same one in many sizes. */
+const MOST_PICTURES = 3;
+const MAX_ADDRESS = 2048;
+
+/** What the page shows when it is shared: og:image, or twitter:image. */
+function* sharedPictures(html: string): Generator<string> {
+  const open = /<meta(?=[\s/])/gi;
+  while (open.exec(html)) {
+    const tagEnd = html.indexOf(">", open.lastIndex);
+    if (tagEnd === -1) return;
+    const attributes = html.slice(open.lastIndex, Math.min(tagEnd, open.lastIndex + 2 * MAX_ADDRESS));
+    open.lastIndex = tagEnd + 1;
+    if (!/(?:property|name)\s*=\s*["']?(?:og|twitter):image(?::src|:url|:secure_url)?["'\s/]/i.test(attributes)) continue;
+    const content = /[\s"'/]content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
+    if (content) yield content[1] ?? content[2];
+  }
+}
+
+/** The addresses of the recipe's own pictures, then of the page's, as full links. */
+function pictureAddresses(node: JsonObject, html: string, pageUrl: string): string[] {
+  const found = new Set<string>();
+  const add = (address: unknown) => {
+    if (typeof address !== "string" || !address.trim() || address.length > MAX_ADDRESS) return;
+    try {
+      found.add(new URL(address.trim().replaceAll("&amp;", "&"), pageUrl).href);
+    } catch {
+      // not an address
+    }
+  };
+  for (const image of flatten(node.image)) {
+    if (found.size >= MOST_PICTURES) break;
+    if (isObject(image)) for (const address of flatten([image.url ?? image.contentUrl])) add(address);
+    else add(image);
+  }
+  const own = [...found].slice(0, MOST_PICTURES - 1); // leaves room for the page's
+  found.clear();
+  own.forEach((address) => found.add(address));
+  for (const address of sharedPictures(html)) {
+    if (found.size >= MOST_PICTURES) break;
+    add(address);
+  }
+  return [...found];
+}
+
 function hasType(obj: JsonObject, type: string): boolean {
   const t = obj["@type"];
   return Array.isArray(t) ? t.includes(type) : t === type;
@@ -194,7 +240,10 @@ function ingredientLines(value: unknown): string[] {
 }
 
 /** The recipe a page publishes as JSON-LD. Throws a RecipeImportError without one. */
-export function parseRecipePage(html: string): PageRecipe {
+export const parseRecipePage = (html: string): PageRecipe => readRecipePage(html, "https://localhost/").recipe;
+
+/** The same, and where its pictures are, best first. Nothing about those addresses has been checked. */
+export function readRecipePage(html: string, pageUrl: string): { recipe: PageRecipe; pictures: string[] } {
   const node = findRecipe(html);
   if (!node) {
     throw new RecipeImportError(
@@ -221,5 +270,5 @@ export function parseRecipePage(html: string): PageRecipe {
   // The route checks again; here it keeps a huge result from being copied out.
   const error = recipeSizeError({ ...recipe, sourceUrl: null, sourceSite: null });
   if (error) throw new RecipeImportError(error, 400);
-  return recipe;
+  return { recipe, pictures: pictureAddresses(node, html, pageUrl) };
 }

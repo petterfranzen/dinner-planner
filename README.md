@@ -375,9 +375,10 @@ own items in each browser and doesn't show the shared ones; they are there again
 Every recipe has one picture, sent by someone in the household
 (`PUT /api/recipes/:id/photo`, the file as the body). The app asks for it before it saves a new
 recipe, typed, read from a link or from a file, and offers to change it but not to take it away.
-Importing from a link never fetches one. The server itself doesn't insist, as the recipe is saved first and
-the picture sent after; one whose picture didn't arrive, or that is from before this, stays usable
-and shows an empty plate with a camera until it has one. (`DELETE` on the same address is still there.)
+A recipe from a link brings the page's own picture into the form, where it can be changed. The
+server itself doesn't insist, as the recipe is saved first and the picture sent after; one whose
+picture didn't arrive, or that is from before this, stays usable and shows an empty plate with a
+camera until it has one. (`DELETE` on the same address is still there.)
 
 - **Checks:** the server goes by the file's own first bytes, not its name, and takes JPEG, PNG
   and WebP. A process of its own decodes it, with limits on time and memory and no
@@ -571,6 +572,12 @@ Read this before trusting the app with real weekly planning:
     server or leave anything behind. Two imports run at once, one per user. Each
     user may have two under way, and one that waits over 30 s for its turn (or
     finds 100 waiting) is told to try again with a `503`.
+  - The page's picture is the one in its recipe data, or else the one it shows when
+    shared (`og:image`). It may be on another host than the page, but is fetched in the
+    same process with the same address checks, at most 8 MB, and only if it is a JPEG, PNG or
+    WebP. It then goes through the same conversion as a sent picture. If there is none, or it
+    fails or is too slow, the recipe comes without and the form asks for one. Tried
+    with a real Arla page.
   - Whatever goes wrong at the other site is a `422`. The app never answers `502` or
     `504` itself: Cloudflare replaces the body of those, and with it the explanation.
 - **Reading a copied page is a best guess, so it is never saved unseen.** The text
