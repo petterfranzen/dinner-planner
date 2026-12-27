@@ -1,3 +1,4 @@
+import { texts } from "../i18n";
 import { randomFrom, readServing } from "../plate/read";
 import type { Recipe, RecipeWithIngredients } from "../types";
 import { atHome } from "./aisles";
@@ -37,6 +38,7 @@ const main = (recipe: Recipe, details: Known["details"]) =>
  */
 export function ideasFor(day: number, known: Known, taken: number[], nearby: number[], round = 0): Idea[] {
   const { recipes, details, pantry, lastCooked } = known;
+  const say = texts().ideas;
   const close = nearby.flatMap((id) => recipes.filter((r) => r.id === id).map((r) => main(r, details)));
   return recipes
     .filter((r) => !taken.includes(r.id))
@@ -53,14 +55,14 @@ export function ideasFor(day: number, known: Known, taken: number[], nearby: num
       if (close.includes(main(recipe, details))) score -= 2.5;
       const reason =
         share >= 0.5
-          ? `You have ${found.length} of ${needed} at home`
+          ? say.home(found.length, needed)
           : quick && day < 4
-            ? `About ${minutes}\u00a0minutes`
+            ? say.minutes(minutes)
             : last
-              ? `Last had on ${dayAndMonth(last)}`
+              ? say.last(dayAndMonth(last))
               : minutes !== null
-                ? `About ${minutes}\u00a0minutes`
-                : "Not had in the last month";
+                ? say.minutes(minutes)
+                : say.notLately;
       return { idea: { recipe, reason }, score };
     })
     .sort((a, b) => b.score - a.score)

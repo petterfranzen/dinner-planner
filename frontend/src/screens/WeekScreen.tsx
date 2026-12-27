@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDays, dayAndMonth, dayName, dayNumber, dayShort, formatWeekRange, todayIndex } from "../dateUtils";
+import { useTexts, type Texts } from "../i18n";
 import { ideasFor, type Idea } from "../lib/ideas";
-import { count, langOf, stepsOf } from "../lib/text";
+import { cap, langOf, stepsOf } from "../lib/text";
 import { loadHistory, loadWeek, setDinner, swapDinners, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf, type DayView } from "../kitchen/useKitchen";
 import { loadShopping, useShopping } from "../kitchen/shopping";
@@ -20,6 +21,7 @@ import { sizeOf } from "../ui/title";
 type Open = { sheet: "day" | "pick" | "plan"; day: number } | null;
 
 export function WeekScreen() {
+  const t = useTexts();
   const { thisWeek, week, setWeek } = useWeekOnShow();
   const [open, setOpen] = useState<Open>(null);
   const [shuffles, setShuffles] = useState<Record<number, number>>({});
@@ -68,17 +70,17 @@ export function WeekScreen() {
     }
     return found;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, kitchen.recipes, kitchen.details, kitchen.pantry, kitchen.lastCooked, shuffles, week]);
+  }, [entries, kitchen.recipes, kitchen.details, kitchen.pantry, kitchen.lastCooked, shuffles, week, t]);
 
   const { carry, lift, justDropped } = useCarry((from, to) => {
     const target = days[to];
-    const said = target.dinner.kind === "none" ? `Moved to ${dayName(target.iso)}.` : `Swapped ${dayName(days[from].iso)} and ${dayName(target.iso)}.`;
+    const said = target.dinner.kind === "none" ? t.week.moved(dayName(target.iso)) : t.week.swapped(dayName(days[from].iso), dayName(target.iso));
     void swapDinners(week, from, to, said);
   });
 
   const open_ = (view: DayView) => !justDropped.current && setOpen({ sheet: view.dinner.kind === "none" ? "pick" : "day", day: view.day });
   const take = (view: DayView, idea: Idea) =>
-    void setDinner(week, view.day, { recipeId: idea.recipe.id, servingsOverride: null, note: null }, `${idea.recipe.title} is on for ${dayName(view.iso)}.`);
+    void setDinner(week, view.day, { recipeId: idea.recipe.id, servingsOverride: null, note: null }, t.week.isOn(idea.recipe.title, dayName(view.iso)));
   const serve = (view: DayView, servings: number) => {
     if (view.dinner.kind === "recipe") void setDinner(week, view.day, { recipeId: view.dinner.id, servingsOverride: servings, note: view.dinner.note });
   };
@@ -105,27 +107,27 @@ export function WeekScreen() {
   const head = (
     <header className="week-head">
       <div>
-        <h2>{isThisWeek ? "This week" : week === addDays(thisWeek, 7) ? "Next week" : week < thisWeek ? "Looking back" : "Later on"}</h2>
+        <h2>{isThisWeek ? t.week.thisWeek : week === addDays(thisWeek, 7) ? t.week.nextWeek : week < thisWeek ? t.week.lookingBack : t.week.laterOn}</h2>
         <p className="quiet">{formatWeekRange(week, addDays(week, 6))}</p>
       </div>
       <div className="week-tools">
         {free > 0 && (
-          <button className="btn soft" aria-label="Give me ideas" onClick={() => setOpen({ sheet: "plan", day: 0 })}>
+          <button className="btn soft" aria-label={t.week.giveIdeas} onClick={() => setOpen({ sheet: "plan", day: 0 })}>
             <Icon name="idea" size={20} />
-            <span className="wide-only">Give me ideas</span>
-            <span className="phone-only">Ideas</span>
+            <span className="wide-only">{t.week.giveIdeas}</span>
+            <span className="phone-only">{t.week.ideas}</span>
           </button>
         )}
         {!isThisWeek && (
           <button className="btn soft" onClick={() => setWeek(thisWeek)}>
-            Today
+            {t.week.today}
           </button>
         )}
         <div className="week-turn">
-          <button className="round" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>
+          <button className="round" aria-label={t.week.turnBack} onClick={() => setWeek(addDays(week, -7))}>
             <Icon name="left" />
           </button>
-          <button className="round" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>
+          <button className="round" aria-label={t.week.turnOn} onClick={() => setWeek(addDays(week, 7))}>
             <Icon name="right" />
           </button>
         </div>
@@ -136,10 +138,10 @@ export function WeekScreen() {
   const carried = carry && days[carry.from];
   return (
     <main className="week" data-this-week={isThisWeek || undefined}>
-      {!isThisWeek && <h1 className="hidden">Week of {dayAndMonth(week)}</h1>}
+      {!isThisWeek && <h1 className="hidden">{t.week.weekOf(dayAndMonth(week))}</h1>}
       {failed && !entries && (
         <p className="notice" role="alert">
-          The week couldn&rsquo;t be loaded. <button onClick={() => loadWeek(week).then(() => setFailed(false), () => {})}>Try again</button>
+          {t.week.failed} <button onClick={() => loadWeek(week).then(() => setFailed(false), () => {})}>{t.common.tryAgain}</button>
         </p>
       )}
       {isThisWeek && entries && (
@@ -155,7 +157,7 @@ export function WeekScreen() {
       )}
       {!entries && !failed && (
         <p className={isThisWeek ? "none loading tonight-wait" : "none loading"} role="status">
-          Loading the week…
+          {t.week.loading}
         </p>
       )}
       {head}
@@ -165,7 +167,7 @@ export function WeekScreen() {
       {(entries || failed) && <ToShop week={week} />}
       {!wide && entries && isThisWeek && today > 0 && (
         <section className="earlier">
-          <h2>Earlier this week</h2>
+          <h2>{t.week.earlier}</h2>
           <ol className="days">{days.filter((d) => d.day < today).map(card)}</ol>
         </section>
       )}
@@ -192,10 +194,9 @@ export function WeekScreen() {
 }
 
 /** The line under a dinner's name. */
-function factsOf({ dinner }: DayView, time: number | null): string {
-  if (dinner.kind === "recipe") return [time !== null && `About ${time}\u00a0min`, `for ${dinner.servings}`, dinner.note].filter(Boolean).join(", ");
-  if (dinner.kind === "leftovers" && dinner.detail) return "Leftovers";
-  if (dinner.kind === "out" && dinner.detail) return "Eating out";
+function factsOf({ dinner }: DayView, time: number | null, { week: say }: Texts): string {
+  if (dinner.kind === "recipe") return [time !== null && say.about(time), say.serves(dinner.servings), dinner.note].filter(Boolean).join(", ");
+  if ((dinner.kind === "leftovers" || dinner.kind === "out") && dinner.detail) return dinner.title;
   return "";
 }
 
@@ -219,6 +220,7 @@ interface TonightProps {
 }
 
 function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: TonightProps) {
+  const t = useTexts();
   const { minutes, details, dish: dishFor } = useKitchen();
   const { dinner, iso } = view;
   const empty = dinner.kind === "none";
@@ -231,14 +233,14 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
     <section className="tonight" data-ground={dish ? groundOf(dish) : view.ground} data-day={view.day}>
       <Loose foods={dish?.foods ?? NOTHING} />
       <div className="tonight-text">
-        <p className="hand">{empty && idea ? "Tonight, perhaps" : "Tonight"}</p>
-        <h1 lang={langOf(title)} data-size={sizeOf(title)}>
+        <p className="hand">{empty && idea ? t.week.tonightPerhaps : t.week.tonight}</p>
+        <h1 lang={empty && idea ? langOf(title) : view.lang} data-size={sizeOf(title)}>
           {title}
         </h1>
         <p className="facts">
-          {dayName(iso)} {dayAndMonth(iso)}
-          {time !== null && `, about ${time}\u00a0min`}
-          {dinner.kind === "recipe" && <span className="phone-only">, for {dinner.servings}</span>}
+          {cap(dayName(iso))} {dayAndMonth(iso)}
+          {time !== null && t.week.alsoAbout(time)}
+          {dinner.kind === "recipe" && <span className="phone-only">, {t.week.serves(dinner.servings)}</span>}
           {dinner.kind === "recipe" && dinner.note && `, ${dinner.note}`}
           {empty && idea && `. ${idea.reason}`}
         </p>
@@ -247,11 +249,11 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
             <>
               {idea && (
                 <button className="btn" onClick={() => onTake(idea)}>
-                  Yes, that
+                  {t.week.take}
                 </button>
               )}
               <button className={idea ? "btn soft" : "btn"} onClick={onPick}>
-                Choose a dinner
+                {t.week.choose}
               </button>
             </>
           ) : (
@@ -259,14 +261,14 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
               {dinner.kind === "recipe" && (
                 <>
                   <Link className="btn" to={noSteps ? `/recipes/${dinner.id}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
-                    {noSteps ? "See the recipe" : "Start cooking"}
+                    {noSteps ? t.week.see : t.week.cook}
                   </Link>
                   <Stepper value={dinner.servings} onChange={onServings} />
                 </>
               )}
               <button className="btn soft change" onClick={onOpen}>
                 <Icon name="more" />
-                <span>Change</span>
+                <span>{t.week.change}</span>
               </button>
             </>
           )}
@@ -275,7 +277,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
       </div>
       <div className="tonight-art">
         {dinner.kind === "recipe" ? (
-          <Link to={`/recipes/${dinner.id}`} aria-label={`Recipe: ${view.title}`}>
+          <Link to={`/recipes/${dinner.id}`} aria-label={t.week.recipe(view.title)}>
             {artOf(view)}
           </Link>
         ) : empty && dish ? (
@@ -305,14 +307,15 @@ interface DayProps {
 }
 
 function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick, onTake, onShuffle }: DayProps) {
+  const t = useTexts();
   const { minutes, dish: dishFor } = useKitchen();
   const { dinner, iso, title } = view;
-  const facts = factsOf(view, dinner.kind === "recipe" ? minutes(dinner.id) : null);
+  const facts = factsOf(view, dinner.kind === "recipe" ? minutes(dinner.id) : null, t);
   const empty = dinner.kind === "none";
   const suggested = empty && idea && !past ? idea : null;
   const label = (
     <p className="day-label">
-      <strong>{now ? "Tonight" : dayShort(iso)}</strong> <span>{dayNumber(iso)}</span>
+      <strong>{now ? t.week.tonight : cap(dayShort(iso))}</strong> <span>{dayNumber(iso)}</span>
     </p>
   );
   const flags = { "data-day": view.day, "data-now": now || undefined, "data-past": past || undefined, "data-target": target || undefined };
@@ -324,14 +327,14 @@ function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick
         <div className="day-text">
           {suggested ? (
             <>
-              <p className="facts">Free. How about</p>
+              <p className="facts">{t.week.howAbout}</p>
               <h3 data-size={sizeOf(suggested.recipe.title)} lang={langOf(suggested.recipe.title)}>
                 {suggested.recipe.title}?
               </h3>
               <p className="facts">{suggested.reason}</p>
             </>
           ) : (
-            <p className="facts">{past ? "Nothing was planned" : "Free"}</p>
+            <p className="facts">{past ? t.week.nothingWas : t.week.free}</p>
           )}
           <Others view={view} week={week} />
           {!past && (
@@ -339,15 +342,15 @@ function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick
               {suggested && (
                 <>
                   <button className="btn" onClick={() => onTake(suggested)}>
-                    Yes
+                    {t.week.yes}
                   </button>
-                  <button className="round" aria-label={`Another idea for ${dayName(iso)}`} onClick={onShuffle}>
+                  <button className="round" aria-label={t.week.another(dayName(iso))} onClick={onShuffle}>
                     <Icon name="shuffle" size={20} />
                   </button>
                 </>
               )}
               <button className={suggested ? "text-btn" : "btn soft"} onClick={onPick}>
-                Choose
+                {t.week.pick}
               </button>
             </div>
           )}
@@ -360,8 +363,8 @@ function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick
     <li className="day" data-lifted={lifted || undefined} {...flags} {...lift(view.day, true)}>
       {label}
       <div className="day-text">
-        <h3 data-size={sizeOf(title)} lang={langOf(title)}>
-          <button className="day-open" onClick={onOpen} aria-label={`${dayName(iso)}: ${title}${facts ? `, ${facts}` : ""}. Change`}>
+        <h3 data-size={sizeOf(title)} lang={view.lang}>
+          <button className="day-open" onClick={onOpen} aria-label={t.week.open(cap(dayName(iso)), title, facts)}>
             {title}
           </button>
         </h3>
@@ -379,6 +382,7 @@ function Day({ view, week, now, past, idea, lift, lifted, target, onOpen, onPick
 }
 
 function ToShop({ week }: { week: string }) {
+  const t = useTexts();
   const { rows, ticked, home } = useShopping(week);
   const thisWeek = useThisWeek();
   useEffect(() => {
@@ -396,14 +400,14 @@ function ToShop({ week }: { week: string }) {
     <Link to={week === thisWeek ? "/shopping" : `/shopping?week=${week}`} className="to-shop">
       <Icon name="basket" size={28} />
       <span>
-        <strong>{left.length === 0 ? "Everything is bought" : `${count(left.length, "thing")} to buy`}</strong>
+        <strong>{left.length === 0 ? t.week.bought : t.week.toBuy(left.length)}</strong>
         {left.length > 0 && (
           <span className="to-shop-list">
             {left
               .slice(0, 7)
               .map((row) => row.name)
               .join(", ")}
-            {left.length > 7 && " and more"}
+            {left.length > 7 && t.week.andMore}
           </span>
         )}
       </span>
