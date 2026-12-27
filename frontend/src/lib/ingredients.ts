@@ -228,5 +228,6 @@ export function isMarked(mark: string, ingredient: string): boolean {
   });
 }
 
+/** "Peppar" and "pepper" have no ending to take off, and are not always the same food. */
 const singular = (word: string) =>
-  word.length > 5 ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;
+  word.length > 5 && !/pepp[ae]r$/.test(word) ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;

@@ -215,3 +215,23 @@ test("a recipe file may say which part of a photo to show, and a crop that can't
     expect(recipe.photo).not.toBeNull();
   }
 });
+
+test("the same food is known in both languages, and what may differ is kept apart", () => {
+  for (const [a, b] of [["mjölk", "milk"], ["lök", "yellow onion"], ["vitlöksklyftor", "garlic cloves"], ["morötter", "carrots"], ["laxfilé", "salmon fillets"]]) {
+    expect(sameFood(a, b), `${a} / ${b}`).toBe(true);
+    expect(isMarked(a, b), `${a} at home, ${b} listed`).toBe(true);
+  }
+  for (const [a, b] of [["paprika", "bell pepper"], ["paprika", "paprika powder"], ["peppar", "pepper"], ["grädde", "cream"], ["mjölk", "coconut milk"], ["nötfärs", "beef"]]) expect(isMarked(a, b), `${a} / ${b}`).toBe(false);
+  for (const [a, b] of [["milk", "mjölk"], ["salmon", "laxfilé"], ["onion", "gul lök"]]) expect(sameFood(a, b), `${a} / ${b}`).toBe(true);
+  const item = (name: string, quantity: number, unit: string | null) => ({ name, quantity, unit, category: "Other" }) satisfies ShoppingListItem;
+  expect(toRows([item("mjölk", 2, "dl"), item("milk", 3, "dl")]).length).toBe(1);
+  expect(toRows([item("paprika", 2, null), item("bell pepper", 1, null)]).length).toBe(2);
+});
+
+test("starters are sorted into the same aisles in both languages", () => {
+  for (const { id, sv, en } of STARTERS)
+    sv.ingredients.forEach((line, i) => {
+      const [a, b] = [line, en.ingredients[i]].map((text) => guessAisle(parseLine(text).name));
+      expect(b, `${id}: ${line} / ${en.ingredients[i]}`).toBe(a);
+    });
+});
