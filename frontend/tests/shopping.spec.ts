@@ -233,3 +233,13 @@ test("a shopping list still busy after its own retry offers Try again", async ({
   await page.clock.fastForward(2000);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test("a wait that is dropped does not keep Try again hidden here", async ({ page, server }) => {
+  server.answers["GET /api/shopping-list"] = { status: 503, headers: { "Retry-After": "9" }, json: { error: "Busy" } };
+  await page.goto("/shopping");
+  await expect(page.getByRole("alert")).toContainText("The list couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  server.answers["GET /api/shopping-list"] = { status: 500, json: { error: "No" } };
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});

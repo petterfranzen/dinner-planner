@@ -275,3 +275,24 @@ test("a recipe that can't be fetched says so and can be tried again, a deleted o
   await page.goto("/recipes/99");
   await expect(page.getByRole("heading", { name: "That recipe is gone" })).toBeVisible();
 });
+
+test("a read that worked leaves the paste box empty", async ({ page, server }) => {
+  server.answers[DRAFTED] = { json: DRAFT };
+  await page.goto("/add");
+  await page.locator("#paste").fill(TEXT);
+  await page.getByRole("button", { name: "Read the recipe" }).click();
+  await expect(page.getByText("Not saved yet.")).toBeVisible();
+  // Coming back to Add does not show the text that has already been read.
+  await page.goto("/recipes");
+  await page.goto("/add");
+  await expect(page.locator("#paste")).toHaveValue("");
+});
+
+test("a read that failed keeps the paste box filled", async ({ page, server }) => {
+  server.answers[DRAFTED] = { status: 500, json: { error: "No" } };
+  await page.goto("/add");
+  await page.locator("#paste").fill(TEXT);
+  await page.getByRole("button", { name: "Read the recipe" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator("#paste")).toHaveValue(TEXT);
+});

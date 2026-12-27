@@ -39,6 +39,7 @@ export function WeekScreen() {
     let stopped = false;
     let retried = false;
     let timer: number | undefined;
+    setWaiting(false);
     const load = () =>
       loadWeek(week).then(
         () => {
@@ -52,7 +53,7 @@ export function WeekScreen() {
           // Asked once already by itself: leave it to the person now.
           if (retried) return setWaiting(false);
           const wait = autoRetryDelay(error);
-          if (wait === null) return;
+          if (wait === null) return setWaiting(false);
           retried = true;
           setWaiting(true);
           timer = window.setTimeout(() => {

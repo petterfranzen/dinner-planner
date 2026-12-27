@@ -35,6 +35,8 @@ export function AddScreen() {
         const source = recipeSource(text);
         keepDraft(null, fromPage(await api.draftRecipe({ text: source }), heading, source !== text));
       }
+      // The text has served its purpose; a failed read keeps it, this one does not.
+      setText(null);
       go("/add/check");
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;

@@ -246,3 +246,14 @@ test("a week still busy after its own retry offers Try again", async ({ page, se
   await page.clock.fastForward(2000);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test("a wait that is dropped does not keep Try again hidden", async ({ page, server }) => {
+  server.answers["GET /api/meal-plan"] = { status: 503, headers: { "Retry-After": "9" }, json: { error: "Busy" } };
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("The week couldn’t be loaded");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  // Another week fails at once, with no wait to sit out.
+  server.answers["GET /api/meal-plan"] = { status: 500, json: { error: "No" } };
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
