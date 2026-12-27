@@ -208,7 +208,7 @@ const Row = memo(function Row({ item, standing, savedAs, busy, asked }: { item: 
           ))}
           {(item.refused ?? problem) && <p className="error small">{(item.refused ?? problem)!(t)}</p>}
           {!saved && asked && !item.photo && (
-            <PhotoButton className="add-photo" label={t.recipe.addPhoto} disabled={busy} onPhoto={(photo) => change({ photo, crop: null })} />
+            <PhotoButton className="btn soft ask-photo" label={t.recipe.addPhoto} disabled={busy} onPhoto={(photo) => change({ photo, crop: null })} />
           )}
         </div>
         {!saved && (

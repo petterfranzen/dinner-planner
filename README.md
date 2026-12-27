@@ -372,9 +372,12 @@ own items in each browser and doesn't show the shared ones; they are there again
 
 ### Recipe pictures
 
-A recipe can have one picture, sent by someone in the household
-(`PUT /api/recipes/:id/photo`, the file as the body; `DELETE` takes it away). Importing
-a recipe never fetches one.
+Every recipe has one picture, sent by someone in the household
+(`PUT /api/recipes/:id/photo`, the file as the body). The app asks for it before it saves a new
+recipe, typed, read from a link or from a file, and offers to change it but not to take it away.
+Importing from a link never fetches one. The server itself doesn't insist, as the recipe is saved first and
+the picture sent after; one whose picture didn't arrive, or that is from before this, stays usable
+and shows an empty plate with a camera until it has one. (`DELETE` on the same address is still there.)
 
 - **Checks:** the server goes by the file's own first bytes, not its name, and takes JPEG, PNG
   and WebP. A process of its own decodes it, with limits on time and memory and no
@@ -383,8 +386,8 @@ a recipe never fetches one.
   anything written in it, such as the place, time and camera.
 - **The painted picture:** a third WebP file, 560 pixels (45 to 76 kB for real recipe cards), made
   from the photo by the same kind of process after the upload is answered (table `dish`). It has
-  the same access checks, counts in the same caps and goes with the photo. If it can't be made,
-  the app shows the drawn plate. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
+  the same access checks, counts in the same caps and goes with the photo. Until it
+  is made, or if it can't be, the app shows the photo itself. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
   it shows.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.

@@ -28,7 +28,7 @@ test("a file of recipes is looked through, then saved in one go, and a second ti
   await choose(page, fileOf([...SOUPS, SOUPS[0], { ...SOUPS[0], title: "Från en sida", sourceUrl: "https://www.example.com/soppa" }]));
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("4 recipes in the file");
-  await expect(card(page, "Tomatsoppa").locator("canvas")).toHaveJSProperty("width", 240);
+  await expect(card(page, "Tomatsoppa").locator("canvas")).toHaveJSProperty("width", 480);
   expect(server.writes).toEqual([]);
 
   await page.getByRole("button", { name: "Check Tomatsoppa" }).click();
@@ -132,6 +132,13 @@ test("one that can't be saved doesn't hold up the others", async ({ page, server
   const same = card(page, "Pannkakor");
   for (const note of ["You already have a recipe with this name", "how many it serves", "no method", "isn’t a web address"]) await expect(same).toContainText(note);
   await expect(same.getByRole("checkbox")).not.toBeChecked();
+  // Three of them have no photo that can be used, and every new recipe needs one.
+  await expect(page.getByText("3 ticked recipes need a change first.")).toBeVisible();
+  for (const name of ["Morotssoppa", "Broccolisoppa"]) {
+    await expect(card(page, name)).toContainText("Add a photo of the dish.");
+    await card(page, name).getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+    await expect(card(page, name).locator("canvas")).toHaveJSProperty("width", 480);
+  }
   await expect(page.getByText("1 ticked recipe needs a change first.")).toBeVisible();
 
   server.answers["PUT /api/recipes/55/photo"] = { status: 422, json: { error: "That photo can't be opened." } };
@@ -141,6 +148,7 @@ test("one that can't be saved doesn't hold up the others", async ({ page, server
 
   await page.getByRole("button", { name: "Check Utan ingredienser" }).click();
   await card(page, "Utan ingredienser").getByLabel(/^Ingredients/).fill("1 kudde");
+  await card(page, "Utan ingredienser").getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
   server.answers["POST /api/recipes"] = { status: 400, json: { error: "That isn't food." } };
   await page.getByRole("button", { name: "Save 1 recipe" }).click();
   await expect(card(page, "Utan ingredienser")).toContainText("That isn't food.");
@@ -163,7 +171,7 @@ test("a recipe keeps the photo it was given here", async ({ page, server }) => {
 
 test("saving goes on while another page is open, and stops when asked", async ({ page, server }) => {
   await page.goto("/add/file");
-  await choose(page, fileOf(SOUPS.map(({ photo: _, ...recipe }) => recipe)));
+  await choose(page, fileOf(SOUPS));
   server.delay = 400;
   await page.getByRole("button", { name: "Save 3 recipes" }).click();
   await page.getByRole("link", { name: "Shopping" }).first().click();

@@ -69,6 +69,7 @@
 /* Very long words, when the letters are large. */
 @container (max-width: 16rem) { .method li, .ingredients li, .cook-foods li { hyphens: auto; } }
 .add-photo { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem; margin-top: 0.75rem; border-radius: 3rem; color: var(--ink-2); font-size: var(--t-small); font-weight: 600; }
+.ask-photo { position: relative; z-index: 1; margin-top: 0.6rem; }
 
 /* A photograph is the page's picture: as large as the screen allows, its edge brushed into the paper. */
 .recipe-photo { position: relative; margin: 0; }

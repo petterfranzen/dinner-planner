@@ -113,7 +113,7 @@ export function EditScreen({ id }: { id: number | null }) {
           <Stepper value={draft.servings} onChange={(servings) => change({ servings })} />
           {asked && !stored?.photo && (
             <PhotoButton
-              className="add-photo"
+              className="btn soft ask-photo"
               label={photo ? t.recipe.changePhoto : t.recipe.addPhoto}
               onPhoto={(chosen) => {
                 keepPhoto(id, chosen);

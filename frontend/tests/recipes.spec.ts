@@ -186,19 +186,21 @@ test("a photo that won't load gives way to the plate", async ({ page, server }) 
   await expect(page.locator(".recipe-hero .plate")).toBeVisible();
 });
 
-test("where the server keeps photos, one is added and removed", async ({ page, server }) => {
+test("where the server keeps photos, one is added and replaced", async ({ page, server }) => {
   server.recipes[2].photo = null;
   await page.goto("/recipes/3");
   await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
   await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
   await expect(page.getByRole("img", { name: "Photo of Pannkakor" })).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("button", { name: "Remove the photo" }).click();
-  await expect(page.locator(".recipe-hero .plate")).toBeVisible();
-  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/3/photo", "DELETE /api/recipes/3/photo"]);
+  // Every recipe has a photo, so there is another one or this one, but not none.
+  await expect(page.getByRole("button", { name: "Change the photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove the photo" })).toHaveCount(0);
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await expect.poll(() => server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/3/photo", "PUT /api/recipes/3/photo"]);
 });
 
-test("the week and the list show the painted picture of a photo, and the plate if it won't load", async ({ page, server }) => {
+test("the week and the list show the painted picture of a photo, then the photo, and the plate if neither will load", async ({ page, server }) => {
   server.recipes[1].photo = { ...photoAt("/api/recipes/2/photo"), dish: "/api/recipes/2/photo/dish" };
   for (const path of ["/", "/recipes"]) {
     await page.goto(path);
@@ -214,7 +216,11 @@ test("the week and the list show the painted picture of a photo, and the plate i
 
   server.answers["GET /api/recipes/2/photo/dish"] = { status: 404, json: {} };
   await page.goto("/recipes");
-  await expect(page.locator(".menu li", { hasText: "Linssoppa" }).locator("img.plate")).toHaveAttribute("src", /^data:image\/svg/);
+  const picture = page.locator(".menu li", { hasText: "Linssoppa" }).locator("img.plate");
+  await expect(picture).toHaveAttribute("src", "/api/recipes/2/photo");
+  server.answers["GET /api/recipes/2/photo"] = { status: 404, json: {} };
+  await page.reload();
+  await expect(picture).toHaveAttribute("src", /^data:image\/svg/);
 });
 
 test("a painted picture shows up by itself once the server has made it", async ({ page, server }) => {
@@ -223,7 +229,7 @@ test("a painted picture shows up by itself once the server has made it", async (
   server.recipes[1].photo = { ...photo, dish: undefined };
   await page.goto("/recipes");
   const picture = page.locator(".menu li", { hasText: "Linssoppa" }).locator("img.plate");
-  await expect(picture).toHaveAttribute("src", /^data:image\/svg/);
+  await expect(picture).toHaveAttribute("src", "/api/recipes/2/photo"); // until then, the photo as it is
   server.recipes[1].photo = { ...photo, dish: "/api/recipes/2/photo/dish" };
   await page.clock.runFor(5000);
   await expect(picture).toHaveAttribute("src", "/api/recipes/2/photo/dish");
@@ -295,4 +301,48 @@ test("a read that failed keeps the paste box filled", async ({ page, server }) =
   await page.getByRole("button", { name: "Read the recipe" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator("#paste")).toHaveValue(TEXT);
+});
+
+test("a new recipe needs a photo before it is saved, and an older one without is asked for one", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
+  expect(server.writes).toEqual([]);
+
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await expect(page.locator(".edit-hero canvas")).toHaveJSProperty("width", 480);
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("img", { name: "Photo of Gröt" })).toBeVisible();
+  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["POST /api/recipes", "PUT /api/recipes/53/photo"]);
+
+  // Those from before can still be changed.
+  await page.goto("/recipes/1/edit");
+  await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  await page.getByLabel("Name of the dish").fill("Lax i ugn");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lax i ugn");
+});
+
+test("a photo that doesn't arrive with a new recipe can be sent again, and makes no second recipe", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null;
+  server.answers["PUT /api/recipes/53/photo"] = { status: 503, json: { error: "Busy" } };
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn");
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gröt");
+  delete server.answers["PUT /api/recipes/53/photo"];
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("img", { name: "Photo of Gröt" })).toBeVisible();
+  expect(server.writes.filter((w) => w.method === "POST")).toHaveLength(1);
+});
+
+test("a dish without a photo has an empty plate with a camera in the lists", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null;
+  await page.goto("/recipes");
+  await expect(page.locator(".menu li .initial svg")).toHaveCount(3);
 });

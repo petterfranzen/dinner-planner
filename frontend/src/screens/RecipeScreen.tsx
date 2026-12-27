@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { addDays, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
 import { texts, useLang, useTexts } from "../i18n";
 import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
