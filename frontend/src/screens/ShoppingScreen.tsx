@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
 import { texts, useTexts } from "../i18n";
 import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
 import { loadTicks } from "../kitchen/ticks";
 import { AISLES } from "../lib/aisles";
+import { copyText } from "../lib/copy";
+import { autoRetryDelay } from "../lib/retry";
 import { useFoodUses } from "../kitchen/uses";
 import { cap, langOf } from "../lib/text";
 import { Loose } from "../plate/Loose";
@@ -25,16 +27,36 @@ export function ShoppingScreen() {
   const [trouble, setTrouble] = useState<"offline" | "failed" | null>(null);
   const offline = trouble === "offline";
   const [tries, setTries] = useState(0);
+  const [waiting, setWaiting] = useState(false);
   const [sending, setSending] = useState(false);
   const [line, setLine] = useState("");
   const { rows, ticked, partly, home } = useShopping(week);
   const uses = useFoodUses(week);
 
   useEffect(() => {
+    let stopped = false;
+    let retried = false;
+    let timer: number | undefined;
     const load = () =>
       loadShopping(week).then(
-        () => setTrouble(null),
-        (error) => setTrouble(error instanceof ApiError ? "failed" : "offline"),
+        () => {
+          if (stopped) return;
+          setTrouble(null);
+          setWaiting(false);
+        },
+        (error) => {
+          if (stopped) return;
+          setTrouble(error instanceof ApiError ? "failed" : "offline");
+          // Asked once already by itself: leave it to the person now.
+          if (retried) return setWaiting(false);
+          const wait = autoRetryDelay(error);
+          if (wait === null) return;
+          retried = true;
+          setWaiting(true);
+          timer = window.setTimeout(() => {
+            if (!stopped) void load();
+          }, wait);
+        },
       );
     void load();
     // Someone else in the household may be in the same shop.
@@ -47,6 +69,8 @@ export function ShoppingScreen() {
     window.addEventListener("offline", lost);
     document.addEventListener("visibilitychange", look);
     return () => {
+      stopped = true;
+      clearTimeout(timer);
       clearInterval(others);
       window.removeEventListener("online", load);
       window.removeEventListener("offline", lost);
@@ -118,7 +142,7 @@ export function ShoppingScreen() {
       {!rows && offline && <p className="none">{t.shopping.noCopy}</p>}
       {trouble === "failed" && (
         <p className="notice" role="alert">
-          {rows ? t.shopping.oldCopy : t.shopping.failed} <button onClick={() => setTries(tries + 1)}>{t.common.tryAgain}</button>
+          {rows ? t.shopping.oldCopy : t.shopping.failed} {!waiting && <button onClick={() => setTries(tries + 1)}>{t.common.tryAgain}</button>}
         </p>
       )}
       {!rows && !trouble && (
@@ -204,12 +228,25 @@ export function ShoppingScreen() {
 
 function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: ShopRow[]; partly: (row: ShopRow) => string; onClose: () => void }) {
   const t = useTexts();
+  /** Set when there is no clipboard to put it on, so the text is offered to copy by hand instead. */
+  const [byHand, setByHand] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
   const text = AISLES.flatMap((aisle) => {
     const here = rows.filter((row) => row.aisle === aisle);
     return here.length ? [t.shopping.aisles[aisle], ...here.map((row) => `- ${row.name}${row.amount ? ` (${row.amount}${partly(row) && `, ${t.shopping.alreadyIn(partly(row))}`})` : ""}`), ""] : [];
   })
     .join("\n")
     .trim();
+  // Copying by hand: the text is put in a box and marked, ready for a long press or Ctrl+C.
+  useEffect(() => {
+    if (byHand) box.current?.select();
+  }, [byHand]);
+  const copy = async () => {
+    if (await copyText(text)) {
+      onClose();
+      toast(texts().shopping.copied);
+    } else setByHand(true);
+  };
   return (
     <Sheet label={t.shopping.shareTitle} onClose={onClose}>
       <header className="sheet-head">
@@ -224,17 +261,7 @@ function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: ShopR
           </li>
         )}
         <li>
-          <button
-            onClick={() =>
-              navigator.clipboard.writeText(text).then(
-                () => {
-                  onClose();
-                  toast(texts().shopping.copied);
-                },
-                () => toast(texts().shopping.cantCopy),
-              )
-            }
-          >
+          <button onClick={() => void copy()}>
             <Icon name="copy" /> {t.shopping.copy}
           </button>
         </li>
@@ -249,6 +276,14 @@ function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: ShopR
           </a>
         </li>
       </ul>
+      {byHand && (
+        <div className="by-hand">
+          <p className="quiet small" role="status">
+            {t.shopping.copyByHand}
+          </p>
+          <textarea ref={box} className="copy-text" readOnly rows={8} aria-label={t.shopping.copy} value={text} onFocus={(event) => event.target.select()} />
+        </div>
+      )}
     </Sheet>
   );
 }

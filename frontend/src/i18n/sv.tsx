@@ -357,6 +357,7 @@ export const sv: Texts = {
     send: "Skicka som meddelande",
     copied: "Kopierad. Klistra in den var du vill.",
     cantCopy: "Det går inte att kopiera här.",
+    copyByHand: "Det går inte att kopiera här. Markera texten nedan och kopiera den för hand.",
     copy: "Kopiera som text",
     asText: "Ladda ner som textfil",
     asTable: "Ladda ner som tabell (CSV)",

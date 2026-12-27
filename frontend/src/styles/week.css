@@ -66,7 +66,8 @@
   .days .day-label { flex-direction: column; line-height: 1.2; }
   .days .day-open { min-height: 2.75rem; width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; }
   .days .day-open::after { inset: 0 3rem 0 0; }
-  .days .day-text:has(.facts) .day-open { min-height: 1.8rem; }
+  /* A thumb needs 44 px; the title keeps its place, so the extra height hangs outside the flow. */
+  .days .day-text:has(.facts) .day-open { min-height: 2.75rem; margin-block: -0.475rem; }
   .day-art .art { width: 5.6rem; }
   .grip { position: relative; z-index: 2; display: grid; place-items: center; width: 3rem; height: 4.6rem; margin-left: -0.75rem; touch-action: none; cursor: grab; color: var(--ink-2); }
   .days .day[data-past] { min-height: 5.4rem; }
