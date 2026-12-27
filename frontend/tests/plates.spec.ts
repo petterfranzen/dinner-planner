@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { readServing } from "../src/plate/read";
-import { looseFrom, plateFor } from "../src/plate/render";
+import { LOOSE_NAMES, looseFrom, loosePicture, plateFor } from "../src/plate/render";
 import { parseLine } from "../src/lib/ingredients";
 import { STARTERS } from "./starterFile";
 
@@ -19,7 +19,7 @@ test("a dish nothing is known about gets its initial", () => {
 });
 
 test("raw ingredients are found in Swedish and English names", () => {
-  expect(looseFrom(["gul lök", "chopped tomatoes", "salt"])).toEqual(["onion", "tomato"]);
+  expect(looseFrom(["gul lök", "chopped tomatoes", "salt"])).toEqual(["onion", "tomato", "tomatowedge"]);
 });
 
 test("a tartare is no pie, and cottage pie has mash on top", () => {
@@ -149,4 +149,26 @@ test("the starter recipes get a plate that fits, or an initial", () => {
   for (const id of ["cottage-pie", "fish-pie"]) for (const language of ["sv", "en"] as const) expect(serving(id, language), id).toMatchObject({ base: "mash", vessel: "dish" });
   expect(serving("shakshuka")).toMatchObject({ base: "liquid", vessel: "pan", food: expect.arrayContaining(["egg"]) });
   expect(STARTERS.filter((s) => serving(s.id).missing).map((s) => s.id)).toEqual(["toad-in-the-hole"]);
+});
+
+test("every loose ingredient fits inside its own picture, outline and all", async ({ page }) => {
+  const pictures = LOOSE_NAMES.flatMap((name) => [true, false].map((dark) => [`${name} ${dark ? "dark" : "light"}`, loosePicture(name, dark)]));
+  await page.goto("about:blank");
+  const cut = await page.evaluate(async (all) => {
+    const out: string[] = [];
+    for (const [name, src] of all) {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const size = 220;
+      const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0, size, size);
+      const { data } = ctx.getImageData(0, 0, size, size);
+      const inked = (x: number, y: number) => data[(y * size + x) * 4 + 3] > 20;
+      if (Array.from({ length: size }, (_, i) => i).some((i) => inked(i, 0) || inked(i, size - 1) || inked(0, i) || inked(size - 1, i))) out.push(name);
+    }
+    return out;
+  }, pictures);
+  expect(cut).toEqual([]);
 });

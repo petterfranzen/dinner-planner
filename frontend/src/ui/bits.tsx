@@ -2,6 +2,7 @@ import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import { go } from "../lib/router";
 import { MOST_SERVINGS } from "../lib/text";
+import { Loose } from "../plate/Loose";
 import { plateFor, type Dish } from "../plate/Plate";
 import { ICONS, type IconName } from "./iconPaths";
 import { sheetOpened, Toaster } from "./toast";
@@ -53,9 +54,12 @@ export const Loading = ({ what = "Loading" }: { what?: string }) => (
   </main>
 );
 
+const GONE = ["ägg", "rödlök", "chili", "citron", "champinjon", "basilika"];
+
 /** A page that couldn't be fetched, with the way to try again. */
 export const Unreachable = ({ title, retry }: { title: string; retry: () => void }) => (
-  <main className="page">
+  <main className="page open">
+    <Loose foods={GONE} places={6} />
     <h1>{title}</h1>
     <p className="lead" role="alert">
       There&rsquo;s no answer from the server. Check the connection.

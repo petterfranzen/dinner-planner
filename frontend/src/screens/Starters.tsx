@@ -4,6 +4,7 @@ import { addRecipe, loadRecipes, useRecipes } from "../kitchen/recipes";
 import { parseLine } from "../lib/ingredients";
 import { currentTurn } from "../lib/session";
 import { read } from "../lib/store";
+import { Bench } from "../plate/Loose";
 import { count } from "../lib/text";
 import { hadAs, loadStarters, OldPage, starterPayload, startersHere, type Starter } from "../starters";
 import type { Recipe } from "../types";
@@ -88,6 +89,7 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
           ))}
         </ul>
       )}
+      <Bench from={2} />
       <div className="welcome-foot">
         {problem && (
           <p className="error" role="alert">
