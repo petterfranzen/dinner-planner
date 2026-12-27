@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { say } from "../messages.js";
 
 // A request body and a response stay in memory until they are read or sent. One
 // user's share is capped (see inFlightLimit.ts), but many users together could
@@ -15,7 +16,7 @@ export interface MemoryBudgetOptions {
   transferMs?: number;
 }
 
-const BUSY = { error: "The server is busy right now. Please try again in a moment." };
+const BUSY = { error: say("The server is busy right now. Please try again in a moment.") };
 
 /** The body limit (see bodyLimit.ts): what a body of unknown size counts as. */
 const UNKNOWN_BODY = 512 * 1024;

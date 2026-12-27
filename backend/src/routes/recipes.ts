@@ -20,6 +20,7 @@ import {
 import { ROW_BYTES, sentBytes, shortened, textError } from "../services/textLimits.js";
 import { isStale, recipeVersion } from "../services/version.js";
 import type { ParsedIngredient, RecipeIngredientRow, RecipeRow, RecipeWithIngredients } from "../types.js";
+import { say } from "../messages.js";
 
 export const recipesRouter = Router();
 
@@ -54,7 +55,7 @@ interface NewRecipe {
 
 const atRecipeLimit = (owner: number | null) => atRowLimit("recipe", owner, recipeCap());
 
-const recipeLimitResponse = { error: "Recipe limit reached - delete some recipes to add more." };
+const recipeLimitResponse = { error: say("Recipe limit reached - delete some recipes to add more.") };
 
 /** Writes one recipe's ingredient rows, in order. */
 function insertIngredients(recipeId: number, ingredients: ParsedIngredient[]): void {
@@ -166,7 +167,7 @@ recipesRouter.get("/", roomForAll, (req, res) => {
 recipesRouter.get("/:id", roomForOne, (req, res) => {
   const id = Number(req.params.id);
   const recipe = getRecipeWithIngredients(id, ownerId(req));
-  if (!recipe) return res.status(404).json({ error: "Recipe not found" });
+  if (!recipe) return res.status(404).json({ error: say("Recipe not found") });
   res.json(recipe);
 });
 
@@ -186,21 +187,21 @@ interface NewRecipeBody extends ManualRecipeBody {
   importKey?: unknown;
 }
 
-const RECIPE_CHANGED = "Someone changed this recipe while you had it open.";
+const RECIPE_CHANGED = say("Someone changed this recipe while you had it open.");
 
 function manualRecipeError(body: ManualRecipeBody): string | null {
-  if (isBlank(body.title)) return "title is required";
+  if (isBlank(body.title)) return say("title is required");
   if (!isOptionalNumber(body.servings)) return "servings must be a number";
-  if (typeof body.servings === "number" && body.servings > MOST_SERVINGS) return `A recipe can serve ${MOST_SERVINGS} at most.`;
-  if (!Array.isArray(body.ingredients)) return "at least one ingredient is required";
-  if (body.ingredients.length === 0) return "at least one ingredient is required";
+  if (typeof body.servings === "number" && body.servings > MOST_SERVINGS) return say("A recipe can serve {max} at most.", { max: MOST_SERVINGS });
+  if (!Array.isArray(body.ingredients)) return say("at least one ingredient is required");
+  if (body.ingredients.length === 0) return say("at least one ingredient is required");
   if (!body.ingredients.every(isPlainObject)) return "each ingredient must be an object";
   return null;
 }
 
 function toParsedIngredient(ing: ManualIngredientInput): ParsedIngredient {
   if (isBlank(ing.name)) {
-    throw Object.assign(new Error("each ingredient needs a name"), { status: 400 });
+    throw Object.assign(new Error(say("each ingredient needs a name")), { status: 400 });
   }
   const name = (ing.name as string).trim();
   const quantity = typeof ing.quantity === "number" ? ing.quantity : null;
@@ -258,7 +259,7 @@ recipesRouter.post("/", (req, res) => {
   const error = manualRecipeError(body);
   if (error) return res.status(400).json({ error });
   const source = sourceOf(body.sourceUrl);
-  if (source === null) return res.status(400).json({ error: "sourceUrl must be a web address" });
+  if (source === null) return res.status(400).json({ error: say("sourceUrl must be a web address") });
   const importKey = body.importKey ?? null;
   if (importKey !== null && (typeof importKey !== "string" || !IMPORT_KEY.test(importKey))) {
     return res.status(400).json({ error: "importKey must be a SHA-256 in hex" });
@@ -296,7 +297,7 @@ recipesRouter.put("/:id", roomForOne, (req, res) => {
   const owner = ownerId(req);
   // Scoped to the owner: another user's recipe, or a missing one, is a 404.
   const previous = getRecipeWithIngredients(id, owner);
-  if (!previous) return res.status(404).json({ error: "Recipe not found" });
+  if (!previous) return res.status(404).json({ error: say("Recipe not found") });
   if (isStale(body.version, previous.version)) return res.status(409).json({ error: RECIPE_CHANGED, current: previous });
 
   try {
@@ -369,7 +370,7 @@ recipesRouter.post("/draft", async (req, res, next) => {
     }
   }
   if (typeof text !== "string" || !text.trim()) {
-    return res.status(400).json({ error: "Paste the recipe first." });
+    return res.status(400).json({ error: say("Paste the recipe first.") });
   }
   const owner = ownerId(req);
   if (atRecipeLimit(owner)) return res.status(429).json(recipeLimitResponse);
@@ -393,7 +394,7 @@ recipesRouter.delete("/:id", (req, res) => {
     }
   }
   const info = db.prepare(`DELETE FROM recipe WHERE id = ? AND user_id IS ?`).run(id, owner);
-  if (info.changes === 0) return res.status(404).json({ error: "Recipe not found" });
+  if (info.changes === 0) return res.status(404).json({ error: say("Recipe not found") });
   res.status(204).send();
 });
 

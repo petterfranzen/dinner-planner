@@ -1,3 +1,4 @@
+import type { Lang } from "../messages.js";
 import type { ShoppingListItem } from "../types.js";
 
 // "Export to ICA" - see README for the research behind this. Short version:
@@ -14,25 +15,45 @@ import type { ShoppingListItem } from "../types.js";
 // (which is exactly how ICA's own app is used today when following any
 // paper or third-party list).
 
-function formatQuantity(item: ShoppingListItem): string {
+const WORDS = {
+  en: { title: "Shopping list", header: "Category,Item,Quantity,Unit", categories: {} as Record<string, string> },
+  sv: {
+    title: "Inköpslista",
+    header: "Avdelning,Vara,Mängd,Enhet",
+    // As in the app: aisles in frontend/src/i18n/sv.tsx.
+    categories: {
+      Produce: "Frukt och grönt",
+      Bakery: "Bröd och bakning",
+      "Meat & Fish": "Kött och fisk",
+      Dairy: "Mejeri och ägg",
+      Pantry: "Skafferi",
+      Frozen: "Fryst",
+      Other: "Övrigt",
+    } as Record<string, string>,
+  },
+};
+
+const categoryIn = (lang: Lang, category: string) => WORDS[lang].categories[category] ?? category;
+
+function formatQuantity(item: ShoppingListItem, lang: Lang): string {
   if (item.quantity == null) return "";
-  const q = Number.isInteger(item.quantity) ? String(item.quantity) : item.quantity.toFixed(2);
+  const q = Number.isInteger(item.quantity) ? String(item.quantity) : item.quantity.toFixed(2).replace(".", lang === "sv" ? "," : ".");
   return item.unit ? `${q} ${item.unit}` : q;
 }
 
-export function toPlainText(items: ShoppingListItem[]): string {
+export function toPlainText(items: ShoppingListItem[], lang: Lang = "en"): string {
   const byCategory = new Map<string, ShoppingListItem[]>();
   for (const item of items) {
-    const list = byCategory.get(item.category) ?? [];
+    const list = byCategory.get(categoryIn(lang, item.category)) ?? [];
     list.push(item);
-    byCategory.set(item.category, list);
+    byCategory.set(categoryIn(lang, item.category), list);
   }
 
-  const lines: string[] = ["Shopping list", ""];
-  for (const [category, categoryItems] of [...byCategory.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const lines: string[] = [WORDS[lang].title, ""];
+  for (const [category, categoryItems] of [...byCategory.entries()].sort((a, b) => a[0].localeCompare(b[0], lang))) {
     lines.push(`${category}`, "-".repeat(category.length));
     for (const item of categoryItems) {
-      const qty = formatQuantity(item);
+      const qty = formatQuantity(item, lang);
       lines.push(`[ ] ${item.name}${qty ? `  (${qty})` : ""}`);
     }
     lines.push("");
@@ -47,15 +68,14 @@ function csvEscape(value: string): string {
   return value;
 }
 
-export function toCsv(items: ShoppingListItem[]): string {
-  const header = "Category,Item,Quantity,Unit";
+export function toCsv(items: ShoppingListItem[], lang: Lang = "en"): string {
   const rows = items.map((item) =>
     [
-      csvEscape(item.category),
+      csvEscape(categoryIn(lang, item.category)),
       csvEscape(item.name),
       item.quantity != null ? String(item.quantity) : "",
       item.unit ?? "",
     ].join(","),
   );
-  return [header, ...rows].join("\n") + "\n";
+  return [WORDS[lang].header, ...rows].join("\n") + "\n";
 }

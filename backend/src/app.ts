@@ -15,6 +15,7 @@ import { pantryRouter } from "./routes/pantryRoute.js";
 import { removeOldShopping } from "./services/shoppingState.js";
 import { corsOrigin, csrfCheck, parseOrigins, securityHeaders, varyOrigin } from "./security.js";
 import { requestBodyLimit } from "./bodyLimit.js";
+import { say, speakTheirLanguage } from "./messages.js";
 
 /** How many proxies in front of the backend to trust; one (nginx) by default. */
 function proxyHops(raw: string | undefined): number {
@@ -43,6 +44,8 @@ export function createApp(): express.Express {
   app.use(varyOrigin);
   const corsOrigins = parseOrigins(process.env.CORS_ORIGINS);
   app.use(cors({ origin: corsOrigin(corsOrigins) }));
+
+  app.use(speakTheirLanguage);
 
   // /api/health stays open (registered before the gate below) so the compose
   // healthcheck keeps working even when a token or session is configured.
@@ -127,12 +130,12 @@ export function createApp(): express.Express {
     const status = (err as { status?: number; statusCode?: number })?.status ??
       (err as { statusCode?: number })?.statusCode;
     if (typeof status === "number" && status >= 400 && status < 500) {
-      const messages: Record<number, string> = { 401: "Unauthorized", 413: "Request body too large" };
+      const messages: Record<number, string> = { 401: say("Unauthorized"), 413: say("Request body too large") };
       res.status(status).json({ error: messages[status] ?? "Bad request" });
       return;
     }
     console.error(err);
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).json({ error: say("Internal server error") });
   });
 
   return app;

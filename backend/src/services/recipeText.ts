@@ -1,6 +1,7 @@
 import { parseIngredientLine } from "./ingredientParser.js";
 import { cut, ingredientOf, parseRecipePage, RecipeImportError, type PageRecipe } from "./recipePage.js";
 import { RECIPE_LIMITS } from "./recipeSize.js";
+import { say } from "../messages.js";
 
 // Reads a recipe out of what a person copied from a page in their own browser: the
 // text they see (Swedish or English), or the page's source or JSON-LD. The result is
@@ -17,13 +18,13 @@ export interface RecipeDraft extends Omit<PageRecipe, "servings"> {
   leftOut: string[];
 }
 
-const NO_INGREDIENTS_MESSAGE =
-  "Could not find a list of ingredients in that text. Copy the whole recipe, from its title to the end of the " +
-  "method, and paste it again, or type the recipe into the form.";
+const NO_INGREDIENTS_MESSAGE = say(
+  "Could not find a list of ingredients in that text. Copy the whole recipe, from its title to the end of the method, and paste it again, or type the recipe into the form.",
+);
 const ONLY_A_LINK_MESSAGE =
-  "That is only a link. Open it in your browser, copy the recipe text on the page, and paste that here.";
+  say("That is only a link. Open it in your browser, copy the recipe text on the page, and paste that here.");
 const SOURCE_WITHOUT_RECIPE_MESSAGE =
-  "That page source has no recipe in it that can be read. Copy the text you see on the page instead.";
+  say("That page source has no recipe in it that can be read. Copy the text you see on the page instead.");
 
 const HEADING_MAX = 80; // no heading, button or servings line is longer
 const LEFT_OUT_MAX = 20;

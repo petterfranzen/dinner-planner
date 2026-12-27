@@ -5,6 +5,7 @@ import { shortened } from "./services/textLimits.js";
 import { recipeVersion } from "./services/version.js";
 import { DISPLAY_NAME_MAX, plainName } from "./session.js";
 import type { RecipeIngredientRow, RecipeRow } from "./types.js";
+import { say } from "./messages.js";
 
 // Who shares what. A household's rows are stored under one user's id, its owner
 // (see schema.sql); everyone in it reads and writes those. A person's "home" is
@@ -51,7 +52,7 @@ function householdOf(userId: number): Membership {
   const found = find.get(userId) as Membership | undefined;
   if (found) return found;
   // The account can be deleted while a slow request of its own, such as a picture, is read.
-  if (!db.prepare("SELECT 1 FROM user WHERE id = ?").get(userId)) throw new HouseholdError(401, "Unauthorized");
+  if (!db.prepare("SELECT 1 FROM user WHERE id = ?").get(userId)) throw new HouseholdError(401, say("Unauthorized"));
   db.transaction(() => {
     db.prepare("INSERT INTO household_member (user_id, household_id) VALUES (?, ?)").run(userId, homeOf(userId));
   })();
@@ -123,11 +124,11 @@ export function describeHousehold(userId: number) {
 export function createInvite(userId: number): { id: number; token: string; expiresAt: string } {
   return db.transaction(() => {
     const mine = householdOf(userId);
-    if (mine.members >= MAX_MEMBERS) throw new HouseholdError(409, "This household is full.");
+    if (mine.members >= MAX_MEMBERS) throw new HouseholdError(409, say("This household is full."));
     db.prepare("DELETE FROM household_invite WHERE expires_at <= ?").run(now());
     const open = db.prepare("SELECT COUNT(*) FROM household_invite WHERE household_id = ?").pluck().get(mine.id) as number;
     if (open >= MAX_OPEN_INVITES) {
-      throw new HouseholdError(409, "There are too many open invitations. Take one back first.");
+      throw new HouseholdError(409, say("There are too many open invitations. Take one back first."));
     }
     const token = crypto.randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -165,7 +166,7 @@ function openInvite(token: string): Invite {
     )
     .get(hashToken(token), now()) as Invite | undefined;
   // One answer for every reason, so a guess tells nothing.
-  if (!invite) throw new HouseholdError(404, "This invitation is no longer valid. Ask for a new link.");
+  if (!invite) throw new HouseholdError(404, say("This invitation is no longer valid. Ask for a new link."));
   return { ...invite, name: plainName(invite.name) };
 }
 
@@ -267,18 +268,18 @@ export function joinHousehold(userId: number, token: string, bringRecipes: boole
   return db.transaction(() => {
     const invite = openInvite(token);
     const mine = householdOf(userId);
-    if (invite.householdId === mine.id) throw new HouseholdError(409, "You are already in this household.");
+    if (invite.householdId === mine.id) throw new HouseholdError(409, say("You are already in this household."));
     if (!isAloneAtHome(mine, userId)) {
-      throw new HouseholdError(409, "You already share a household. Leave it first, then open the link again.");
+      throw new HouseholdError(409, say("You already share a household. Leave it first, then open the link again."));
     }
     const { members } = db
       .prepare("SELECT COUNT(*) AS members FROM household_member WHERE household_id = ?")
       .get(invite.householdId) as { members: number };
-    if (members >= MAX_MEMBERS) throw new HouseholdError(409, "This household is full.");
+    if (members >= MAX_MEMBERS) throw new HouseholdError(409, say("This household is full."));
 
     const { copied, doesNotFit } = bringRecipes ? copyRecipes(userId, invite.ownerId) : { copied: 0, doesNotFit: 0 };
     if (doesNotFit > 0) {
-      throw new HouseholdError(409, "The shared household has no room for all your recipes.", { doesNotFit });
+      throw new HouseholdError(409, say("The shared household has no room for all your recipes."), { doesNotFit });
     }
     db.prepare("DELETE FROM household_invite WHERE id = ?").run(invite.id);
     moveTo(userId, invite.householdId);
@@ -293,7 +294,7 @@ export function leaveHousehold(
 ): { recipesCopied: number; recipesLeftBehind: number } {
   return db.transaction(() => {
     const shared = householdOf(userId);
-    if (isAloneAtHome(shared, userId)) throw new HouseholdError(409, "There is nobody else in your household.");
+    if (isAloneAtHome(shared, userId)) throw new HouseholdError(409, say("There is nobody else in your household."));
     let { ownerId } = shared;
     if (ownerId === userId) {
       // Theirs from the start: it stays with the others, under a stand-in.
@@ -306,7 +307,7 @@ export function leaveHousehold(
     }
     const { copied, doesNotFit } = copyRecipes(ownerId, userId);
     if (doesNotFit > 0 && !leaveBehind) {
-      throw new HouseholdError(409, "Your own household has no room for all the recipes.", { doesNotFit });
+      throw new HouseholdError(409, say("Your own household has no room for all the recipes."), { doesNotFit });
     }
     moveTo(userId, homeOf(userId));
     removeEmptyHouseholds();
