@@ -2,6 +2,8 @@ import { drawBarePlate, drawOut, drawPlate, isBare } from "./draw";
 import { at, INK, PIECES, WHOLE, type Piece, type PieceName, type WholeName } from "./pieces";
 import { randomFrom, readServing, type Ground } from "./read";
 
+const EDGE = "#f3dfc8";
+
 /**
  * Turns the flat drawings into cartoons: an SVG filter gives every piece a
  * darker shade at its lower right and an outline in ink. They are used as
@@ -9,7 +11,7 @@ import { randomFrom, readServing, type Ground } from "./read";
  * and not thousands of shapes. Data URLs are what the CSP already allows for
  * images.
  */
-const inked = (id: string, width: number, shade: number) =>
+const inked = (id: string, width: number, shade: number, edge = 0) =>
   `<filter id="${id}" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">` +
   // What the shape no longer covers when it is moved up and left is in shade.
   `<feOffset in="SourceAlpha" dx="${-shade}" dy="${-shade * 1.12}" result="moved"/>` +
@@ -17,11 +19,13 @@ const inked = (id: string, width: number, shade: number) =>
   // A blur cut off sharply is the shape made wider, with round corners.
   `<feGaussianBlur in="SourceAlpha" stdDeviation="${width * 0.72}"/><feComponentTransfer result="wide"><feFuncA type="linear" slope="16" intercept="-.8"/></feComponentTransfer>` +
   `<feFlood flood-color="${INK}"/><feComposite in2="wide" operator="in" result="ink"/>` +
-  '<feMerge><feMergeNode in="ink"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge></filter>';
-
+  // On a dark page the ink needs something light around it.
+  (edge ? `<feGaussianBlur in="SourceAlpha" stdDeviation="${(width + edge) * 0.72}"/><feComponentTransfer result="wider"><feFuncA type="linear" slope="16" intercept="-.8"/></feComponentTransfer><feFlood flood-color="${EDGE}"/><feComposite in2="wider" operator="in" result="edge"/>` : "") +
+  `<feMerge>${edge ? '<feMergeNode in="edge"/>' : ""}` +
+  '<feMergeNode in="ink"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge></filter>';
 
 const DEFS =
-  "<defs>" + inked("lit", 3.4, 3.6) + inked("small", 2, 2) + inked("big", 5, 9) +
+  "<defs>" + inked("lit", 3.4, 3.6) + inked("small", 2, 2) + inked("big", 5, 9) + inked("edged", 5, 9, 3.6) +
   '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="11"/></filter>' +
   "</defs>";
 
@@ -110,17 +114,19 @@ export const looseFrom = (foods: string[]): (WholeName | PieceName)[] => [
 
 const loose = new Map<string, string>();
 
-export function loosePicture(name: WholeName | PieceName): string {
-  let src = loose.get(name);
+export function loosePicture(name: WholeName | PieceName, dark = false): string {
+  const key = `${name} ${dark}`;
+  const filter = dark ? "edged" : "big";
+  let src = loose.get(key);
   if (!src) {
     const r = randomFrom(name);
-    if (name in WHOLE) src = picture(110, `<g filter="url(#big)">${WHOLE[name as WholeName]()}</g>`);
+    if (name in WHOLE) src = picture(110, `<g filter="url(#${filter})">${WHOLE[name as WholeName]()}</g>`);
     else {
       const piece: Piece = PIECES[name as PieceName];
       const across = piece.bundle ? 100 : piece.size;
-      src = picture(110, `<g filter="url(#big)">${at(0, 0, 0, piece.draw(r), 150 / across)}</g>`);
+      src = picture(110, `<g filter="url(#${filter})">${at(0, 0, 0, piece.draw(r), 150 / across)}</g>`);
     }
-    loose.set(name, src);
+    loose.set(key, src);
   }
   return src;
 }

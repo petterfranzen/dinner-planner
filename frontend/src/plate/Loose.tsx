@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
 import { looseFrom, loosePicture } from "./render";
 
 /** Room between an ingredient and anything there is to read or press, with the drift counted in. */
@@ -55,6 +55,48 @@ function giveWay(box: HTMLElement) {
   pieces.forEach((piece, i) => piece.toggleAttribute("data-shown", !hidden[i]));
 }
 
+const root = document.documentElement;
+const onTheme = (changed: () => void) => {
+  const watch = new MutationObserver(changed);
+  watch.observe(root, { attributeFilter: ["data-theme"] });
+  return () => watch.disconnect();
+};
+const useDark = () => useSyncExternalStore(onTheme, () => root.dataset.theme === "dark");
+
+/** Where the page stops being visible: at the menu or the button that lies over its end, or at the edge of the screen. */
+const visibleTo = () =>
+  Math.min(
+    innerHeight,
+    ...[...document.querySelectorAll(".top nav, .welcome-foot")].filter((e) => getComputedStyle(e).position !== "static").map((e) => e.getBoundingClientRect().top),
+  );
+
+/** Keeps each ingredient out of sight until all of it is above the bottom bar, so that none is met cut in half. */
+function useArrival(box: RefObject<HTMLDivElement>, names: unknown) {
+  useLayoutEffect(() => {
+    let frame = 0;
+    const look = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const waiting = [...box.current!.children].filter((piece) => !piece.hasAttribute("data-arrived"));
+        const end = waiting.length ? visibleTo() : 0;
+        const arrived = waiting.filter((piece) => piece.getBoundingClientRect().bottom <= end);
+        arrived.forEach((piece) => piece.setAttribute("data-arrived", ""));
+      });
+    };
+    look();
+    const sizes = new ResizeObserver(look);
+    sizes.observe(document.body);
+    addEventListener("scroll", look, { passive: true });
+    addEventListener("resize", look);
+    return () => {
+      sizes.disconnect();
+      removeEventListener("scroll", look);
+      removeEventListener("resize", look);
+      cancelAnimationFrame(frame);
+    };
+  }, [box, names]);
+}
+
 /**
  * Loose cartoon ingredients in the open parts of a page. The styles say where
  * they lie; the ones that would touch text, a button or a plate are left out.
@@ -68,6 +110,9 @@ export const Loose = memo(function Loose({ foods, places = 8 }: { foods: string[
     // Few ingredients come round again; the herbs and small things repeat best.
     return Array.from({ length: Math.min(places, Math.max(3, found.length * 2)) }, (_, i) => found[i % found.length]);
   }, [foods, places]);
+
+  const dark = useDark();
+  useArrival(box, names);
 
   useLayoutEffect(() => {
     const own = box.current!;
@@ -100,7 +145,7 @@ export const Loose = memo(function Loose({ foods, places = 8 }: { foods: string[
     <div className="loose" ref={box} aria-hidden="true">
       {names.map((name, i) => (
         <span key={i} data-place={i + 1}>
-          <img src={loosePicture(name)} alt="" draggable={false} />
+          <img src={loosePicture(name, dark)} alt="" draggable={false} />
         </span>
       ))}
     </div>
@@ -111,10 +156,13 @@ const BENCH = ["citron", "basilika", "rödlök", "tomat", "champinjon", "morot",
 
 /** A row of ingredients that ends a page. It has its own room, and holds as many as fit beside each other. */
 export const Bench = memo(function Bench({ from = 0 }: { from?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const dark = useDark();
+  useArrival(box, from);
   return (
-    <div className="bench" aria-hidden="true">
+    <div className="bench" ref={box} aria-hidden="true">
       {looseFrom([...BENCH.slice(from), ...BENCH.slice(0, from)]).map((name) => (
-        <img key={name} src={loosePicture(name)} alt="" draggable={false} />
+        <img key={name} src={loosePicture(name, dark)} alt="" draggable={false} />
       ))}
     </div>
   );
