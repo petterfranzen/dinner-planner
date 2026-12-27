@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { useTexts, type Say } from "../i18n";
 import { changeItem, chooseAll, forgetFile, openFile, problemOf, rowsOf, saveChosen, standingOf, stopSaving, useFileImport, type FileImport, type Item, type Standing } from "../kitchen/fileImport";
 import { useRecipes } from "../kitchen/recipes";
 import { FileProblem } from "../lib/recipeFile";
-import { count, langOf, stepsOf } from "../lib/text";
+import { langOf, stepsOf } from "../lib/text";
 import type { Recipe } from "../types";
 import { DishArt, Icon, Link, Stepper } from "../ui/bits";
 
@@ -16,9 +17,10 @@ export function FileScreen() {
 }
 
 function Choose() {
+  const t = useTexts();
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Say | null>(null);
 
   async function read(file: File) {
     setReading(true);
@@ -26,7 +28,7 @@ function Choose() {
     try {
       await openFile(file);
     } catch (e) {
-      setError(e instanceof FileProblem ? e.message : "That file can't be opened. Choose it again.");
+      setError(() => (e instanceof FileProblem ? e.say : (t: Parameters<Say>[0]) => t.file.cantOpen));
     }
     setReading(false);
   }
@@ -34,19 +36,19 @@ function Choose() {
   return (
     <main className="add">
       <div className="add-box">
-        <h1>Recipes from a file</h1>
-        <p className="lead">Choose a file made for Dinner planner. Its name ends in .json. You see every recipe before anything is saved.</p>
+        <h1>{t.file.title}</h1>
+        <p className="lead">{t.file.lead}</p>
         {error && (
           <p className="error" role="alert">
-            {error}
+            {error(t)}
           </p>
         )}
         <div className="add-actions">
           <button className="btn" disabled={reading} onClick={() => input.current?.click()}>
-            {reading ? "Reading…" : "Choose a file"}
+            {reading ? t.add.reading : t.file.choose}
           </button>
           <Link className="btn soft" to="/add">
-            Add one recipe instead
+            {t.file.one}
           </Link>
         </div>
         <input
@@ -54,7 +56,7 @@ function Choose() {
           type="file"
           accept=".json,application/json"
           hidden
-          aria-label="File of recipes"
+          aria-label={t.file.label}
           onChange={(event) => {
             const chosen = event.target.files?.[0];
             event.target.value = "";
@@ -67,6 +69,7 @@ function Choose() {
 }
 
 function Review({ file }: { file: FileImport }) {
+  const t = useTexts();
   const recipes = useRecipes() ?? NONE;
   const { items, saving, stopped } = file;
   const all = items.map((item) => ({ item, ...standingOf(item, recipes) }));
@@ -77,7 +80,7 @@ function Review({ file }: { file: FileImport }) {
   const crops = chosen.filter(({ standing }) => standing === "crop").length;
   const fresh = chosen.length - wrong - photos - crops;
   const done = all.length - left.length;
-  const what = [fresh > 0 && count(fresh, "recipe"), photos > 0 && count(photos, "photo"), crops > 0 && count(crops, "round picture")].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " and ");
+
   // With large text the message takes the bar out of its place at the edge of the screen (see recipes.css).
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -87,21 +90,21 @@ function Review({ file }: { file: FileImport }) {
   return (
     <main className="file">
       <header className="page-head">
-        <h1>{left.length === 0 ? "All in your recipes" : `${count(all.length, "recipe")} in the file`}</h1>
+        <h1>{left.length === 0 ? t.file.allIn : t.file.inFile(all.length)}</h1>
         {left.length > 0 && (
           <p className="lead">
-            Look them through first. Only the ticked ones are saved.
-            {done > 0 && ` ${done} ${done === 1 ? "is" : "are"} in your recipes already.`}
+            {t.file.look}
+            {done > 0 && ` ${t.file.alreadyIn(done)}`}
           </p>
         )}
         <div className="file-tools">
           {left.length > 1 && (
             <button className="text-btn" disabled={saving !== null} onClick={() => chooseAll(chosen.length < left.length)}>
-              {chosen.length < left.length ? "Tick all" : "Untick all"}
+              {chosen.length < left.length ? t.file.tickAll : t.file.untickAll}
             </button>
           )}
           <button className="text-btn" disabled={saving !== null} onClick={forgetFile}>
-            Choose another file
+            {t.file.another}
           </button>
         </div>
       </header>
@@ -113,49 +116,50 @@ function Review({ file }: { file: FileImport }) {
       <div className="edit-foot" ref={foot}>
         {stopped && (
           <p className="error" role="alert">
-            {stopped} What was saved is safe. Save again to go on with the rest.
+            {stopped(t)} {t.file.goOn}
           </p>
         )}
         {wrong > 0 && !saving && (
           <p className="file-wrong">
-            {count(wrong, "ticked recipe")} {wrong === 1 ? "needs" : "need"} a change first.
+            {t.file.wrong(wrong)}
           </p>
         )}
         {saving ? (
           <>
-            <progress aria-label="Saved" value={saving.done} max={saving.of} />
+            <progress aria-label={t.file.saved} value={saving.done} max={saving.of} />
             <button className="btn soft" disabled={saving.stopping} onClick={stopSaving}>
-              {saving.stopping ? "Stopping…" : "Stop"}
+              {saving.stopping ? t.file.stopping : t.file.stop}
             </button>
             <span className="quiet small">
-              {saving.done} of {saving.of} saved
+              {t.file.progress(saving.done, saving.of)}
             </span>
           </>
         ) : left.length === 0 ? (
           <Link className="btn" to="/recipes" onClick={forgetFile}>
-            See your recipes
+            {t.file.seeRecipes}
           </Link>
         ) : (
-          <button className="btn" disabled={!what} onClick={() => void saveChosen()}>
-            {what ? `Save ${what}` : "Save"}
+          <button className="btn" disabled={chosen.length === wrong} onClick={() => void saveChosen()}>
+            {t.file.save(fresh, photos, crops)}
           </button>
         )}
       </div>
       <p className="hidden" role="status">
-        {saving ? "Saving" : done > 0 ? `${done} of ${all.length} in your recipes` : ""}
+        {saving ? t.file.savingNow : done > 0 ? t.file.status(done, all.length) : ""}
       </p>
     </main>
   );
 }
 
 const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; standing: Standing; savedAs?: number; busy: boolean }) {
+  const t = useTexts();
   const [open, setOpen] = useState(false);
   const change = (part: Partial<Item>) => changeItem(item.key, { refused: null, ...part });
   const saved = isSaved(standing);
   const rows = rowsOf(item);
   const steps = stepsOf(item.method).length;
   const problem = saved ? null : problemOf(item);
-  const name = item.title.trim() || "No name";
+  const name = item.title.trim() || t.file.noName;
   const id = `file-${item.key.slice(0, 12)}`;
   return (
     <li className="file-item" data-saved={standing === "done" || undefined}>
@@ -166,12 +170,12 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
           </span>
         ) : (
           <label className="file-tick">
-            <input type="checkbox" aria-label={`Save ${name}`} checked={item.chosen} disabled={busy} onChange={(event) => change({ chosen: event.target.checked })} />
+            <input type="checkbox" aria-label={t.file.saveOne(name)} checked={item.chosen} disabled={busy} onChange={(event) => change({ chosen: event.target.checked })} />
           </label>
         )}
         <span className="file-photo">
           {item.photo ? (
-            <Thumb photo={item.photo} onUnreadable={() => changeItem(item.key, { photo: null, notes: [...item.notes, "The photo in the file can't be read."] })} />
+            <Thumb photo={item.photo} onUnreadable={() => changeItem(item.key, { photo: null, notes: [...item.notes, (t) => t.file.filePhotoUnread] })} />
           ) : (
             <DishArt dish={{ title: name, foods: rows.map((row) => row.name) }} />
           )}
@@ -179,30 +183,32 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
         <div className="file-text">
           <h2 lang={langOf(name)}>{name}</h2>
           <p className="quiet small">
-            {count(rows.length, "ingredient")}, {count(steps, "step")}, for {item.servings}
+            {t.file.facts(t.count.ingredients(rows.length), steps, item.servings)}
           </p>
           {standing === "done" && (
             <p className="small">
-              <Link to={`/recipes/${savedAs}`}>In your recipes</Link>
+              <Link to={`/recipes/${savedAs}`}>{t.file.isIn}</Link>
             </p>
           )}
-          {standing === "photo" && <p className="small">In your recipes, but without this photo.</p>}
-          {standing === "crop" && <p className="small">In your recipes. The file says which part of the photo its round picture should show.</p>}
+          {standing === "photo" && <p className="small">{t.file.noPhotoYet}</p>}
+          {standing === "crop" && <p className="small">{t.file.noCropYet}</p>}
           {standing === "namesake" && (
             <p className="small">
-              You already have <Link to={`/recipes/${savedAs}`}>a recipe with this name</Link>. Tick it to save this one too.
+              {t.file.namesake((text) => (
+                <Link to={`/recipes/${savedAs}`}>{text}</Link>
+              ))}
             </p>
           )}
-          {item.notes.map((note) => (
-            <p className="small" key={note}>
-              {note}
+          {item.notes.map((note, i) => (
+            <p className="small" key={i}>
+              {note(t)}
             </p>
           ))}
-          {(item.refused ?? problem) && <p className="error small">{item.refused ?? problem}</p>}
+          {(item.refused ?? problem) && <p className="error small">{(item.refused ?? problem)!(t)}</p>}
         </div>
         {!saved && (
-          <button className="btn soft" aria-expanded={open} aria-controls={id} aria-label={`${open ? "Close" : "Check"} ${name}`} onClick={() => setOpen(!open)}>
-            {open ? "Close" : "Check"}
+          <button className="btn soft" aria-expanded={open} aria-controls={id} aria-label={open ? t.file.closeOne(name) : t.file.checkOne(name)} onClick={() => setOpen(!open)}>
+            {open ? t.common.close : t.file.check}
           </button>
         )}
       </div>
@@ -210,20 +216,20 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
         <fieldset className="file-edit" id={id} disabled={busy}>
           <legend className="hidden">{name}</legend>
           <div className="field">
-            <label htmlFor={`${id}-title`}>Name</label>
+            <label htmlFor={`${id}-title`}>{t.file.name}</label>
             <textarea id={`${id}-title`} rows={1} maxLength={300} value={item.title} lang={langOf(item.title)} onChange={(event) => change({ title: event.target.value.replace(/\n/g, " ") })} />
             <Stepper value={item.servings} onChange={(servings) => change({ servings })} />
-            {item.sourceUrl && <p className="quiet small">From {new URL(item.sourceUrl).hostname.replace(/^www\./, "")}</p>}
+            {item.sourceUrl && <p className="quiet small">{t.file.from(new URL(item.sourceUrl).hostname.replace(/^www\./, ""))}</p>}
           </div>
           <div className="field">
             <label htmlFor={`${id}-ingredients`}>
-              Ingredients <span className="quiet">one per line</span>
+              {t.recipe.ingredients} <span className="quiet">{t.edit.onePerLine}</span>
             </label>
             <textarea id={`${id}-ingredients`} rows={Math.max(4, item.ingredients.split("\n").length)} value={item.ingredients} lang={langOf(item.ingredients)} onChange={(event) => change({ ingredients: event.target.value })} />
           </div>
           <div className="field">
             <label htmlFor={`${id}-method`}>
-              Method <span className="quiet">one step per line</span>
+              {t.recipe.method} <span className="quiet">{t.edit.oneStepPerLine}</span>
             </label>
             <textarea id={`${id}-method`} rows={Math.max(4, Math.ceil(item.method.length / 52) + steps)} value={item.method} lang={langOf(item.method)} onChange={(event) => change({ method: event.target.value })} />
           </div>
