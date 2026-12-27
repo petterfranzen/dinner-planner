@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, isConflict } from "../api/client";
 import { texts, useTexts } from "../i18n";
 import { BLANK, draftKey, fromRecipe, keepDraft, keepPhoto, photoFor, printOf, type Draft } from "../kitchen/draft";
@@ -22,6 +22,8 @@ export function EditScreen({ id }: { id: number | null }) {
   const stored = id === null ? null : details[id];
   const [kept, setKept] = useStored<Draft | null>(draftKey(id), null);
   const [photo, setPhoto] = useState(() => photoFor(id));
+  /** A photo takes a moment to get ready, on a slow phone long enough to press save meanwhile. */
+  const coming = useRef<Promise<Blob | null> | null>(null);
   const asked = photosKept(useRecipes());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,9 +54,13 @@ export function EditScreen({ id }: { id: number | null }) {
   async function save() {
     if (!draft.title.trim()) return setError(t.edit.noTitle);
     if (rows.length === 0) return setError(t.edit.noIngredients);
-    if (id === null && asked && !photo) return setError(t.edit.noPhoto);
     setSaving(true);
     setError(null);
+    const picture = (await coming.current) ?? photo;
+    if (id === null && asked && !picture) {
+      setSaving(false);
+      return setError(texts().edit.noPhoto);
+    }
     try {
       const recipe = { title: draft.title.trim(), servings: draft.servings, instructions: draft.method.trim(), ingredients: rows };
       const saved = await saveRecipe(id === null && draft.source ? { ...recipe, sourceUrl: draft.source.url } : recipe, id);
@@ -62,7 +68,7 @@ export function EditScreen({ id }: { id: number | null }) {
       go(`/recipes/${saved.id}`, true);
       toast(id === null ? texts().edit.saved : texts().edit.changesSaved);
       // The recipe is saved whatever happens to its photo. If that fails it can be sent again, and the recipe's page asks for it.
-      if (photo && saved.photo !== undefined) void sendPhoto(saved.id, photo);
+      if (picture && saved.photo !== undefined) void sendPhoto(saved.id, picture);
     } catch (e) {
       // The new version is kept now, so the page says that it changed, and saving once more is a choice.
       if (isConflict(e)) setFetched("yes");
@@ -115,6 +121,8 @@ export function EditScreen({ id }: { id: number | null }) {
             <PhotoButton
               className="btn soft ask-photo"
               label={photo ? t.recipe.changePhoto : t.recipe.addPhoto}
+              disabled={saving}
+              onChosen={(photo) => (coming.current = photo)}
               onPhoto={(chosen) => {
                 keepPhoto(id, chosen);
                 setPhoto(chosen);
@@ -210,7 +218,7 @@ export function EditScreen({ id }: { id: number | null }) {
             {saving ? t.edit.saving : id === null ? t.edit.save : t.edit.saveChanges}
           </button>
           {(kept || photo) && (
-            <button type="button" className="btn soft" onClick={discard}>
+            <button type="button" className="btn soft" disabled={saving} onClick={discard}>
               {id === null ? t.edit.throwAway : t.edit.throwAwayChanges}
             </button>
           )}

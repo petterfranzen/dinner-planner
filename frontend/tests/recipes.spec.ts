@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, test } from "./kitchen";
 
@@ -340,6 +341,39 @@ test("a photo that doesn't arrive with a new recipe can be sent again, and makes
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("img", { name: "Photo of Gröt" })).toBeVisible();
   expect(server.writes.filter((w) => w.method === "POST")).toHaveLength(1);
+});
+
+/** As on a slow phone: a chosen photo takes a second to get ready. */
+const slowPhotos = (page: Page) =>
+  page.addInitScript(() => {
+    const open = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
+    const wait = window.setTimeout.bind(window);
+    window.createImageBitmap = (async (...args: unknown[]) => {
+      await new Promise((done) => wait(done, 1000));
+      return open(...args);
+    }) as typeof window.createImageBitmap;
+  });
+
+test("saving a new recipe waits for a photo that isn't ready yet", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null;
+  await slowPhotos(page);
+  await page.goto("/add/check");
+  await page.getByLabel("Name of the dish").fill("Gröt");
+  await page.getByLabel(/^Ingredients/).fill("2 dl havregryn");
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByRole("img", { name: "Photo of Gröt" })).toBeVisible();
+  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["POST /api/recipes", "PUT /api/recipes/53/photo"]);
+});
+
+test("saving an older recipe doesn't leave out a photo that isn't ready yet", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null;
+  await slowPhotos(page);
+  await page.goto("/recipes/1/edit");
+  await page.getByLabel("Photo of the dish").setInputFiles("tests/fixtures/soup.webp");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("img", { name: /^Photo of/ })).toBeVisible();
+  expect(server.writes.map((w) => `${w.method} ${w.path}`)).toEqual(["PUT /api/recipes/1", "PUT /api/recipes/1/photo"]);
 });
 
 test("a dish without a photo has an empty plate with a camera in the lists", async ({ page, server }) => {

@@ -4,15 +4,26 @@ import { readyToSend } from "../lib/photo";
 import { Icon } from "./Icon";
 import { toast } from "./toast";
 
+interface PhotoButtonProps {
+  label: string;
+  className?: string;
+  disabled?: boolean;
+  /** Told as soon as a photo is chosen. Gives it once it is ready, or null if it can't be read. */
+  onChosen?: (coming: Promise<Blob | null>) => void;
+  onPhoto: (photo: Blob) => Promise<unknown> | void;
+}
+
 /** Opens the phone's own chooser, and hands over the photo ready to send. */
-export function PhotoButton({ label, className, disabled, onPhoto }: { label: string; className?: string; disabled?: boolean; onPhoto: (photo: Blob) => Promise<unknown> | void }) {
+export function PhotoButton({ label, className, disabled, onChosen, onPhoto }: PhotoButtonProps) {
   const { recipe: say } = useTexts();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   async function take(file: File) {
     setBusy(true);
-    const photo = await readyToSend(file).catch(() => null);
+    const coming = readyToSend(file).catch(() => null);
+    onChosen?.(coming);
+    const photo = await coming;
     if (photo) await onPhoto(photo);
     else toast(texts().recipe.badPhoto);
     setBusy(false);
