@@ -5,7 +5,7 @@ import { longNames } from "./longNames";
 
 /** Loose ingredients: they decorate, and never get in the way. */
 
-const PATHS = ["/", "/?week=2026-11-16", "/recipes", "/recipes/1", "/recipes/99", "/shopping?week=2026-11-16", "/add", "/privacy", "/join"];
+const PATHS = ["/", "/?week=2026-11-16", "/recipes", "/recipes/1", "/recipes/99", "/shopping?week=2026-11-16", "/add", "/add/ours", "/privacy", "/join"];
 
 /** Shown ingredients whose drawing reaches into words, a control or a plate. Fixed bars lie above them by design. */
 const inTheWay = (page: Page) =>
@@ -21,7 +21,7 @@ const inTheWay = (page: Page) =>
       for (const box of range.getClientRects()) things.push([node.data, box]);
     }
     for (const e of document.querySelectorAll("a, button, input, textarea, .plate")) if (!fixed(e)) things.push([e.className || e.tagName, e.getBoundingClientRect(), e.matches(".plate:not(.painted)") || getComputedStyle(e).borderRadius === "50%"]);
-    return [...document.querySelectorAll<HTMLElement>(".loose [data-shown], .bench img")].flatMap((piece) => {
+    return [...document.querySelectorAll<HTMLElement>(".loose [data-shown], .bench span")].flatMap((piece) => {
       const box = piece.getBoundingClientRect();
       // The part of a bench that didn't fit is cut off.
       const bench = piece.closest(".bench")?.getBoundingClientRect();
@@ -115,4 +115,60 @@ test("nothing drifts for people who ask for less motion", async ({ page }) => {
   const before = await spot();
   await page.waitForTimeout(400);
   expect(await spot()).toEqual(before);
+});
+
+test.describe("on a phone with a sharp screen", () => {
+  test.use({ deviceScaleFactor: 3, viewport: { width: 390, height: 844 } });
+
+  test("drawings are laid out at the screen's own resolution, and take the same room", async ({ page }) => {
+    await page.goto("/recipes/1");
+    for (const [drawing, holder, part] of [[".loose [data-shown] img", ".loose [data-shown]", 1], [".bench img", ".bench span", 1], [".recipe-hero .plate", ".recipe-hero .art", 0.84]] as const) {
+      const [img, box] = [page.locator(drawing).first(), page.locator(holder).first()];
+      await expect(img).toBeAttached();
+      const { laid, seen, room } = await img.evaluate((e: HTMLElement, box) => {
+        for (const a of document.getAnimations()) a.cancel();
+        const [outer, inner] = [(box as HTMLElement).getBoundingClientRect(), e.getBoundingClientRect()];
+        return { laid: e.offsetWidth, seen: [inner.width, inner.x + inner.width / 2, inner.y + inner.height / 2], room: [outer.width, outer.x + outer.width / 2, outer.y + outer.height / 2, (box as HTMLElement).offsetWidth] };
+      }, await box.elementHandle());
+      expect(Math.abs(laid - room[3] * part * 3), drawing).toBeLessThan(3);
+      expect(Math.abs(seen[0] - room[0] * part), drawing).toBeLessThan(2);
+      expect(Math.hypot(seen[1] - room[1], seen[2] - room[2]), drawing).toBeLessThan(2);
+    }
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test("no ingredient is met cut in half by the bottom bar", async ({ page, server }) => {
+  const cut = () =>
+    page.evaluate(() => {
+      const bar = Math.min(...[...document.querySelectorAll(".top nav, .welcome-foot")].map((e) => e.getBoundingClientRect().top));
+      return [...document.querySelectorAll(".loose [data-shown], .bench span")].filter((e) => {
+        const { top, bottom } = e.getBoundingClientRect();
+        return top < bar && bottom > bar && getComputedStyle(e).opacity !== "0";
+      }).length;
+    });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const height of [844, 780, 740, 664]) {
+    await page.setViewportSize({ width: 390, height });
+    for (const path of ["/", "/recipes/1", "/recipes", "/add", "/add/ours", "/privacy"]) {
+      await page.goto(path);
+      await expect(page.locator(".bench")).toBeAttached();
+      expect(await cut(), `${path} at ${height}`).toBe(0);
+    }
+  }
+  server.recipes = [];
+  await page.goto("/add");
+  await expect(page.locator(".bench")).toBeAttached();
+  // Scrolled to, they come out.
+  await page.locator(".bench").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await expect(page.locator(".bench [data-arrived]").first()).toBeInViewport();
+});
+
+test("ingredients follow a change to dark mode, where the ink has a light edge", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/join");
+  const src = () => page.locator(".loose img").first().getAttribute("src");
+  expect(await src()).toContain("url(%23big)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(src).toContain("url(%23edged)");
 });

@@ -96,8 +96,8 @@
   .recipe-hero .loose [data-place="2"] { right: 6.5rem; top: 0.5rem; --w: 5rem; }
   .recipe-hero .loose [data-place="3"] { right: 1rem; bottom: 20rem; }
   .recipe-hero .loose [data-place="4"] { left: 3.5rem; bottom: 22rem; }
-  .recipe-hero .loose [data-place="5"] { --w: 13rem; left: -5rem; bottom: 1rem; }
-  .recipe-hero .loose [data-place="6"] { right: 2rem; bottom: 4rem; --w: 6rem; }
+  .recipe-hero .loose [data-place="5"] { --w: 13rem; left: -5rem; bottom: 6.5rem; }
+  .recipe-hero .loose [data-place="6"] { right: 2rem; bottom: 6.5rem; --w: 6rem; }
   .recipe[data-photo] { grid-template-rows: auto 1fr; }
   [data-photo] .recipe-hero { display: contents; }
   .recipe-photo { grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0; height: calc(100dvh - 5rem); display: flex; flex-direction: column; text-align: left; }

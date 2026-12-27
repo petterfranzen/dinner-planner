@@ -162,7 +162,9 @@ export const Bench = memo(function Bench({ from = 0 }: { from?: number }) {
   return (
     <div className="bench" ref={box} aria-hidden="true">
       {looseFrom([...BENCH.slice(from), ...BENCH.slice(0, from)]).map((name) => (
-        <img key={name} src={loosePicture(name, dark)} alt="" draggable={false} />
+        <span key={name}>
+          <img src={loosePicture(name, dark)} alt="" draggable={false} />
+        </span>
       ))}
     </div>
   );

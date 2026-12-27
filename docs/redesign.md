@@ -32,8 +32,8 @@ In `frontend/src/styles/tokens.css`. Text contrast is at least 4.5:1 in both the
 
 - **Type:** Hedvig Letters Serif for names and headings, Familjen Grotesk for everything you use, Covered By Your Grace for one handwritten phrase per page. All self-hosted, SIL Open Font License (licences in `src/fonts`).
 - **Icons:** Phosphor (MIT), as paths in `src/ui/iconPaths.ts`.
-- **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` inks it: a dark outline, flat colours, a shade to the lower right. They are SVG images in data URLs, so the CSP is unchanged.
-- **Loose ingredients:** `src/plate/Loose.tsx`. Cartoon food with the plates' ink line. The styles give each one a spot; it is only shown while it touches no text, button, plate or other ingredient, so long names, small screens and large text always come first. `Bench` is the row that ends a page and has room of its own. A new page needs `position: relative`, `overflow-x: clip` and spots for `.loose [data-place]`.
+- **Plates:** `src/plate`. `read.ts` turns words into food, `draw.ts` arranges it, `render.ts` inks it: a dark outline, flat colours, a shade to the lower right. They are SVG images in data URLs, so the CSP is unchanged. Safari draws the outlines of such an image at one pixel per CSS pixel, so on sharp screens they are laid out larger and scaled back (`--sharp` in `base.css`).
+- **Loose ingredients:** `src/plate/Loose.tsx`. Cartoon food with the plates' ink line. The styles give each one a spot; it is only shown while it touches no text, button, plate or other ingredient, so long names, small screens and large text always come first. `Bench` is the row that ends a page and has room of its own. A piece appears only once it is wholly above the bottom bar, so none is met cut in half. On dark pages the ink gets a thin light edge around it, as ink alone can't be seen there. A new page needs `position: relative`, `overflow-x: clip` and spots for `.loose [data-place]`.
 - **Motion:** a slow drift, off for people who ask for less motion.
 
 ## Release 1: the new interface on today's API

@@ -4,6 +4,10 @@ import { randomFrom, readServing, type Ground } from "./read";
 
 const EDGE = "#f3dfc8";
 
+/** Loose ingredients are one shape each, and a thin one needs more room around it than a share of its width. */
+const LOOSE = 118;
+const WHOLE_PICTURE = `filterUnits="userSpaceOnUse" x="${-LOOSE}" y="${-LOOSE}" width="${LOOSE * 2}" height="${LOOSE * 2}"`;
+
 /**
  * Turns the flat drawings into cartoons: an SVG filter gives every piece a
  * darker shade at its lower right and an outline in ink. They are used as
@@ -12,7 +16,7 @@ const EDGE = "#f3dfc8";
  * images.
  */
 const inked = (id: string, width: number, shade: number, edge = 0) =>
-  `<filter id="${id}" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">` +
+  `<filter id="${id}" ${shade === 9 ? WHOLE_PICTURE : 'x="-30%" y="-30%" width="160%" height="160%"'} color-interpolation-filters="sRGB">` +
   // What the shape no longer covers when it is moved up and left is in shade.
   `<feOffset in="SourceAlpha" dx="${-shade}" dy="${-shade * 1.12}" result="moved"/>` +
   `<feFlood flood-color="${INK}" flood-opacity=".3"/><feComposite in2="SourceAlpha" operator="in"/><feComposite in2="moved" operator="out" result="shade"/>` +
@@ -25,7 +29,7 @@ const inked = (id: string, width: number, shade: number, edge = 0) =>
   '<feMergeNode in="ink"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge></filter>';
 
 const DEFS =
-  "<defs>" + inked("lit", 3.4, 3.6) + inked("small", 2, 2) + inked("big", 5, 9) + inked("edged", 5, 9, 3.6) +
+  "<defs>" + inked("lit", 3.4, 3.6) + inked("small", 2, 2) + inked("big", 5, 9) + inked("edged", 5, 9, 4.5) +
   '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="11"/></filter>' +
   "</defs>";
 
@@ -108,6 +112,9 @@ const RAW: [RegExp, ...(WholeName | PieceName)[]][] = [
   [/paneer|tofu/i, "paneer"],
 ];
 
+/** Every ingredient that can lie loose on a page. */
+export const LOOSE_NAMES = [...new Set(RAW.flatMap(([, ...names]) => names))] as (WholeName | PieceName)[];
+
 export const looseFrom = (foods: string[]): (WholeName | PieceName)[] => [
   ...new Set(foods.flatMap((food) => (RAW.find(([words]) => words.test(food))?.slice(1) ?? []) as (WholeName | PieceName)[])),
 ];
@@ -120,11 +127,11 @@ export function loosePicture(name: WholeName | PieceName, dark = false): string 
   let src = loose.get(key);
   if (!src) {
     const r = randomFrom(name);
-    if (name in WHOLE) src = picture(110, `<g filter="url(#${filter})">${WHOLE[name as WholeName]()}</g>`);
+    if (name in WHOLE) src = picture(LOOSE, `<g filter="url(#${filter})">${WHOLE[name as WholeName]()}</g>`);
     else {
       const piece: Piece = PIECES[name as PieceName];
       const across = piece.bundle ? 100 : piece.size;
-      src = picture(110, `<g filter="url(#${filter})">${at(0, 0, 0, piece.draw(r), 150 / across)}</g>`);
+      src = picture(LOOSE, `<g filter="url(#${filter})">${at(0, 0, 0, piece.draw(r), 150 / across)}</g>`);
     }
     loose.set(key, src);
   }
