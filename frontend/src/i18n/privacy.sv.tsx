@@ -20,7 +20,7 @@ export const privacySv: Privacy = {
           <ul>
             <li>recepten du skriver själv eller hämtar från en länk, en kopierad sida eller en fil;</li>
             <li>
-              bilderna du lägger till på recept. Servern sparar två mindre kopior och en liten målad version, som den gör själv, och inte filen du skickade. Det som en kamera skriver i
+              bilderna på dina recept, både de du lägger till själv och de som följer med ett recept från en länk. Servern sparar två mindre kopior och en liten målad version, som den gör själv, och inte filen den fick. Det som en kamera skriver i
               filen, till exempel plats, tid och modell, tas bort;
             </li>
             <li>dina veckomenyer;</li>
@@ -108,7 +108,7 @@ export const privacySv: Privacy = {
             typen av webbläsare. Loggarna används för att hålla appen igång och säker. De har en liten, bestämd storlek, och nya rader tränger undan de äldsta.
           </p>
           <p>
-            När du hämtar ett recept från en länk läser servern själv sidan, så den webbplatsen ser servern och inte dig. Text du klistrar in läses på den här servern och sparas inte, bara
+            När du hämtar ett recept från en länk hämtar servern själv sidan, och receptets bild, som ibland ligger på en annan webbplats. De webbplatserna ser servern och inte dig. Text du klistrar in läses på den här servern och sparas inte, bara
             receptet du själv sparar. En fil med recept läses i din webbläsare, och bara recepten du sparar skickas. Dina uppgifter säljs inte, och lämnas inte till några andra än dem
             du delar hushåll med.
           </p>

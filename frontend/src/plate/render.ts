@@ -1,4 +1,4 @@
-import { drawBarePlate, drawOut, drawPlate, isBare } from "./draw";
+import { drawBarePlate, drawOut } from "./draw";
 import { at, INK, PIECES, WHOLE, type Piece, type PieceName, type WholeName } from "./pieces";
 import { randomFrom, readServing, type Ground } from "./read";
 
@@ -44,14 +44,14 @@ export interface Dish {
   title: string;
   /** Ingredient names; undefined until they are known, and then the plate is still empty. */
   foods?: string[];
-  /** The painted version of its photo, which is shown instead of the drawing. */
-  photo?: string | null;
+  /** The painted version of its photo, and the photo itself until that is made. null = it needs one; absent = it can't have one. */
+  photo?: { painted?: string | null; original: string } | null;
 }
 
 export interface PlatePicture {
   src: string;
   ground: Ground;
-  /** Shown on the plate when nothing in the recipe could be drawn. */
+  /** Shown on the plate of a dish that has no photo and is not asked for one. */
   initial: string | null;
 }
 
@@ -64,11 +64,10 @@ export function plateFor({ title, foods }: Dish): PlatePicture {
   if (!plate) {
     const serving = readServing(title, foods ?? []);
     const rim = RIM[serving.ground];
-    const empty = isBare(serving);
     plate = {
       ground: serving.ground,
-      src: foods && !empty ? picture(220, drawPlate(title, serving), rim) : picture(220, drawBarePlate(title), rim),
-      initial: foods && empty ? (title.trim().match(/\p{L}/u)?.[0].toUpperCase() ?? null) : null,
+      src: picture(220, drawBarePlate(title), rim),
+      initial: foods ? (title.trim().match(/\p{L}/u)?.[0].toUpperCase() ?? null) : null,
     };
     if (kept.size > 400) kept.clear();
     kept.set(key, plate);

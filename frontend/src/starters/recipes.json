@@ -408,60 +408,6 @@
     }
   },
   {
-    "id": "fiskgratang",
-    "key": "0fad192b4e0f212d25a2e1f3e62d0235ddaa91ec75cf93c4aa7ce90bdf20242c",
-    "from": "sweden",
-    "vegetarian": false,
-    "minutes": 40,
-    "servings": 4,
-    "sv": {
-      "title": "Fiskgratäng med torsk",
-      "ingredients": [
-        "600 g torskfilé",
-        "1 tsk salt",
-        "0,5 tsk vitpeppar",
-        "3 dl vispgrädde",
-        "2 msk vetemjöl",
-        "2 msk smör",
-        "1 dl riven ost",
-        "800 g potatis",
-        "1 dl mjölk"
-      ],
-      "steps": [
-        "Sätt ugnen på 200 °C.",
-        "Skala potatisen och koka den i 20 minuter.",
-        "Smält smöret i en kastrull och vispa ner mjölet.",
-        "Häll i grädden och mjölken och låt såsen sjuda i 3 minuter.",
-        "Smaka av såsen med salt och vitpeppar.",
-        "Lägg torskfilén i en ugnsform, häll över såsen och strö på osten.",
-        "Grädda i ugnen i 20 minuter och servera med potatisen."
-      ]
-    },
-    "en": {
-      "title": "Cod gratin",
-      "ingredients": [
-        "600 g cod fillets",
-        "1 tsp salt",
-        "0.5 tsp white pepper",
-        "300 ml cream",
-        "2 tbsp plain flour",
-        "30 g butter",
-        "100 ml grated cheese",
-        "800 g potatoes",
-        "100 ml milk"
-      ],
-      "steps": [
-        "Heat the oven to 200 °C.",
-        "Peel the potatoes and boil them for 20 minutes.",
-        "Melt the butter in a saucepan and whisk in the flour.",
-        "Pour in the cream and the milk and simmer the sauce for 3 minutes.",
-        "Season the sauce with salt and white pepper.",
-        "Place the cod fillets in an oven dish, pour over the sauce and scatter on the cheese.",
-        "Bake in the oven for 20 minutes and serve with the potatoes."
-      ]
-    }
-  },
-  {
     "id": "potatis-purjolokssoppa",
     "key": "8f7eccdb041abd8c99271b960d868f14232b5cce8c8761102fe24be316c91202",
     "from": "sweden",

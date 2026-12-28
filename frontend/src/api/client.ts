@@ -81,6 +81,8 @@ export interface RecipeDraft {
   leftOut: string[];
   /** The page it was read from, for a link. */
   source?: { url: string | null; site: string | null };
+  /** The page's own picture of the dish, a WebP file as base64. */
+  photo?: string | null;
 }
 
 /**
@@ -115,11 +117,12 @@ export const api = {
   /** Reads a link or a copied recipe into a draft for the form; saves nothing. */
   draftRecipe: (from: { url: string } | { text: string }) => request<RecipeDraft>("/recipes/draft", { method: "POST", body: JSON.stringify(from) }),
   /** Sends a photo for a recipe, already scaled down (see lib/photo.ts). */
-  setPhoto: (id: number, photo: Blob, crop: Crop | null = null) =>
-    request<Photo>(`/recipes/${id}/photo${crop ? `?x=${crop.x}&y=${crop.y}&radius=${crop.radius}` : ""}`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } }),
+  setPhoto: (id: number, photo: Blob, crop: Crop | null = null, credit: Photo["credit"] = null) => {
+    const about = new URLSearchParams({ ...(crop && { x: `${crop.x}`, y: `${crop.y}`, radius: `${crop.radius}` }), ...credit }).toString();
+    return request<Photo>(`/recipes/${id}/photo${about && `?${about}`}`, { method: "PUT", body: photo, headers: { "Content-Type": photo.type } });
+  },
   /** Says which part of the photo the painted one shows. */
   setCrop: (id: number, crop: Crop) => request<Photo>(`/recipes/${id}/photo/crop`, { method: "PUT", body: JSON.stringify(crop) }),
-  removePhoto: (id: number) => request<void>(`/recipes/${id}/photo`, { method: "DELETE" }),
   deleteRecipe: (id: number, version?: Version) => request<void>(`/recipes/${id}${seenAs(version)}`, { method: "DELETE" }),
 
   getMealPlan: (week: string) =>

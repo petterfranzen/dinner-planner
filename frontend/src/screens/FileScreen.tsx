@@ -1,11 +1,12 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useTexts, type Say } from "../i18n";
 import { changeItem, chooseAll, forgetFile, openFile, problemOf, rowsOf, saveChosen, standingOf, stopSaving, useFileImport, type FileImport, type Item, type Standing } from "../kitchen/fileImport";
-import { useRecipes } from "../kitchen/recipes";
+import { artFrom, photosKept, useRecipes } from "../kitchen/recipes";
 import { FileProblem } from "../lib/recipeFile";
 import { langOf, stepsOf } from "../lib/text";
 import type { Recipe } from "../types";
 import { DishArt, Icon, Link, Stepper } from "../ui/bits";
+import { PhotoButton, Thumb } from "../ui/photo";
 
 const NONE: Recipe[] = [];
 const isSaved = (standing: Standing) => standing === "done" || standing === "photo" || standing === "crop";
@@ -72,10 +73,11 @@ function Review({ file }: { file: FileImport }) {
   const t = useTexts();
   const recipes = useRecipes() ?? NONE;
   const { items, saving, stopped } = file;
+  const asked = photosKept(recipes);
   const all = items.map((item) => ({ item, ...standingOf(item, recipes) }));
   const left = all.filter(({ standing }) => standing !== "done");
   const chosen = left.filter(({ item }) => item.chosen);
-  const wrong = chosen.filter(({ item, standing }) => !isSaved(standing) && problemOf(item)).length;
+  const wrong = chosen.filter(({ item, standing }) => !isSaved(standing) && problemOf(item, asked)).length;
   const photos = chosen.filter(({ standing }) => standing === "photo").length;
   const crops = chosen.filter(({ standing }) => standing === "crop").length;
   const fresh = chosen.length - wrong - photos - crops;
@@ -110,7 +112,7 @@ function Review({ file }: { file: FileImport }) {
       </header>
       <ul className="file-list">
         {all.map(({ item, standing, recipe }) => (
-          <Row key={item.key} item={item} standing={standing} savedAs={recipe?.id} busy={saving !== null} />
+          <Row key={item.key} item={item} standing={standing} savedAs={recipe?.id} savedPhoto={recipe?.photo} busy={saving !== null} asked={asked} />
         ))}
       </ul>
       <div className="edit-foot" ref={foot}>
@@ -151,14 +153,14 @@ function Review({ file }: { file: FileImport }) {
   );
 }
 
-const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; standing: Standing; savedAs?: number; busy: boolean }) {
+const Row = memo(function Row({ item, standing, savedAs, savedPhoto, busy, asked }: { item: Item; standing: Standing; savedAs?: number; savedPhoto?: Recipe["photo"]; busy: boolean; asked: boolean }) {
   const t = useTexts();
   const [open, setOpen] = useState(false);
   const change = (part: Partial<Item>) => changeItem(item.key, { refused: null, ...part });
   const saved = isSaved(standing);
   const rows = rowsOf(item);
   const steps = stepsOf(item.method).length;
-  const problem = saved ? null : problemOf(item);
+  const problem = saved ? null : problemOf(item, asked);
   const name = item.title.trim() || t.file.noName;
   const id = `file-${item.key.slice(0, 12)}`;
   return (
@@ -177,7 +179,7 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
           {item.photo ? (
             <Thumb photo={item.photo} onUnreadable={() => changeItem(item.key, { photo: null, notes: [...item.notes, (t) => t.file.filePhotoUnread] })} />
           ) : (
-            <DishArt dish={{ title: name, foods: rows.map((row) => row.name) }} />
+            <DishArt dish={{ title: name, foods: rows.map((row) => row.name), photo: saved ? artFrom(savedPhoto) : asked ? null : undefined }} />
           )}
         </span>
         <div className="file-text">
@@ -205,6 +207,9 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
             </p>
           ))}
           {(item.refused ?? problem) && <p className="error small">{(item.refused ?? problem)!(t)}</p>}
+          {!saved && asked && !item.photo && (
+            <PhotoButton className="btn soft ask-photo" label={t.recipe.addPhoto} disabled={busy} onPhoto={(photo) => change({ photo, crop: null })} />
+          )}
         </div>
         {!saved && (
           <button className="btn soft" aria-expanded={open} aria-controls={id} aria-label={open ? t.file.closeOne(name) : t.file.checkOne(name)} onClick={() => setOpen(!open)}>
@@ -238,33 +243,3 @@ const Row = memo(function Row({ item, standing, savedAs, busy }: { item: Item; s
     </li>
   );
 });
-
-/** Photos are opened one at a time: a whole file of them at once is more than a phone can hold. */
-let opening: Promise<unknown> = Promise.resolve();
-
-function Thumb({ photo, onUnreadable }: { photo: Blob; onUnreadable: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const failed = useRef(onUnreadable);
-  failed.current = onUnreadable;
-  useEffect(() => {
-    let gone = false;
-    opening = opening.then(async () => {
-      if (gone) return;
-      try {
-        const image = await createImageBitmap(photo, { resizeWidth: 240, resizeQuality: "medium" });
-        if (!gone && canvas.current) {
-          canvas.current.width = image.width;
-          canvas.current.height = image.height;
-          canvas.current.getContext("2d")!.drawImage(image, 0, 0);
-        }
-        image.close();
-      } catch {
-        if (!gone) failed.current();
-      }
-    });
-    return () => {
-      gone = true;
-    };
-  }, [photo]);
-  return <canvas ref={canvas} aria-hidden="true" />;
-}

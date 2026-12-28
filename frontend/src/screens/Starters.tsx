@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { currentLang, useLang, useTexts, type Say } from "../i18n";
 import { endOf } from "../kitchen/fileImport";
-import { addRecipe, loadRecipes, useRecipes } from "../kitchen/recipes";
+import { addRecipe, loadRecipes, setPhoto, useRecipes } from "../kitchen/recipes";
 import { parseLine } from "../lib/ingredients";
 import { currentTurn } from "../lib/session";
 import { read } from "../lib/store";
 import { Bench } from "../plate/Loose";
 import { hadAs, loadStarters, OldPage, starterPayload, startersHere, type Starter } from "../starters";
+import { creditOf, STARTER_PHOTOS } from "../starters/photos";
 import type { Recipe } from "../types";
 import { DishArt, Icon, Link } from "../ui/bits";
 import { sizeOf } from "../ui/title";
@@ -14,6 +15,18 @@ import { sizeOf } from "../ui/title";
 const KINDS = ["sweden", "britain", "away", "vegetarian"] as const;
 type Kind = (typeof KINDS)[number];
 const isOf = (kind: Kind) => (starter: Starter) => (kind === "vegetarian" ? starter.vegetarian : starter.from === kind);
+
+/** Puts the photo that goes with a starter recipe on it. */
+async function addPhoto(id: number, starter: Starter): Promise<void> {
+  const photo = STARTER_PHOTOS[starter.id];
+  const file = await fetch(photo.original);
+  if (file.status === 404) throw new OldPage();
+  if (!file.ok) throw new TypeError(`starter photo: ${file.status}`);
+  await setPhoto(id, await file.blob(), photo.crop, creditOf(photo));
+}
+
+/** It is there, but its photo isn't: that didn't arrive, or the recipe is from before they had any. */
+const lacksPhoto = (starter: Starter, recipe?: Recipe) => recipe?.photo === null && starter.id in STARTER_PHOTOS;
 
 /** Our own recipes: pick as many as you like, from any of the kinds, and add them in one go. */
 export function StarterPicker({ children }: { children?: ReactNode }) {
@@ -32,7 +45,12 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
   }, []);
   useEffect(load, [load]);
 
-  const chosen = (starters ?? []).filter((s) => picked.includes(s.id) && !hadAs(s, recipes));
+  const isWhole = (s: Starter) => {
+    const recipe = hadAs(s, recipes);
+    return !!recipe && !lacksPhoto(s, recipe);
+  };
+  const chosen = (starters ?? []).filter((s) => picked.includes(s.id) && !isWhole(s));
+  const onlyPhotos = chosen.length > 0 && chosen.every((s) => hadAs(s, recipes));
 
   async function add() {
     const mine = currentTurn();
@@ -42,10 +60,12 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
     for (const [done, starter] of chosen.entries()) {
       try {
         // Someone else at home may have added it meanwhile.
-        if (!hadAs(starter, read<Recipe[]>("recipes", []))) await addRecipe(starterPayload(starter, currentLang()));
+        const recipe = hadAs(starter, read<Recipe[]>("recipes", [])) ?? (await addRecipe(starterPayload(starter, currentLang())));
+        if (mine !== currentTurn()) return;
+        if (lacksPhoto(starter, recipe)) await addPhoto(recipe.id, starter);
       } catch (error) {
         if (mine !== currentTurn()) return;
-        stopped = endOf(error) ?? (() => (error as Error).message);
+        stopped = error instanceof OldPage ? (t) => t.starters.oldPage : endOf(error) ?? (() => (error as Error).message);
         break;
       }
       // Another person, or another household: the rest was not picked for them.
@@ -83,10 +103,13 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
       ) : (
         <ul className="menu starters">
           {starters.filter(isOf(kind)).map((starter) => (
-            <Choice key={starter.id} starter={starter} have={!!hadAs(starter, recipes)} picked={picked.includes(starter.id)} busy={saving !== null} onToggle={() => toggle(starter.id)} />
+            <Choice key={starter.id} starter={starter} have={isWhole(starter)} photoless={lacksPhoto(starter, hadAs(starter, recipes))} picked={picked.includes(starter.id)} busy={saving !== null} onToggle={() => toggle(starter.id)} />
           ))}
         </ul>
       )}
+      <p className="quiet small">
+        <a href="/photos">{t.photos.title}</a>
+      </p>
       <Bench from={2} />
       <div className="welcome-foot">
         {problem && (
@@ -96,7 +119,7 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
         )}
         {saving || chosen.length > 0 ? (
           <button className="btn" disabled={saving !== null} onClick={() => void add()}>
-            {saving ? t.starters.adding(Math.min(saving.done + 1, saving.of), saving.of) : t.starters.add(chosen.length)}
+            {saving ? t.starters.adding(Math.min(saving.done + 1, saving.of), saving.of) : (onlyPhotos ? t.starters.addPhotos : t.starters.add)(chosen.length)}
           </button>
         ) : (
           children
@@ -106,7 +129,7 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
   );
 }
 
-function Choice({ starter, have, picked, busy, onToggle }: { starter: Starter; have: boolean; picked: boolean; busy: boolean; onToggle: () => void }) {
+function Choice({ starter, have, photoless, picked, busy, onToggle }: { starter: Starter; have: boolean; photoless: boolean; picked: boolean; busy: boolean; onToggle: () => void }) {
   const t = useTexts();
   const lang = useLang();
   const { title, ingredients } = starter[lang];
@@ -114,7 +137,7 @@ function Choice({ starter, have, picked, busy, onToggle }: { starter: Starter; h
   return (
     <li data-added={on || undefined}>
       <button disabled={have || busy} aria-pressed={on} onClick={onToggle}>
-        <DishArt dish={{ title, foods: ingredients.map((line) => parseLine(line).name) }} />
+        <DishArt dish={{ title, foods: ingredients.map((line) => parseLine(line).name), photo: STARTER_PHOTOS[starter.id] }} />
         <strong lang={lang} data-size={sizeOf(title)}>
           {title}
         </strong>
@@ -122,6 +145,7 @@ function Choice({ starter, have, picked, busy, onToggle }: { starter: Starter; h
           {t.starters.facts(starter.minutes, starter.vegetarian)}
         </small>
         {have && <small>{t.file.isIn}</small>}
+        {photoless && <small>{t.starters.photoless}</small>}
         <span className="tick">
           <Icon name={on ? "check" : "plus"} size={18} />
         </span>

@@ -29,6 +29,9 @@ export function migrate(database: Database): void {
     if (!photoColumns.some((column) => column.name === "crop")) {
       database.exec("ALTER TABLE recipe_photo ADD COLUMN crop TEXT");
     }
+    if (!photoColumns.some((column) => column.name === "credit")) {
+      database.exec("ALTER TABLE recipe_photo ADD COLUMN credit TEXT");
+    }
     database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
   });
   run.immediate();

@@ -14,8 +14,11 @@ test("a dish always gets the same plate, and names can't break out of the drawin
   expect(decodeURIComponent(hostile.src)).not.toMatch(/<script|onerror/);
 });
 
-test("a dish nothing is known about gets its initial", () => {
+test("a plate has no drawn food, only the initial of the dish", () => {
   expect(plateFor({ title: "Överraskning", foods: ["något"] }).initial).toBe("Ö");
+  // Food is only ever shown from a photo of it.
+  expect(plateFor({ title: "Falukorv med mos", foods: ["falukorv", "potatis"] }).initial).toBe("F");
+  expect(plateFor({ title: "Falukorv med mos" }).initial).toBe(null); // not known yet
 });
 
 test("raw ingredients are found in Swedish and English names", () => {
@@ -47,7 +50,7 @@ test("a tartare is no pie, and cottage pie has mash on top", () => {
   for (const title of ["Cottage pie", "Shepherd's pie", "Shepherd’s pie"]) expect(readServing(title, ["beef mince", "potatoes", "peas"]), title).toMatchObject({ vessel: "dish", base: "mash", food: ["pea"] });
 });
 
-test("without its main thing a dish gets its initial, not a nearly empty plate", () => {
+test("without its main thing a dish is not taken for what goes with it", () => {
   const missing: [string, string[]][] = [
     ["Steak tartare", ["beef", "egg yolk"]],
     ["Kåldolmar", ["vitkål", "ris", "lingon"]],
@@ -60,7 +63,7 @@ test("without its main thing a dish gets its initial, not a nearly empty plate",
     ["Hallonsylt", ["hallon", "blåbär"]],
     ["Schnitzel", ["kalvschnitzel", "ärtor"]],
   ];
-  for (const [title, foods] of missing) expect(plateFor({ title, foods }).initial, title).toBe(title[0]);
+  for (const [title, foods] of missing) expect(readServing(title, foods).missing || !readServing(title, foods).food.length, title).toBe(true);
   const drawn: [string, string[], string][] = [
     ["Stekt strömming med mos", ["strömming", "potatis"], "whitefish"],
     ["Wallenbergare", ["kalvfärs", "ärtor", "potatismos"], "meatball"],
@@ -70,7 +73,7 @@ test("without its main thing a dish gets its initial, not a nearly empty plate",
     ["Korv med mos", ["falukorv", "potatis"], "sausage"],
   ];
   for (const [title, foods, main] of drawn) {
-    expect(plateFor({ title, foods }).initial, title).toBe(null);
+    expect(readServing(title, foods).missing, title).toBe(false);
     expect(readServing(title, foods).food, title).toContain(main);
   }
   expect(readServing("Pad thai", ["rice noodles"]).base).toBe("pasta");
@@ -131,7 +134,7 @@ test("each food is drawn as itself, and not as its nearest neighbour", () => {
     const { food } = readServing(title, foods);
     expect(food, title).toEqual(expect.arrayContaining(there));
     for (const wrong of not) expect(food, title).not.toContain(wrong);
-    expect(plateFor({ title, foods }).initial, title).toBe(null);
+    expect(readServing(title, foods).missing, title).toBe(false);
   }
 });
 
@@ -142,7 +145,7 @@ test("ramen has its noodles, and a cottage pie its vegetables", () => {
   expect(readServing("Cottage pie", ["beef mince", "potatoes", "broccoli", "green beans"]).food).toEqual(expect.arrayContaining(["broccoli", "bean"]));
 });
 
-test("a main thing there is no drawing of gives the initial, also when it is only among the ingredients", () => {
+test("a main thing that is not known is missed, also when it is only among the ingredients", () => {
   const missing: [string, string[]][] = [
     ["Schnitzel med potatis", ["kalvschnitzel", "potatis"]],
     ["Tonfisksallad", ["tonfisk", "ägg", "gurka"]],
@@ -154,10 +157,10 @@ test("a main thing there is no drawing of gives the initial, also when it is onl
     ["Stekt älg", ["älgstek", "potatis"]],
     ["Husets special", ["ris", "potatis"]],
   ];
-  for (const [title, foods] of missing) expect(plateFor({ title, foods }).initial, title).toBe(title[0]);
+  for (const [title, foods] of missing) expect(readServing(title, foods).missing || !readServing(title, foods).food.length, title).toBe(true);
 });
 
-test("the starter recipes get a plate that fits, or an initial", () => {
+test("the starter recipes are read as what they are", () => {
   const serving = (id: string, language: "sv" | "en" = "sv") => {
     const text = STARTERS.find((s) => s.id === id)![language];
     return readServing(text.title, text.ingredients.map((line) => parseLine(line).name));

@@ -126,6 +126,20 @@ describe("a recipe's picture", () => {
     expect([count("photo"), count("recipe_photo")]).toEqual([1, 1]); // the earlier ones are gone
   });
 
+  it("says whose it is when it isn't the household's own, until another is put in its place", async () => {
+    const anna = await person("Anna");
+    const { id } = await add(anna, "Soup");
+    const send = (credit: Record<string, string>) =>
+      anna.fetch(`/api/recipes/${id}/photo?${new URLSearchParams(credit)}`, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: new Uint8Array(jpeg) });
+    const credit = { site: "Åsa Öberg (CC BY-SA 4.0)", url: "https://example.org/wiki/File:Soup.jpg" };
+    expect(await (await send(credit)).json()).toMatchObject({ credit });
+    expect((await anna.json("/api/recipes"))[0].photo.credit).toEqual(credit);
+    for (const bad of [{ site: "A" }, { url: credit.url }, { ...credit, site: " " }, { ...credit, site: "x".repeat(201) }, { ...credit, url: "javascript:alert(1)" }, { ...credit, url: "http://example.org" }, { ...credit, url: "https://a:b@example.org" }])
+      expect((await send(bad as Record<string, string>)).status).toBe(400);
+    expect((await anna.json(`/api/recipes/${id}`)).photo.credit).toEqual(credit);
+    expect(await (await upload(anna, id, jpeg)).json()).toMatchObject({ credit: null });
+  });
+
   it("goes with the recipe, the account, or when it is removed", async () => {
     const anna = await person("Anna");
     const { id } = await add(anna, "Soup");

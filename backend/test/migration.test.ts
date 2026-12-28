@@ -190,7 +190,7 @@ describe("migrating a database from before painted dishes", () => {
     `);
     migrate(db);
     migrate(db);
-    expect(db.prepare("SELECT * FROM recipe_photo").all()).toEqual([{ recipe_id: 1, photo_id: 7, crop: null }]);
+    expect(db.prepare("SELECT * FROM recipe_photo").all()).toEqual([{ recipe_id: 1, photo_id: 7, crop: null, credit: null }]);
     expect(db.prepare("SELECT * FROM dish").all()).toEqual([]);
     db.close();
   });

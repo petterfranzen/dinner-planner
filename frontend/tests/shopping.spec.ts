@@ -82,6 +82,8 @@ test("what was tapped without a connection is sent when it is back, also after a
   // One tap for each thing, with the time of the tap.
   expect(sent(server)).toHaveLength(3);
   for (const op of sent(server)) expect(Math.abs(op.at - NOW.getTime())).toBeLessThan(60_000);
+  // The page must have the answer too: the clock below would run out its wait for it, and it would rightly send again.
+  await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.endsWith(":waiting"))?.[1])).toBe("[]");
   server.writes.length = 0;
   await page.clock.runFor(41_000);
   expect(server.writes).toEqual([]);

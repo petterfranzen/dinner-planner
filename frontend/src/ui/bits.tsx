@@ -6,17 +6,11 @@ import { go } from "../lib/router";
 import { MOST_SERVINGS } from "../lib/text";
 import { Loose } from "../plate/Loose";
 import { plateFor, type Dish } from "../plate/Plate";
-import { ICONS, type IconName } from "./iconPaths";
+import { Icon } from "./Icon";
 import { sheetOpened, Toaster } from "./toast";
 
 export { DishArt } from "../plate/Plate";
-
-/** Sized in rem, so that an icon grows with the text it stands by. */
-export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
-  <svg className="icon" width={`${size / 16}rem`} height={`${size / 16}rem`} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">
-    <path d={ICONS[name]} />
-  </svg>
-);
+export { Icon } from "./Icon";
 
 /** A link inside the app: an ordinary one, so it can be opened in a new tab. */
 export function Link({ to, children, ...rest }: { to: string; children: ReactNode } & AnchorHTMLAttributes<HTMLAnchorElement>) {

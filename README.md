@@ -194,8 +194,8 @@ and 500 recipes:
 }
 ```
 
-`instructions` may also be one text. `sourceUrl` and `photo` can be left out. A
-photo is JPEG, PNG or WebP, and is scaled down before it is sent.
+`instructions` may also be one text. `sourceUrl` and `photo` can be left out, but the
+app asks for a photo of each recipe without one before it saves it. A photo is JPEG, PNG or WebP, and is scaled down before it is sent.
 
 `crop` can be left out. It is the circle a round picture of the dish should show:
 `x` and `y` are its centre as parts of the width and height (0 to 1), and `radius`
@@ -372,9 +372,13 @@ own items in each browser and doesn't show the shared ones; they are there again
 
 ### Recipe pictures
 
-A recipe can have one picture, sent by someone in the household
-(`PUT /api/recipes/:id/photo`, the file as the body; `DELETE` takes it away). Importing
-a recipe never fetches one.
+Every recipe has one picture, sent by someone in the household
+(`PUT /api/recipes/:id/photo`, the file as the body). The app asks for it before it saves a new
+recipe, typed, read from a link or from a file, and offers to change it but not to take it away.
+A recipe from a link brings the page's own picture into the form, where it can be changed. The
+server itself doesn't insist, as the recipe is saved first and the picture sent after; one whose
+picture didn't arrive, or that is from before this, stays usable and shows an empty plate with a
+camera until it has one. (`DELETE` on the same address is still there.)
 
 - **Checks:** the server goes by the file's own first bytes, not its name, and takes JPEG, PNG
   and WebP. A process of its own decodes it, with limits on time and memory and no
@@ -383,9 +387,16 @@ a recipe never fetches one.
   anything written in it, such as the place, time and camera.
 - **The painted picture:** a third WebP file, 560 pixels (45 to 76 kB for real recipe cards), made
   from the photo by the same kind of process after the upload is answered (table `dish`). It has
-  the same access checks, counts in the same caps and goes with the photo. If it can't be made,
-  the app shows the drawn plate. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
+  the same access checks, counts in the same caps and goes with the photo. Until it
+  is made, or if it can't be, the app shows the photo itself. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
   it shows.
+- **Whose it is:** a picture that isn't the household's own, as with our starter recipes, is sent with
+  `?site=` (who made it and its licence) and `?url=` (its page), which are shown with it. Another
+  picture in its place takes them away.
+- **The starter recipes' photos** are files in `frontend/src/starters/photos`, a photo and a painted
+  version of each. `photos.json` next to them says who took it, the licence (CC0, public domain,
+  CC BY or CC BY-SA only) and its page, and the app lists them all at `/photos`. To add or change
+  one, write its entry there and run `backend/scripts/starter-photos.mjs`.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the
@@ -568,6 +579,12 @@ Read this before trusting the app with real weekly planning:
     server or leave anything behind. Two imports run at once, one per user. Each
     user may have two under way, and one that waits over 30 s for its turn (or
     finds 100 waiting) is told to try again with a `503`.
+  - The page's picture is the one in its recipe data, or else the one it shows when
+    shared (`og:image`). It may be on another host than the page, but is fetched in the
+    same process with the same address checks, at most 8 MB, and only if it is a JPEG, PNG or
+    WebP. It then goes through the same conversion as a sent picture. If there is none, or it
+    fails or is too slow, the recipe comes without and the form asks for one. Tried
+    with a real Arla page.
   - Whatever goes wrong at the other site is a `422`. The app never answers `502` or
     `504` itself: Cloudflare replaces the body of those, and with it the explanation.
 - **Reading a copied page is a best guess, so it is never saved unseen.** The text

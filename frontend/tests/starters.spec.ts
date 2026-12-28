@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { readdirSync } from "node:fs";
 import { parseLine } from "../src/lib/ingredients";
-import { expect, test } from "./kitchen";
-import { STARTERS } from "./starterFile";
+import { expect, expectNoSidewaysScroll, SIZES, test } from "./kitchen";
+import { CREDITS, STARTERS } from "./starterFile";
 
 /** Our own recipes: the file they come in, and picking from them. */
 
@@ -11,8 +12,8 @@ const FILE = "**/assets/recipes-*.json";
 const card = (page: Page, title: string) => page.locator(".starters button").filter({ hasText: title });
 const kind = (page: Page, name: string) => page.locator(".starter-kinds").getByRole("button", { name }).click();
 
-test("there are 27, each with its own id and names", () => {
-  expect(STARTERS.length).toBe(27);
+test("there are 26, each with its own id and names", () => {
+  expect(STARTERS.length).toBe(26);
   for (const id of STARTERS.map((s) => s.id)) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   for (const all of [STARTERS.map((s) => s.id), STARTERS.map((s) => s.sv.title), STARTERS.map((s) => s.en.title)]) expect(new Set(all).size).toBe(all.length);
 });
@@ -81,12 +82,12 @@ test("the texts are fetched when they are shown, not before", async ({ page }) =
 test("recipes are shown a kind at a time, and all of them somewhere", async ({ page }) => {
   await page.goto("/add/ours");
   const seen = new Set<string>();
-  for (const [name, count] of [["Swedish", 11], ["British", 7], ["Further away", 9]] as const) {
+  for (const [name, count] of [["Swedish", 10], ["British", 7], ["Further away", 9]] as const) {
     await kind(page, name);
     await expect(page.locator(".starters li")).toHaveCount(count);
     for (const title of await page.locator(".starters strong").allTextContents()) seen.add(title);
   }
-  expect(seen.size).toBe(27);
+  expect(seen.size).toBe(26);
   await kind(page, "Vegetarian");
   await expect(page.locator(".starters li")).toHaveCount(10);
   for (const text of await page.locator(".starters li").allTextContents()) expect(text).toContain("vegetarian");
@@ -190,3 +191,62 @@ test("a page from before an update asks to be reloaded", async ({ page }) => {
   await page.getByRole("button", { name: "Reload" }).click();
   await expect(card(page, "Swedish beef stew")).toBeVisible();
 });
+
+test("every starter recipe has a photo, with who took it and a licence that lets us use it", () => {
+  expect(Object.keys(CREDITS).sort()).toEqual(STARTERS.map((s) => s.id).sort());
+  const files = readdirSync("src/starters/photos").sort();
+  expect(files).toEqual(STARTERS.flatMap((s) => [`${s.id}.webp`, `${s.id}-painted.webp`]).sort());
+  for (const [id, { by, licence, page }] of Object.entries(CREDITS)) {
+    expect(by.trim(), id).not.toBe("");
+    expect(licence, id).toMatch(/^(CC0 1\.0|Public domain|CC BY(-SA)? [1-4]\.\d)$/);
+    expect(new URL(page).protocol, id).toBe("https:");
+    expect(`${by} (${licence})`.length, id).toBeLessThanOrEqual(200); // as much as the server takes
+  }
+});
+
+test("a starter recipe is added with its photo, and whose it is", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  await page.goto("/add/ours");
+  await expect(card(page, "Swedish beef stew").locator("img.painted")).toBeVisible();
+  await card(page, "Swedish beef stew").click();
+  await page.getByRole("button", { name: "Add 1 recipe" }).click();
+  await expect(page.getByRole("link", { name: "See your recipes" })).toBeVisible();
+  const { by, licence, page: source } = CREDITS.kalops;
+  const [sent] = server.writes.filter((w) => w.method === "PUT");
+  expect(sent.path).toBe("/api/recipes/53/photo");
+  expect(Object.fromEntries(new URLSearchParams(sent.query))).toMatchObject({ site: `${by} (${licence})`, url: source });
+  await page.goto("/recipes/53");
+  await expect(page.getByRole("link", { name: `Photo: ${by} (${licence})` })).toHaveAttribute("href", source);
+});
+
+test("a starter recipe whose photo didn't arrive can get it afterwards", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  server.answers["PUT /api/recipes/53/photo"] = { status: 503, json: { error: "Busy" } };
+  await page.goto("/add/ours");
+  await card(page, "Swedish beef stew").click();
+  await kind(page, "Vegetarian");
+  await card(page, "Shakshuka").click();
+  await kind(page, "Swedish");
+  await page.getByRole("button", { name: "Add 2 recipes" }).click();
+  await expect(page.getByRole("alert")).toContainText("2 recipes left to add.");
+  await expect(card(page, "Swedish beef stew")).toContainText("In your recipes, without its photo");
+  delete server.answers["PUT /api/recipes/53/photo"];
+  await kind(page, "Vegetarian");
+  await card(page, "Shakshuka").click(); // changed their mind
+  await kind(page, "Swedish");
+  await page.getByRole("button", { name: "Add 1 photo" }).click();
+  await expect(page.getByRole("link", { name: "See your recipes" })).toBeVisible();
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
+  expect(server.writes.filter((w) => w.method === "POST")).toHaveLength(1);
+});
+
+for (const size of SIZES)
+  test(`who took the photos is on a page anyone can read, ${size.width} wide`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/photos");
+    await expect(page.locator(".credits li")).toHaveCount(26);
+    await expect(page.getByRole("heading", { name: "Swedish beef stew" })).toBeVisible();
+    await expect(page.locator(".credits li").first().getByRole("link")).toHaveCount(2);
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    await expectNoSidewaysScroll(page);
+  });

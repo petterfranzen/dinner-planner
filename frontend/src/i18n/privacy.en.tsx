@@ -20,7 +20,7 @@ export const privacyEn: Privacy = {
           <ul>
             <li>the recipes you add by hand or import from a link, a copied page or a file;</li>
             <li>
-              the photos you put on recipes. The server keeps two smaller copies and a small painted version, which it makes itself, and not the file you sent. What a camera writes in
+              the photos of your recipes, those you add yourself and those that come with a recipe from a link. The server keeps two smaller copies and a small painted version, which it makes itself, and not the file it was given. What a camera writes in
               the file, such as the place, the time and the model, is removed;
             </li>
             <li>your weekly meal plans;</li>
@@ -118,7 +118,7 @@ export const privacyEn: Privacy = {
             to keep the app running and safe. They have a small fixed size, and new entries push out the oldest ones.
           </p>
           <p>
-            When you import a recipe from a link, the server fetches the page itself, so that site sees the server and not you. Text
+            When you import a recipe from a link, the server fetches the page itself, and the recipe&rsquo;s picture, which is sometimes on another site. Those sites see the server and not you. Text
             you paste is read on this server and not kept; only the recipe you save is. A file of recipes is read in your browser, and only the recipes you save are sent. Your
             data is not sold, and not given to anyone but the people you share a household with.
           </p>

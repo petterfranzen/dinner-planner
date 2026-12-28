@@ -88,6 +88,11 @@ export function AccountSheet({ user, onClose, onSignedOut, onLeft }: Props) {
             <Icon name="note" /> {t.account.privacy}
           </a>
         </li>
+        <li>
+          <a href="/photos">
+            <Icon name="camera" /> {t.photos.title}
+          </a>
+        </li>
         {user && (
           <li>
             <button onClick={() => leave(sendLast().then(api.logout), "signOutFailed")}>

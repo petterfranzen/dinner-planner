@@ -69,7 +69,7 @@ export async function serve(page: Page): Promise<Server> {
     const url = new URL(request.url());
     const [method, path] = [request.method(), url.pathname];
     const body = /json/.test(request.headers()["content-type"] ?? "") ? request.postDataJSON() : null;
-    if (method !== "GET") server.writes.push({ method, path, body, ...(url.searchParams.has("radius") && { query: url.search }) });
+    if (method !== "GET") server.writes.push({ method, path, body, ...(url.search.length > 1 && /photo/.test(path) && { query: url.search }) });
     if (server.delay) await new Promise((done) => setTimeout(done, server.delay));
     const instead = server.answers[`${method} ${path}`];
     if (instead) return route.fulfill(instead);
@@ -99,7 +99,7 @@ export async function serve(page: Page): Promise<Server> {
       const found = server.recipes.find((r) => r.id === Number(photo[1]))!;
       if (method === "GET") return route.fulfill({ body: SOUP, contentType: "image/webp" });
       if (photo[2] === "/crop") found.photo = { ...found.photo!, dish: path.replace("crop", "dish"), cropped: true };
-      else found.photo = method === "PUT" ? { ...photoAt(path), cropped: url.searchParams.has("radius") } : null;
+      else found.photo = method === "PUT" ? { ...photoAt(path, url.searchParams.has("site") ? { site: url.searchParams.get("site")!, url: url.searchParams.get("url")! } : null), cropped: url.searchParams.has("radius") } : null;
       return method === "PUT" ? route.fulfill({ json: found.photo }) : route.fulfill({ status: 204 });
     }
     if (path === "/api/meal-plan/move") {

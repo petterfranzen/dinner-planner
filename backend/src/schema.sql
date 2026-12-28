@@ -175,7 +175,8 @@ CREATE TABLE IF NOT EXISTS photo (
 CREATE TABLE IF NOT EXISTS recipe_photo (
     recipe_id   INTEGER PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
     photo_id    INTEGER NOT NULL REFERENCES photo(id),
-    crop        TEXT                        -- "x,y,radius" of the part to show round; NULL: the middle
+    crop        TEXT,                       -- "x,y,radius" of the part to show round; NULL: the middle
+    credit      TEXT                        -- {"site","url"} as JSON, for a picture that isn't a member's own
 );
 
 CREATE INDEX IF NOT EXISTS idx_recipe_photo_photo ON recipe_photo(photo_id);
