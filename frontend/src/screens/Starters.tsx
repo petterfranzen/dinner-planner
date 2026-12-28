@@ -25,8 +25,8 @@ async function addPhoto(id: number, starter: Starter): Promise<void> {
   await setPhoto(id, await file.blob(), photo.crop, creditOf(photo));
 }
 
-/** It is there, but its photo isn't: that didn't arrive, or the recipe is from before they had any. */
-const lacksPhoto = (starter: Starter, recipe?: Recipe) => recipe?.photo === null && starter.id in STARTER_PHOTOS;
+/** It is there, but its photo isn't: that didn't arrive, or the recipe is from before they had any. Only by key: one that merely has the same name is their own dish, and gets no picture of ours. */
+const lacksPhoto = (starter: Starter, recipe?: Recipe) => recipe?.import_key === starter.key && recipe.photo === null && starter.id in STARTER_PHOTOS;
 
 /** Our own recipes: pick as many as you like, from any of the kinds, and add them in one go. */
 export function StarterPicker({ children }: { children?: ReactNode }) {
@@ -50,7 +50,7 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
     return !!recipe && !lacksPhoto(s, recipe);
   };
   const chosen = (starters ?? []).filter((s) => picked.includes(s.id) && !isWhole(s));
-  const onlyPhotos = chosen.length > 0 && chosen.every((s) => hadAs(s, recipes));
+  const photos = chosen.filter((s) => hadAs(s, recipes)).length;
 
   async function add() {
     const mine = currentTurn();
@@ -107,19 +107,19 @@ export function StarterPicker({ children }: { children?: ReactNode }) {
           ))}
         </ul>
       )}
-      <p className="quiet small">
+      <p className="starters-credit quiet small">
         <a href="/photos">{t.photos.title}</a>
       </p>
       <Bench from={2} />
       <div className="welcome-foot">
         {problem && (
           <p className="error" role="alert">
-            {problem(t)} {chosen.length > 0 && t.starters.left(chosen.length)}
+            {problem(t)} {chosen.length > 0 && t.starters.left(chosen.length - photos, photos)}
           </p>
         )}
         {saving || chosen.length > 0 ? (
           <button className="btn" disabled={saving !== null} onClick={() => void add()}>
-            {saving ? t.starters.adding(Math.min(saving.done + 1, saving.of), saving.of) : (onlyPhotos ? t.starters.addPhotos : t.starters.add)(chosen.length)}
+            {saving ? t.starters.adding(Math.min(saving.done + 1, saving.of), saving.of) : t.starters.add(chosen.length - photos, photos)}
           </button>
         ) : (
           children

@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 type More = (text: string) => ReactNode;
 
 const people = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const recipesAndPhotos = (recipes: number, photos: number) => [recipes > 0 && people(recipes, "recipe", "recipes"), photos > 0 && people(photos, "photo", "photos")].filter(Boolean).join(" and ");
 
 export const en = {
   language: { label: "Language" },
@@ -497,10 +498,9 @@ export const en = {
     failed: "The starter recipes couldn’t be loaded. Check the connection and try again.",
     reload: "Reload",
     loading: "Loading the starter recipes…",
-    left: (n: number) => `${people(n, "recipe", "recipes")} left to add.`,
+    left: (recipes: number, photos: number) => `${recipesAndPhotos(recipes, photos)} left to add.`,
     adding: (n: number, of: number) => `Adding ${n} of ${of}…`,
-    add: (n: number) => `Add ${people(n, "recipe", "recipes")}`,
-    addPhotos: (n: number) => `Add ${people(n, "photo", "photos")}`,
+    add: (recipes: number, photos: number) => `Add ${recipesAndPhotos(recipes, photos)}`,
     photoless: "In your recipes, without its photo",
     facts: (minutes: number, vegetarian: boolean) => `${minutes} min${vegetarian ? ", vegetarian" : ""}`,
   },

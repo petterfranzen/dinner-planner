@@ -451,3 +451,34 @@ test("a draft from a link has the page's picture after a reload too, unless anot
   await expect(page.getByRole("alert")).toHaveText("Add a photo of the dish.");
   expect(server.writes.filter((w) => w.path === "/api/recipes/draft")).toHaveLength(2);
 });
+
+for (const readable of [false, true])
+  test(`a file chosen while the page's picture is on its way ${readable ? "is used" : "that can't be read leaves the page's"}`, async ({ page, server }) => {
+    for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+    const url = "https://www.arla.se/recept/linsgryta/";
+    const json = { ...DRAFT, title: "Linsgryta", leftOut: [], source: { url, site: "arla.se" }, photo: SOUP.toString("base64") };
+    server.answers[DRAFTED] = { json };
+    await page.goto("/add");
+    await page.getByRole("textbox").fill(url);
+    await page.getByRole("button", { name: "Get the recipe" }).click();
+    await page.getByLabel("Name of the dish").fill("Vår linsgryta");
+    let answer = () => {};
+    const held = new Promise<void>((go) => (answer = go));
+    await page.route("**/api/recipes/draft", async (route) => {
+      await held;
+      await route.fulfill({ json });
+    });
+    const asked = page.waitForRequest("**/api/recipes/draft");
+    await page.reload();
+    await asked;
+    const file = readable ? readFileSync("tests/fixtures/soup.webp") : Buffer.from("not a picture");
+    await page.getByLabel("Photo of the dish").setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: file });
+    const kept = () => page.evaluate(() => JSON.stringify(localStorage).includes('picture\\":true'));
+    if (readable) await expect.poll(kept).toBe(false);
+    else await expect(page.getByText("That picture couldn’t be read")).toBeVisible();
+    answer();
+    await expect(page.locator(".edit-hero canvas")).toHaveJSProperty("width", 480);
+    expect(await kept()).toBe(!readable);
+    await page.getByRole("button", { name: "Save recipe" }).click();
+    await expect.poll(() => server.writes.filter((w) => w.method === "PUT").length).toBe(1);
+  });

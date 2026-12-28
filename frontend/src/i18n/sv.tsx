@@ -3,6 +3,7 @@ import type { Texts } from "./en";
 
 /** Every text the app writes, in Swedish. See `en.ts`. */
 const antal = (n: number, ett: string, flera: string) => `${n} ${n === 1 ? ett : flera}`;
+const recipesAndPhotos = (recipes: number, photos: number) => [recipes > 0 && `${recipes} recept`, photos > 0 && antal(photos, "bild", "bilder")].filter(Boolean).join(" och ");
 
 export const sv: Texts = {
   language: { label: "Språk" },
@@ -251,7 +252,7 @@ export const sv: Texts = {
   recipe: {
     cantOpen: "Receptet går inte att öppna",
     photoOf: (title) => `Bild på ${title}`,
-    photoFrom: (site) => `Foto: ${site}`,
+    photoFrom: (site) => `Bild: ${site}`,
     back: "Tillbaka",
     more: "Mer",
     original: "Originalet",
@@ -490,19 +491,18 @@ export const sv: Texts = {
     failed: "Startrecepten kunde inte hämtas. Kontrollera uppkopplingen och försök igen.",
     reload: "Ladda om",
     loading: "Hämtar startrecepten…",
-    left: (n) => `${n} recept kvar att lägga till.`,
+    left: (recipes, photos) => `${recipesAndPhotos(recipes, photos)} kvar att lägga till.`,
     adding: (n, of) => `Lägger till ${n} av ${of}…`,
-    add: (n) => `Lägg till ${n} recept`,
-    addPhotos: (n) => `Lägg till ${antal(n, "foto", "foton")}`,
-    photoless: "Finns bland dina recept, utan sitt foto",
+    add: (recipes, photos) => `Lägg till ${recipesAndPhotos(recipes, photos)}`,
+    photoless: "Finns bland dina recept, utan sin bild",
     facts: (minutes, vegetarian) => `${minutes} min${vegetarian ? ", vegetariskt" : ""}`,
   },
   photos: {
     start: "Dinner planner, startsidan",
-    title: "Vem som tog fotona",
-    lead: "Fotona på våra startrecept har tagits av andra, som låter alla använda dem. Tack!",
-    changed: "Vi har förminskat och beskurit dem och målat en bild av var och en. Där licensen är CC BY-SA har våra versioner samma licens.",
-    by: (name) => `Foto: ${name},`,
+    title: "Vem som tog bilderna",
+    lead: "Bilderna på våra startrecept har tagits av andra, som låter alla använda dem. Tack!",
+    changed: "Vi har förminskat och beskurit dem och målat en egen version av var och en. Där licensen är CC BY-SA har våra versioner samma licens.",
+    by: (name) => `Bild: ${name},`,
     original: "Se originalet",
     originalOf: (dish) => `Se originalet: ${dish}`,
   },
