@@ -37,11 +37,11 @@ export interface Credit {
 /** A credit as it was sent. Null: none. Undefined: it can't be used. */
 export function readCredit(site: unknown, url: unknown): Credit | null | undefined {
   if (site === undefined && url === undefined) return null;
-  if (typeof site !== "string" || typeof url !== "string" || url.length > 500) return undefined;
-  const line = site.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (typeof site !== "string" || typeof url !== "string") return undefined;
+  const line = site.replace(/\p{Bidi_Control}/gu, "").replace(/[\s\p{Cc}]+/gu, " ").trim();
   if (!line || line.length > 200 || !URL.canParse(url)) return undefined;
   const page = new URL(url);
-  return page.protocol === "https:" && !page.username && !page.password ? { site: line, url: page.href } : undefined;
+  return page.protocol === "https:" && page.href.length <= 500 && !page.username && !page.password ? { site: line, url: page.href } : undefined;
 }
 
 export interface PhotoRow {

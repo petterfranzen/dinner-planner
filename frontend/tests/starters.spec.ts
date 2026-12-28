@@ -228,8 +228,9 @@ test("a starter recipe whose photo didn't arrive can get it afterwards", async (
   await card(page, "Shakshuka").click();
   await kind(page, "Swedish");
   await page.getByRole("button", { name: "Add 2 recipes" }).click();
-  await expect(page.getByRole("alert")).toContainText("2 recipes left to add.");
+  await expect(page.getByRole("alert")).toContainText("1 recipe and 1 photo left to add.");
   await expect(card(page, "Swedish beef stew")).toContainText("In your recipes, without its photo");
+  await expect(page.getByRole("button", { name: "Add 1 recipe and 1 photo" })).toBeVisible();
   delete server.answers["PUT /api/recipes/53/photo"];
   await kind(page, "Vegetarian");
   await card(page, "Shakshuka").click(); // changed their mind
@@ -238,6 +239,15 @@ test("a starter recipe whose photo didn't arrive can get it afterwards", async (
   await expect(page.getByRole("link", { name: "See your recipes" })).toBeVisible();
   await expect(card(page, "Swedish beef stew")).toBeDisabled();
   expect(server.writes.filter((w) => w.method === "POST")).toHaveLength(1);
+});
+
+test("their own dish with the same name is not offered our photo", async ({ page, server }) => {
+  for (const recipe of server.recipes) recipe.photo = null; // This server keeps photos.
+  server.recipes[0].title = "Swedish beef stew";
+  await page.goto("/add/ours");
+  await expect(card(page, "Swedish beef stew")).toContainText("In your recipes");
+  await expect(card(page, "Swedish beef stew")).not.toContainText("without its photo");
+  await expect(card(page, "Swedish beef stew")).toBeDisabled();
 });
 
 for (const size of SIZES)

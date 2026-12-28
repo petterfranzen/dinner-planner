@@ -25,6 +25,13 @@ export function EditScreen({ id }: { id: number | null }) {
   const [photo, setPhoto] = useState(() => photoFor(id));
   /** A photo takes a moment to get ready, on a slow phone long enough to press save meanwhile. */
   const coming = useRef<Promise<Blob | null> | null>(null);
+  const latest = async () => {
+    for (;;) {
+      const last = coming.current;
+      const photo = await last;
+      if (last === coming.current) return photo;
+    }
+  };
   const asked = photosKept(useRecipes());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,9 +71,9 @@ export function EditScreen({ id }: { id: number | null }) {
     const mine = currentTurn();
     const again = api.draftRecipe({ url: pictured }).then(photoOfPage, () => null);
     coming.current = again;
-    void again.then((picture) => {
-      // They may have chosen one, thrown the draft away or signed out meanwhile.
-      if (!picture || coming.current !== again || mine !== currentTurn() || unsaved()?.source?.url !== pictured) return;
+    void again.then(async (picture) => {
+      // They may have chosen one, thrown the draft away or signed out meanwhile. A file that can't be read is no choice.
+      if (!picture || (await latest()) !== picture || mine !== currentTurn() || unsaved()?.source?.url !== pictured) return;
       keepPhoto(null, picture);
       setPhoto(picture);
       setError(null);
@@ -150,7 +157,10 @@ export function EditScreen({ id }: { id: number | null }) {
               className="btn soft ask-photo"
               label={photo ? t.recipe.changePhoto : t.recipe.addPhoto}
               disabled={saving}
-              onChosen={(photo) => (coming.current = photo)}
+              onChosen={(chosen) => {
+                const before = coming.current;
+                coming.current = chosen.then((photo) => photo ?? before);
+              }}
               onPhoto={(chosen) => {
                 keepPhoto(id, chosen);
                 setPhoto(chosen);

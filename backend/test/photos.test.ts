@@ -137,6 +137,13 @@ describe("a recipe's picture", () => {
     for (const bad of [{ site: "A" }, { url: credit.url }, { ...credit, site: " " }, { ...credit, site: "x".repeat(201) }, { ...credit, url: "javascript:alert(1)" }, { ...credit, url: "http://example.org" }, { ...credit, url: "https://a:b@example.org" }])
       expect((await send(bad as Record<string, string>)).status).toBe(400);
     expect((await anna.json(`/api/recipes/${id}`)).photo.credit).toEqual(credit);
+    // As long as it is kept: each of these letters becomes six characters.
+    const long = (letters: number) => ({ ...credit, url: `https://example.org/${"å".repeat(letters)}` });
+    expect((await send(long(80))).status).toBe(200);
+    expect((await send(long(81))).status).toBe(400);
+    // Characters that turn the text around could make it read as someone else's.
+    expect(await (await send({ ...credit, site: "\u202eÅsa\u2066 Öberg\u200f (CC BY-SA 4.0)" })).json()).toMatchObject({ credit });
+    expect((await send({ ...credit, site: "\u202e" })).status).toBe(400);
     expect(await (await upload(anna, id, jpeg)).json()).toMatchObject({ credit: null });
   });
 

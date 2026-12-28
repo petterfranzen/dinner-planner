@@ -218,6 +218,7 @@
 .welcome-foot .btn { width: 100%; min-height: 3.4rem; opacity: 1; }
 .welcome-foot .error { width: 100%; margin-bottom: 0.6rem; }
 .starter-kinds { margin: 0; }
+.starters-credit { padding: 0 var(--edge); }
 .starters-missing { display: grid; justify-items: start; gap: 1rem; padding: 1.5rem var(--edge); }
 .add-more { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .sign-in { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 100dvh; overflow: clip; }
