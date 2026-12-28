@@ -1,1 +1,227 @@
-{}
+{
+  "korvstroganoff": {
+    "by": "Albin Olsson",
+    "licence": "CC BY 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Korv_stroganoff.jpg",
+    "crop": {
+      "x": 0.6,
+      "y": 0.5,
+      "radius": 0.5
+    }
+  },
+  "kottbullar-med-potatismos": {
+    "by": "dronepicr",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:K%C3%B6ttbullar_mit_Kartoffelp%C3%BCree_(31488444044).jpg",
+    "crop": {
+      "x": 0.5,
+      "y": 0.45,
+      "radius": 0.36
+    }
+  },
+  "ugnsbakad-lax": {
+    "by": "MOs810",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Baked_salmon_with_dill_and_lemon.jpg"
+  },
+  "artsoppa": {
+    "by": "hildgrim",
+    "licence": "CC BY-SA 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:%C3%84rtsoppa_och_pannkakor.jpg",
+    "crop": {
+      "x": 0.6,
+      "y": 0.66,
+      "radius": 0.36
+    }
+  },
+  "pytt-i-panna": {
+    "by": "Skivsamlare",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pyttipanna.JPG"
+  },
+  "raggmunk-med-flask": {
+    "by": "Mikaela Börjesson",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Raggmunk_med_fl%C3%A4sk.jpg"
+  },
+  "janssons-frestelse": {
+    "by": "Anders Jonsson",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Janssons_frestelse.jpg",
+    "crop": {
+      "x": 0.55,
+      "y": 0.52,
+      "radius": 0.48
+    }
+  },
+  "kalops": {
+    "by": "Pelle Sten",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Sk%C3%A5nsk_kalops_med_grillad_sparris.jpg",
+    "crop": {
+      "x": 0.62,
+      "y": 0.45,
+      "radius": 0.38
+    }
+  },
+  "potatis-purjolokssoppa": {
+    "by": "Andy Li",
+    "licence": "CC0 1.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Leek_%26_Potato_%2B_celeriac_soup.jpg",
+    "crop": {
+      "x": 0.63,
+      "y": 0.48,
+      "radius": 0.36
+    }
+  },
+  "pannkakor-med-bar": {
+    "by": "Kaj Tallungs",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pannkakor_1.png",
+    "crop": {
+      "x": 0.62,
+      "y": 0.45,
+      "radius": 0.5
+    }
+  },
+  "cottage-pie": {
+    "by": "CNEcija12345",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Cottage_pie_pot.jpg",
+    "crop": {
+      "x": 0.5,
+      "y": 0.48,
+      "radius": 0.48
+    }
+  },
+  "fish-pie": {
+    "by": "Conall",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Simple_fish_pie_-_Flickr_-_conall...jpg"
+  },
+  "toad-in-the-hole": {
+    "by": "Kolforn",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:-2022-08-17_Toad_in_the_Hole,_Trimingham,_Norfolk.jpg"
+  },
+  "bangers-and-mash": {
+    "by": "Andy Li",
+    "licence": "CC0 1.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Bangers_and_mash_-_The_Perkin_Warbeck_2025-07-26.jpg",
+    "crop": {
+      "x": 0.52,
+      "y": 0.5,
+      "radius": 0.4
+    }
+  },
+  "roast-chicken": {
+    "by": "Michael J. Bennett",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Roasted_Chicken,_Butterflied,_on_Potatoes,_Baking_Pan_01.jpg",
+    "crop": {
+      "x": 0.52,
+      "y": 0.5,
+      "radius": 0.5
+    }
+  },
+  "cauliflower-cheese": {
+    "by": "Andrew Fogg",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Cauliflower_cheese_(107549297).jpg",
+    "crop": {
+      "x": 0.47,
+      "y": 0.57,
+      "radius": 0.4
+    }
+  },
+  "bubble-and-squeak": {
+    "by": "Kolforn",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:-2019-08-08_Bubble_and_Squeak_with_Baked_Beans,_Cromer_(1).JPG",
+    "crop": {
+      "x": 0.5,
+      "y": 0.5,
+      "radius": 0.48
+    }
+  },
+  "pasta-rostade-tomater": {
+    "by": "Redpanda1302",
+    "licence": "CC0 1.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pasta_Pomodoro_in_Rome.jpg"
+  },
+  "tacos-svarta-bonor": {
+    "by": "Jennifer from Vancouver, Canada",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Vegetables_and_Black_Bean_Tacos_(7212559656).jpg",
+    "crop": {
+      "x": 0.5,
+      "y": 0.55,
+      "radius": 0.5
+    }
+  },
+  "bibimbap": {
+    "by": "Andy Li",
+    "licence": "CC0 1.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Beef_Bibimbap_-_SAERO_2025-11-06.jpg",
+    "crop": {
+      "x": 0.55,
+      "y": 0.47,
+      "radius": 0.38
+    }
+  },
+  "thai-green-curry": {
+    "by": "Takeaway",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Thai_green_chicken_curry_and_roti.jpg",
+    "crop": {
+      "x": 0.41,
+      "y": 0.27,
+      "radius": 0.33
+    }
+  },
+  "red-lentil-dal": {
+    "by": "Pelican",
+    "licence": "CC BY-SA 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Dal_soup_(Indian_lentil_dish).jpg",
+    "crop": {
+      "x": 0.5,
+      "y": 0.48,
+      "radius": 0.46
+    }
+  },
+  "shakshuka": {
+    "by": "Joe Mahoney",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Shakshuka1.jpg",
+    "crop": {
+      "x": 0.52,
+      "y": 0.5,
+      "radius": 0.5
+    }
+  },
+  "chilli-con-carne": {
+    "by": "Carstor",
+    "licence": "CC BY-SA 2.5",
+    "page": "https://commons.wikimedia.org/wiki/File:Bowl_of_chili.jpg"
+  },
+  "falafel": {
+    "by": "Dana Friedlander, Israeli Ministry of Tourism",
+    "licence": "CC BY-SA 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Falafel_in_a_pita.jpg",
+    "crop": {
+      "x": 0.52,
+      "y": 0.6,
+      "radius": 0.42
+    }
+  },
+  "vegetarian-moussaka": {
+    "by": "Joey Doll",
+    "licence": "CC BY 2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Eggplant_Potato_Moussaka_(43128264982).jpg",
+    "crop": {
+      "x": 0.47,
+      "y": 0.48,
+      "radius": 0.5
+    }
+  }
+}
