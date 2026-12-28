@@ -501,7 +501,7 @@ export const sv: Texts = {
     start: "Dinner planner, startsidan",
     title: "Vem som tog fotona",
     lead: "Fotona på våra startrecept har tagits av andra, som låter alla använda dem. Tack!",
-    changed: "Vi har gjort dem mindre och målat en bild av vart och ett. Där licensen kräver det (BY-SA) får våra versioner användas på samma villkor.",
+    changed: "Vi har förminskat och beskurit dem och målat en bild av var och en. Där licensen är CC BY-SA har våra versioner samma licens.",
     by: (name) => `Foto: ${name},`,
     original: "Se originalet",
     originalOf: (dish) => `Se originalet: ${dish}`,

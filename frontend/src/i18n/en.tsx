@@ -508,7 +508,7 @@ export const en = {
     start: "Dinner planner, start page",
     title: "Who took the photos",
     lead: "The photos of our starter recipes were taken by other people, who let everyone use them. Thank you!",
-    changed: "We have made them smaller, and painted a picture from each. Where the licence asks for it (BY-SA), our versions may be used on the same terms.",
+    changed: "We have made each one smaller, cropped it and painted a picture from it. Where the licence is CC BY-SA, our versions carry that same licence.",
     by: (name: string) => `Photo: ${name},`,
     original: "See the original",
     originalOf: (dish: string) => `See the original: ${dish}`,
