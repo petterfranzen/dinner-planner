@@ -34,17 +34,18 @@ function inTurn<T>(change: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function fetchWeek(week: string): Promise<MealPlanEntry[]> {
+async function fetchWeek(week: string, wanted: () => boolean): Promise<MealPlanEntry[]> {
   const before = changes;
   const { entries } = await api.getMealPlan(week);
-  if (before !== changes) return fetchWeek(week);
-  write(keyOf(week), entries);
+  if (before !== changes) return fetchWeek(week, wanted);
+  if (wanted()) write(keyOf(week), entries);
   return entries;
 }
 
-export async function loadWeek(week: string): Promise<MealPlanEntry[]> {
+/** Gets the week, and shows it if it is still `wanted` when it comes. */
+export async function loadWeek(week: string, wanted = () => true): Promise<MealPlanEntry[]> {
   if (lineOf === currentTurn()) await line;
-  return fetchWeek(week);
+  return fetchWeek(week, wanted);
 }
 
 export interface Slot {

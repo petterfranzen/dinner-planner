@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
 import { texts, useTexts } from "../i18n";
+import { loadWeek } from "../kitchen/plan";
 import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
-import { loadTicks } from "../kitchen/ticks";
 import { AISLES } from "../lib/aisles";
 import { copyText } from "../lib/copy";
 import { autoRetryDelay } from "../lib/retry";
@@ -38,8 +38,13 @@ export function ShoppingScreen() {
     let retried = false;
     let timer: number | undefined;
     setWaiting(false);
+    // The names of the dishes come from the week.
+    const get = () => {
+      loadWeek(week).catch(() => {});
+      return loadShopping(week);
+    };
     const load = () =>
-      loadShopping(week).then(
+      get().then(
         () => {
           if (stopped) return;
           setTrouble(null);
@@ -60,9 +65,9 @@ export function ShoppingScreen() {
         },
       );
     void load();
-    // Someone else in the household may be in the same shop.
+    // Someone else in the household may be in the same shop, or at home changing the plan.
     const others = setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) void loadTicks(week).catch(() => {});
+      if (document.visibilityState === "visible" && navigator.onLine) void get().catch(() => {});
     }, 20_000);
     const lost = () => setTrouble("offline");
     const look = () => document.visibilityState === "visible" && void load();

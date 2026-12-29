@@ -103,6 +103,21 @@ export function WeekScreen() {
     void swapDinners(week, from, to, said);
   });
 
+  // Someone else may be planning the same week. Not while a day is being changed: it would be
+  // changed under the person's hands, and what the other one just chose there overwritten unseen.
+  const busy = open !== null || carry !== null;
+  useEffect(() => {
+    if (busy) return;
+    let stopped = false;
+    const others = setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void loadWeek(week, () => !stopped).catch(() => {});
+    }, 20_000);
+    return () => {
+      stopped = true;
+      clearInterval(others);
+    };
+  }, [week, busy]);
+
   const open_ = (view: DayView) => !justDropped.current && setOpen({ sheet: view.dinner.kind === "none" ? "pick" : "day", day: view.day });
   const take = (view: DayView, idea: Idea) =>
     void setDinner(week, view.day, { recipeId: idea.recipe.id, servingsOverride: null, note: null }, t.week.isOn(idea.recipe.title, dayName(view.iso)));
