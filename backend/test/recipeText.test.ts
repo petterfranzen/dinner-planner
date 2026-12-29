@@ -201,26 +201,17 @@ describe("a page's source or JSON-LD", () => {
 });
 
 describe("hostile text takes time in proportion to its size", () => {
+  // How fast the machine is must not matter, so a text is compared with one 16 times
+  // shorter, read just before it. In proportion that is 16 times the processor time;
+  // a pattern that starts over at every character takes 256 times.
   const SIZE = 512 * 1024; // the largest request body
-  const fill = (piece: string) => piece.repeat(Math.floor(SIZE / piece.length));
-  it.each([
-    ["one long word", fill("a")],
-    ["one line of digits", `Ingredients\n${fill("1")}`],
-    ["one line of spaces", `Ingredients\n1${fill(" ")}x`],
-    ["tabs", fill("\t")],
-    ["a line of tabs and digits", `Ingredients\n1 dl x${fill("\t1")}`],
-    ["bullets", fill("• ")],
-    ["dashes", fill("-")],
-    ["headings", fill("Ingredients\n1\nMethod\n")],
-    ["ingredient headings", fill("Ingredients\n")],
-    ["amounts", `Ingredients\n${fill("1 dl\n")}`],
-    ["ingredients", `Ingredients\n${fill("1 dl a\n")}`],
-    ["no headings, amounts only", fill("1 dl a\n")],
-    ["short lines", fill("a\n")],
-    ["sentences", fill(`${"word ".repeat(15)}end.\n`)],
-    ["brackets", `[${fill("[")}"@type"`],
-    ["unfinished scripts", fill("<script ")],
-  ])("%s", (_name, text) => {
+  const SHORT = SIZE / 16;
+  const MARGIN = 2;
+  const TOO_SHORT_TO_JUDGE = 500; // ms: a pause of the machine's own weighs too much below this
+  const ATTEMPTS = 3; // a machine can slow down between the two; a bad pattern fails them all
+
+  const fill = (size: number, piece: string) => piece.repeat(Math.floor(size / piece.length));
+  const timeOf = (text: string) => {
     const started = process.cpuUsage();
     try {
       parsePastedRecipe(text);
@@ -228,6 +219,40 @@ describe("hostile text takes time in proportion to its size", () => {
       expect(err).toMatchObject({ status: 422 });
     }
     const { user, system } = process.cpuUsage(started);
-    expect((user + system) / 1000).toBeLessThan(3_000);
+    return (user + system) / 1000;
+  };
+  const inProportion = (textOf: (size: number) => string, size: number) => {
+    const [short, long] = [textOf(SHORT), textOf(size)];
+    const tried: string[] = [];
+    while (tried.length < ATTEMPTS) {
+      const before = Math.min(timeOf(short), timeOf(short), timeOf(short));
+      const took = timeOf(long);
+      if (took <= Math.max(TOO_SHORT_TO_JUDGE, before * (size / SHORT) * MARGIN)) return [];
+      tried.push(`${size / SHORT} times the text took ${Math.round(took / before)} times as long (${Math.round(took)} ms)`);
+    }
+    return tried;
+  };
+
+  it.each<[string, (size: number) => string]>([
+    ["one long word", (size) => fill(size, "a")],
+    ["one line of digits", (size) => `Ingredients\n${fill(size, "1")}`],
+    ["one line of spaces", (size) => `Ingredients\n1${fill(size, " ")}x`],
+    ["tabs", (size) => fill(size, "\t")],
+    ["a line of tabs and digits", (size) => `Ingredients\n1 dl x${fill(size, "\t1")}`],
+    ["bullets", (size) => fill(size, "• ")],
+    ["dashes", (size) => fill(size, "-")],
+    ["headings", (size) => fill(size, "Ingredients\n1\nMethod\n")],
+    ["ingredient headings", (size) => fill(size, "Ingredients\n")],
+    ["amounts", (size) => `Ingredients\n${fill(size, "1 dl\n")}`],
+    ["ingredients", (size) => `Ingredients\n${fill(size, "1 dl a\n")}`],
+    ["no headings, amounts only", (size) => fill(size, "1 dl a\n")],
+    ["short lines", (size) => fill(size, "a\n")],
+    ["sentences", (size) => fill(size, `${"word ".repeat(15)}end.\n`)],
+    ["brackets", (size) => `[${fill(size, "[")}"@type"`],
+    ["unfinished scripts", (size) => fill(size, "<script ")],
+  ])("%s", (_name, textOf) => {
+    // The quarter first: a bad pattern is found there without waiting for the whole.
+    expect(inProportion(textOf, SIZE / 4)).toEqual([]);
+    expect(inProportion(textOf, SIZE)).toEqual([]);
   }, 60_000);
 });
