@@ -203,7 +203,7 @@ export const en = {
     isOff: (title: string) => `${title} is off.`,
     someoneElse: "Someone else changed that day just now. Here is how it is.",
     savedSome: (saved: string[], missed: string[], why: "changed" | "gone" | "lost" | null) =>
-      `Saved for ${list(saved)}. Not for ${list(missed)}${why ? { changed: ": someone else changed that just now", gone: ": the recipe has been deleted", lost: ": check the connection and try again" }[why] : ""}.`,
+      `Saved for ${list(saved)}. Not for ${list(missed)}${why ? { changed: ": someone else changed that", gone: ": the recipe has been deleted", lost: ": check the connection and try again" }[why] : ""}.`,
     leftovers: "Leftovers",
     out: "Eating out",
     meals: { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" },

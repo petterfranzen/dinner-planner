@@ -170,10 +170,10 @@ legend { padding: 0; }
 .ideas [data-skipped] h3 { text-decoration: line-through; color: var(--ink-2); }
 
 .toaster { position: fixed; z-index: 40; left: 0; right: 0; bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 0.75rem); display: grid; justify-items: center; pointer-events: none; padding: 0 1rem; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.5rem; max-width: 32rem; padding: 0.4rem 0.5rem 0.4rem 1.25rem; min-height: 3.25rem; border-radius: 1.7rem; background: #35141f; color: #fff8ec; animation: rise 0.25s var(--ease); }
+.toast { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 32rem; padding: 0.4rem 0.5rem 0.4rem 1.25rem; min-height: 3.25rem; border-radius: 1.7rem; background: #35141f; color: #fff8ec; animation: rise 0.25s var(--ease); }
 [data-theme="dark"] .toast { background: #faeede; color: #35141f; }
-.toast button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
-.toast span { flex: 1; padding: 0.3rem 0.5rem 0.3rem 0; }
+.toast button { margin-left: auto; min-height: 2.75rem; padding: 0 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+.toast span { flex: 1 1 13rem; min-width: 0; padding: 0.3rem 0.5rem 0.3rem 0; }
 /* In a sheet it takes its own room, so that the last choices can be scrolled clear of it. */
 .sheet .toaster { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
 .sheet:has(.toast) { padding-bottom: 0.75rem; }

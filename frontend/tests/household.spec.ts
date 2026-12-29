@@ -262,7 +262,7 @@ test("ideas go in on the days that are still free, and it says which", async ({ 
   await expect(page.locator(".ideas li")).toHaveCount(3);
   server.answers["PUT /api/meal-plan/2026-11-09/1/dinner"] = { status: 409, json: { error: "Someone changed this day while you had it open.", current: null } };
   await page.getByRole("button", { name: "Put these 3 in the week" }).click();
-  await expect(page.getByText("Saved for Monday and Wednesday. Not for Tuesday: someone else changed that just now.")).toBeVisible();
+  await expect(page.getByText("Saved for Monday and Wednesday. Not for Tuesday: someone else changed that.")).toBeVisible();
   expect(server.writes.map((w) => w.path.split("/")[4])).toEqual(["0", "1", "2"]);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => server.writes.slice(3).map((w) => `${w.method} ${w.path.split("/")[4]}`)).toEqual(["DELETE 0", "DELETE 2"]);

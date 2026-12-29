@@ -197,7 +197,7 @@ export const sv: Texts = {
     isOff: (title) => `${title} är borttaget.`,
     someoneElse: "Någon annan ändrade den dagen alldeles nyss. Så här ser den ut nu.",
     savedSome: (saved, missed, why) =>
-      `Sparat för ${lista(saved)}. Inte för ${lista(missed)}${why ? { changed: ": någon annan ändrade där alldeles nyss", gone: ": receptet har tagits bort", lost: ": kontrollera uppkopplingen och försök igen" }[why] : ""}.`,
+      `Sparat för ${lista(saved)}. Inte för ${lista(missed)}${why ? { changed: ": någon annan ändrade där", gone: ": receptet har tagits bort", lost: ": kontrollera uppkopplingen och försök igen" }[why] : ""}.`,
     leftovers: "Rester",
     out: "Äter ute",
     meals: { breakfast: "frukost", lunch: "lunch", dinner: "middag" },
