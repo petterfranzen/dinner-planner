@@ -49,7 +49,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
     });
     if (theirs.length === 0) return void setDinner(week, view.day, null, t.day.freeAgain(day));
     const off = [view, ...theirs];
-    void setDinners(week, off.map((d) => [d.day, null]), t.day.freeWithLeftovers(off.map((d) => dayName(d.iso))));
+    void setDinners(week, off.map((d) => [d.day, null]), t.day.freeWithLeftovers(off.map((d) => dayName(d.iso))), "after the first");
   }
 
   return (

@@ -292,6 +292,29 @@ test("taking a dinner off takes its leftovers along, and undo brings both back",
   await expect.poll(() => server.week.map((e) => e.day_of_week).sort()).toEqual([2, 3, 4]);
 });
 
+for (const changed of ["one of its leftover days", "the dinner itself"])
+  test(`taking a dinner off when someone else changed ${changed}`, async ({ page, server }) => {
+    server.week = [
+      { day_of_week: 2, meal_type: "dinner", recipe_id: 2, servings_override: null, note: null },
+      { day_of_week: 3, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Leftovers: Linssoppa" },
+      { day_of_week: 4, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Leftovers: Linssoppa" },
+    ];
+    await page.goto("/");
+    await page.getByRole("button", { name: /Wednesday: Linssoppa/ }).first().click();
+    const itself = changed === "the dinner itself";
+    server.answers[`DELETE ${PUT(itself ? 2 : 3)}`] = { status: 409, json: { error: "Someone changed this day while you had it open.", current: null } };
+    await page.getByRole("button", { name: "Take it off the week" }).click();
+    if (itself) {
+      await expect(page.getByText(/^Someone else/)).toBeVisible();
+      expect(server.week.map((e) => e.day_of_week)).toEqual([2, 3, 4]);
+      return;
+    }
+    await expect(page.getByText("Saved for Wednesday and Friday. Not for Thursday: someone else changed that.")).toBeVisible();
+    expect(server.week.map((e) => e.day_of_week)).toEqual([3]);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => server.week.map((e) => e.day_of_week).sort()).toEqual([2, 3, 4]);
+  });
+
 test("leftovers stay when the dish is cooked another day before them", async ({ page, server }) => {
   server.week = [
     { day_of_week: 1, meal_type: "dinner", recipe_id: 2, servings_override: null, note: null },

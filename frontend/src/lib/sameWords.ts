@@ -121,15 +121,13 @@ fläskfilé = pork tenderloin
 const GROUPS = FOODS.trim().split("\n").map((line) => line.split(/\s*[,=]\s*/));
 const GROUP = new Map(GROUPS.flatMap((words) => words.map((word) => [word, words] as const)));
 
-/** Endings that only make a word plural. Not "-er", which also makes a mixer of a mix, nor "-s" after an s: "glas" is not "glass". */
-const isPlural = (one: string, many: string) =>
-  one.length > 2 &&
-  (many === `${one}ar` || (/[^s]$/.test(one) && many === `${one}s`) || (/(?:x|ch|sh|o)$/.test(one) && many === `${one}es`) || (/[ae]$/.test(one) && many === one.slice(0, -1) + (one.endsWith("a") ? "or" : "ar")));
-
-/** Whether two names someone wrote are surely the same thing: in capitals or not, one or several, in Swedish or English. */
+/**
+ * Whether two names someone wrote are surely the same thing: in capitals or not, or one and
+ * several, or Swedish and English, of a food above. Endings alone don't tell: "greens" are not "green".
+ */
 export function isSameThing(a: string, b: string): boolean {
   const [one, other] = [a, b].map((name) => oneName(name.toLowerCase().replace(/\s+/g, " ").trim()));
-  return one === other || isPlural(one, other) || isPlural(other, one);
+  return one === other;
 }
 
 /** All the names of a food in both languages, or only the one given. It takes a name as `stem` leaves it. */

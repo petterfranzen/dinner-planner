@@ -144,9 +144,10 @@ export const setDinner = (week: string, day: number, slot: Slot | null, said?: s
 
 /**
  * Changes several days as one thing: one message, and one undo for all of it. When a day
- * can't be saved the message says which were. `apart` goes on with the days after it.
+ * can't be saved the message says which were. `apart` goes on with the days after it,
+ * and "after the first" does so only when the first day, which the others follow from, was saved.
  */
-export const setDinners = (week: string, wanted: [day: number, slot: Slot | null][], said: string, apart = false): Promise<void> =>
+export const setDinners = (week: string, wanted: [day: number, slot: Slot | null][], said: string, apart: boolean | "after the first" = false): Promise<void> =>
   inTurn(async () => {
     const back: [day: number, slot: Slot | null, seen: Version][] = [];
     const errors: unknown[] = [];
@@ -157,7 +158,7 @@ export const setDinners = (week: string, wanted: [day: number, slot: Slot | null
       } catch (error) {
         errors.push(error);
         // Without a connection the next one won't get through either.
-        if (!apart || !(isConflict(error) || isGone(error))) break;
+        if (!apart || (apart !== true && back.length === 0) || !(isConflict(error) || isGone(error))) break;
       }
     }
     if (errors.length > 0) {

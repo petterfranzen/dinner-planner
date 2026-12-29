@@ -31,9 +31,11 @@ const asKey = (name: string) => name.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "
 const keyOf = (row: Row) => asKey(row.key);
 
 function ownRow(own: OwnItem): ShopRow {
-  const { quantity, unit, name } = parseLine(own.text);
+  const { rawText, quantity, most, unit, name } = parseLine(own.text);
+  // "2-3 dl" is shown as it was written.
+  const amount = (most !== undefined && rawText.slice(0, -name.length).trim()) || formatAmount(quantity, unit);
   const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
-  return { ...(row ?? { name, aisle: "Other" as const, parts: [], also: [] }), key: `own ${own.id}`, amount: formatAmount(quantity, unit), own };
+  return { ...(row ?? { name, aisle: "Other" as const, parts: [], also: [] }), key: `own ${own.id}`, amount, own };
 }
 
 export function useShopping(week: string) {
@@ -74,8 +76,8 @@ export function addItem(week: string, line: string): void {
   // Written again: it is needed again, not twice.
   const wanted = parseLine(text);
   const alike = ownItems(week).filter((item) => {
-    const { quantity, unit, name } = parseLine(item.text);
-    return quantity === wanted.quantity && unit === wanted.unit && isSameThing(name, wanted.name);
+    const { quantity, most, unit, name } = parseLine(item.text);
+    return quantity === wanted.quantity && most === wanted.most && unit === wanted.unit && isSameThing(name, wanted.name);
   });
   const same = alike.find((item) => !item.ticked) ?? alike[0];
   if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text: same?.text ?? text, ticked: false, at: Date.now() });
