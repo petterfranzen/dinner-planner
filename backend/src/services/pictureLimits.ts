@@ -34,3 +34,5 @@ export function readCrop(value: unknown): Crop | undefined {
 /** The side of the painted picture of a dish (see pictureDish.ts), and the most bytes it may take. */
 export const DISH_SIZE = 560;
 export const MAX_DISH_BYTES = 150 * 1024;
+/** Which look they are painted in. Those with another number are painted again. */
+export const DISH_STYLE = 2;

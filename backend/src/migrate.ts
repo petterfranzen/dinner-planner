@@ -32,6 +32,10 @@ export function migrate(database: Database): void {
     if (!photoColumns.some((column) => column.name === "credit")) {
       database.exec("ALTER TABLE recipe_photo ADD COLUMN credit TEXT");
     }
+    const dishColumns = database.pragma("table_info(dish)") as { name: string }[];
+    if (!dishColumns.some((column) => column.name === "style")) {
+      database.exec("ALTER TABLE dish ADD COLUMN style INTEGER NOT NULL DEFAULT 1");
+    }
     database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
   });
   run.immediate();

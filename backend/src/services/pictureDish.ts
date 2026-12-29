@@ -13,6 +13,9 @@ sharp.concurrency(1);
  * light so that it looks laid on, and draw ink where the colours change. Pale things
  * (rice, cream, the plate) are treated more softly, or they would turn grey.
  *
+ * A change to the look needs a new DISH_STYLE, so that the pictures already made are
+ * painted again, and new starter pictures (scripts/starter-photos.mjs).
+ *
  * The lengths below are for a picture this wide, and are scaled to the real one.
  */
 const DRAWN_AT = 800;
@@ -261,11 +264,11 @@ export function painted(pixels: Uint8Array, size: number): Buffer {
 
   const lab = lighten(toLab(photo), size);
   const pale = paleness(lab, size, scale);
-  const strokes = toLab(paint(paint(toRgb(lab), size, 7 * scale), size, 5 * scale));
-  const strong = toRgb(stepped(vivid(strokes, 1.45)));
+  const strokes = toLab(paint(paint(toRgb(lab), size, 5 * scale), size, 3 * scale));
+  const strong = toRgb(stepped(vivid(strokes, 1.12)));
   const soft = toRgb(vivid(strokes, 1.05));
   const edge = edges(strokes, size, scale);
-  const bold = lines(edge, size, scale, 0.055, 120);
+  const bold = lines(edge, size, scale, 0.08, 420);
   const fine = lines(edge, size, scale, 0.1, 60);
 
   const out = Buffer.allocUnsafe(pixels.length);
