@@ -221,6 +221,7 @@ export const en = {
     stillFor: (title: string, servings: number, day: string) => `${title} on ${day} is still for ${servings}.`,
     cookFor: (servings: number) => `Cook for ${servings}`,
     cooksFor: (servings: number, day: string) => `Cooking for ${servings} on ${day}.`,
+    staysFor: (title: string, servings: number, day: string) => `Leftovers of ${title} have been planned again, so ${day} is still for ${servings}.`,
     freeWithLeftovers: (days: string[]) => `${list(days)} are free again: the leftovers went too.`,
   },
   pick: {

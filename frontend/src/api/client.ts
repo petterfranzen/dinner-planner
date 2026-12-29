@@ -31,6 +31,8 @@ export const isGone = (error: unknown): error is ApiError => error instanceof Ap
 
 /** In a shop a request can hang for minutes. The next one, with better reception, shouldn't wait for it. */
 const SHOP_WAIT = 15_000;
+/** Deleting a recipe waits for this answer, but not for long. */
+const PLANNED_WAIT = 4000;
 
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return forOwner(() => send<T>(path, init)).catch((error: unknown) => {
@@ -132,7 +134,7 @@ export const api = {
     request<{ weekStartDate: string; entries: MealPlanEntry[] }>(`/meal-plan?week=${week}`),
   /** The meals from a day on that a recipe is planned for. */
   plannedFor: (recipeId: number, from: string) =>
-    request<{ meals: { date: string; mealType: MealType }[] }>(`/meal-plan/planned/${recipeId}?from=${from}`),
+    request<{ meals: { date: string; mealType: MealType }[] }>(`/meal-plan/planned/${recipeId}?from=${from}`, { signal: AbortSignal.timeout(PLANNED_WAIT) }),
   setMealPlanSlot: (
     week: string,
     day: number,

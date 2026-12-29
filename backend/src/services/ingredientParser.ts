@@ -126,6 +126,11 @@ const FROZEN =
 const DRIED_HERB =
   /^(?!.*(?:färsk|fresh)).*(?:\btorkad|\bdried\b).*(?:basil|persilj|parsley|dill|timjan|thyme|oregano|rosmarin|rosemary|salvia|\bsage\b|mynta|\bmint\b|dragon|tarragon|koriander|coriander)/;
 
+// Pantry goods that are also cooked with: only when they are what's bought, not "ost till lasagne",
+// "kyckling i öl" or "beer can chicken". The app has the same.
+const BOUGHT_ITSELF =
+  /^(?:(?!\b(?:till|i|med|for|in|with|to|on)\s).)*(?:lasagn[ea](?:plattor(?:na)?|platta|blad|ark| sheets?| noodles?)?|gochujang(?:pasta|sås| paste| sauce)?|\b(?:ale|beer)s?|(?:^|[\s(,/-])(?:folk|lätt|stark)?öl)(?:\s*(?:$|[,;.(/)])|\s+(?:till|i|med|for|in|with|to|on|at|of|av|utan|without|från|from|eller|or|och|and)\s)/;
+
 // Keyword -> shopping-list category. Checked in this order; first match
 // wins. Keyword based on purpose (no external ingredient database) so it
 // will misclassify unusual ingredients into "Other" - documented in the
@@ -137,7 +142,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   ["Frozen", [FROZEN]],
   ["Bakery", ["korvbröd", "hamburgerbröd", "burger bun", "potatismjöl", "potato flour"]],
   ["Meat & Fish", ["korv", "sausage"]],
-  ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", /lasagn[ea](?!färs)|gochujang|\bales?\b|\bbeers?\b(?![\s-]*batter)|(?:^|[\s-])(?:folk|lätt|stark)?öl(?![a-zåäö])/, DRIED_HERB]],
+  ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", BOUGHT_ITSELF, DRIED_HERB]],
   ["Other", ["disksvamp"]],
   ["Meat & Fish", [/\bcod\b/, "ansjovis", "anchov", /sprats?\b/]],
   // The spice rack and the jars, not the vegetables or the bread.

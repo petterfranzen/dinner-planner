@@ -28,6 +28,19 @@ test("roots, herbs, stock and such have the right aisle, also in recipes saved w
   }
 });
 
+test("lasagne sheets and beer are in the pantry, but not what is cooked with them", () => {
+  const foods = {
+    "ost till lasagne": "Dairy", "riven ost till lasagne": "Dairy", "färs till lasagne": "Meat & Fish", lasagnefärs: "Meat & Fish", "mince for lasagne": "Meat & Fish", "cheese for the lasagne": "Dairy",
+    "beer can chicken": "Meat & Fish", "kyckling i öl": "Meat & Fish", "chicken in beer": "Meat & Fish", "ale-battered cod": "Meat & Fish", "beer-battered cod": "Meat & Fish", "kyckling med gochujang": "Meat & Fish", "gochujang chicken": "Meat & Fish",
+    "färska lasagneplattor": "Pantry", "lasagneplattor, färska": "Pantry", lasagne: "Pantry", "dried lasagna noodles": "Pantry", "gochujang paste": "Pantry", "mörkt öl": "Pantry", "öl till grytan": "Pantry", "öl (ljust)": "Pantry", "brown ale": "Pantry", "beer for the batter": "Pantry", "ale or stout": "Pantry", "ginger beer": "Pantry",
+    mjölk: "Dairy", vitlök: "Produce", ölkorv: "Meat & Fish",
+  };
+  for (const [name, aisle] of Object.entries(foods)) {
+    for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+    expect(toRows([{ name, category: aisle, quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
+  }
+});
+
 test("ham, flour and burger things are where the server puts them", () => {
   const foods = { ham: "Meat & Fish", parmaham: "Meat & Fish", serranoham: "Meat & Fish", hamburgare: "Meat & Fish", hamburgerost: "Dairy", hamburgerbröd: "Bakery", grahamsmjöl: "Bakery", vetemjöl: "Bakery", champagne: "Other", mjölk: "Dairy" };
   for (const [name, aisle] of Object.entries(foods)) for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);

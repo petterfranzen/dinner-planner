@@ -383,10 +383,25 @@ test("the offer to cook less leaves a number changed by someone else meanwhile",
   expect(servingsOn(server, 3)).toBe(6);
 });
 
+test("the offer to cook less is taken back when the leftovers have been planned again", async ({ page, server }) => {
+  server.week = doubled();
+  await page.goto("/");
+  await page.getByRole("button", { name: /Friday: Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByRole("button", { name: "Cook for 2" })).toBeVisible();
+  server.week = [on(3, 2, 4), on(5, null, null, "Leftovers: Linssoppa")];
+  await page.getByRole("button", { name: "Cook for 2" }).click();
+  await expect(page.locator(".toast")).toHaveText("Leftovers of Linssoppa have been planned again, so Thursday is still for 4.");
+  expect(servingsOn(server, 3)).toBe(4);
+  // And the week shows them.
+  await expect(page.getByRole("button", { name: /Saturday: Linssoppa/ }).first()).toBeVisible();
+});
+
 for (const [why, week] of Object.entries({
   "more leftovers of it are planned": [on(2, 2, 4), on(4, null, null, "Leftovers: Linssoppa"), on(5, null, null, "Leftovers: Linssoppa")],
   "it was cooked yesterday": [on(1, 2, 4), on(4, null, null, "Leftovers: Linssoppa")],
   "it has its usual number": [on(3, 2), on(4, null, null, "Leftovers: Linssoppa")],
+  "its usual number was set by hand": [on(3, 2, 2), on(4, null, null, "Leftovers: Linssoppa")],
   "the number is odd": [on(3, 2, 5), on(4, null, null, "Leftovers: Linssoppa")],
 }))
   test(`no offer to cook less when ${why}`, async ({ page, server }) => {

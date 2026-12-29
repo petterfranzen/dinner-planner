@@ -513,3 +513,15 @@ test("deleting a recipe nobody planned, or when the days can't be fetched, says 
   await expect(sheet).toContainText("Couldn’t check which coming days it is planned for.");
   await expect(sheet.locator(".danger-btn")).toBeEnabled();
 });
+
+test("a recipe can be deleted when the days it is planned for never come", async ({ page, server }) => {
+  await page.route("**/api/meal-plan/planned/*", () => {});
+  await page.goto("/recipes/2");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Delete recipe" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator(".danger-btn")).toBeDisabled();
+  await expect(sheet).toContainText("Couldn’t check which coming days it is planned for.", { timeout: 8000 });
+  await sheet.locator(".danger-btn").click();
+  await expect.poll(() => server.recipes.some((r) => r.id === 2)).toBe(false);
+});

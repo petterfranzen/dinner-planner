@@ -215,6 +215,7 @@ export const sv: Texts = {
     stillFor: (title, servings, day) => `${title} på ${day} är fortfarande för ${servings}.`,
     cookFor: (servings) => `Laga för ${servings}`,
     cooksFor: (servings, day) => `På ${day} lagas det för ${servings}.`,
+    staysFor: (title, servings, day) => `Rester av ${title} har planerats igen, så på ${day} lagas det fortfarande för ${servings}.`,
     freeWithLeftovers: (days) => `Nu är det ledigt på ${lista(days)} igen: resterna togs också bort.`,
   },
   pick: {
