@@ -2,6 +2,7 @@ import { api } from "../api/client";
 import { texts } from "../i18n";
 import { AISLES, amountOf, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
+import { isSameThing } from "../lib/sameWords";
 import { read, useStored, write } from "../lib/store";
 import { isTicked, loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
 import { toast } from "../ui/toast";
@@ -14,6 +15,8 @@ export type ShopRow = Row & { own?: OwnItem };
 
 /** Counts marks set here, so that an answer asked for before one doesn't take it back on screen. */
 let marked = 0;
+/** Marks on their way to the server, whose answers don't have them yet. */
+let marking = 0;
 
 /** The list, what is at home, and what is ticked. The list itself comes also when the ticks don't. */
 export async function loadShopping(week: string): Promise<void> {
@@ -21,16 +24,18 @@ export async function loadShopping(week: string): Promise<void> {
   const before = marked;
   const [{ items }, { names }] = await Promise.all([api.getShoppingList(week), api.getPantry(), ticks]);
   write(`list:${week}`, items);
-  if (before === marked) write("pantry", names);
+  if (before === marked && marking === 0) write("pantry", names);
 }
 
 const asKey = (name: string) => name.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
 const keyOf = (row: Row) => asKey(row.key);
 
 function ownRow(own: OwnItem): ShopRow {
-  const { quantity, unit, name } = parseLine(own.text);
+  const { rawText, quantity, most, unit, name } = parseLine(own.text);
+  // "2-3 dl" is shown as it was written.
+  const amount = (most !== undefined && rawText.slice(0, -name.length).trim()) || formatAmount(quantity, unit);
   const [row] = toRows([{ name, quantity, unit, category: guessAisle(name) }]);
-  return { ...(row ?? { name, aisle: "Other" as const, parts: [], also: [] }), key: `own ${own.id}`, amount: formatAmount(quantity, unit), own };
+  return { ...(row ?? { name, aisle: "Other" as const, parts: [], also: [] }), key: `own ${own.id}`, amount, own };
 }
 
 export function useShopping(week: string) {
@@ -69,8 +74,13 @@ export function addItem(week: string, line: string): void {
   const text = line.trim();
   if (!text) return;
   // Written again: it is needed again, not twice.
-  const same = ownItems(week).find((item) => item.text === text);
-  if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text, ticked: false, at: Date.now() });
+  const wanted = parseLine(text);
+  const alike = ownItems(week).filter((item) => {
+    const { quantity, most, unit, name } = parseLine(item.text);
+    return quantity === wanted.quantity && most === wanted.most && unit === wanted.unit && isSameThing(name, wanted.name);
+  });
+  const same = alike.find((item) => !item.ticked) ?? alike[0];
+  if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text: same?.text ?? text, ticked: false, at: Date.now() });
 }
 
 export const removeItem = (week: string, own: OwnItem) => tapped(week, { type: "removeItem", id: own.id, at: Date.now() });
@@ -83,6 +93,7 @@ export async function toggleHome(name: string): Promise<void> {
   const have = marks.length === 0;
   const changed = have ? [stem(name)] : marks;
   marked++;
+  marking++;
   write("pantry", have ? [...pantry, ...changed] : pantry.filter((mark) => !marks.includes(mark)));
   try {
     for (const mark of changed) await api.setPantry(mark, have);
@@ -90,6 +101,7 @@ export async function toggleHome(name: string): Promise<void> {
     write("pantry", pantry);
     toast(texts().common.notSaved);
   } finally {
+    marking--;
     marked++;
   }
 }

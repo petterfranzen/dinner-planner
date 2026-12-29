@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 /** Draws a part of a text in another way, such as in handwriting. */
 type More = (text: string) => ReactNode;
 
+const list = (words: string[]) => new Intl.ListFormat("en-GB").format(words);
 const people = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const recipesAndPhotos = (recipes: number, photos: number) => [recipes > 0 && people(recipes, "recipe", "recipes"), photos > 0 && people(photos, "photo", "photos")].filter(Boolean).join(" and ");
 
@@ -201,6 +202,8 @@ export const en = {
     isOn: (title: string, day: string) => `${title} is on for ${day}.`,
     isOff: (title: string) => `${title} is off.`,
     someoneElse: "Someone else changed that day just now. Here is how it is.",
+    savedSome: (saved: string[], missed: string[], why: "changed" | "gone" | "lost" | null) =>
+      `Saved for ${list(saved)}. Not for ${list(missed)}${why ? { changed: ": someone else changed that", gone: ": the recipe has been deleted", lost: ": check the connection and try again" }[why] : ""}.`,
     leftovers: "Leftovers",
     out: "Eating out",
     meals: { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" },
@@ -215,6 +218,7 @@ export const en = {
     doubled: (servings: number, day: string, next: string) => `Cooking for ${servings} on ${day}. ${next} has leftovers.`,
     takeOff: "Take it off the week",
     freeAgain: (day: string) => `${day} is free again.`,
+    freeWithLeftovers: (days: string[]) => `${list(days)} are free again: the leftovers went too.`,
   },
   pick: {
     label: (day: string) => `Dinner on ${day}`,

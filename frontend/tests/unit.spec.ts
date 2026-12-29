@@ -245,6 +245,7 @@ test("search takes the way people write: filler words, no accents, a slip of the
     ["Curry", ["chickpeas", "coconut milk", "olivolja"]],
     ["Pannkakor med sylt", ["mjölk", "ägg", "lingonsylt"]],
     ["Ale pie", ["öl", "beef"]],
+    ["Mjölkgröt", ["risgryn"]],
   ];
   const recipes = dishes.map(([title], i) => ({ id: i + 1, title, servings: 4 }) as Recipe);
   const details = Object.fromEntries(dishes.map(([title, names], i) => [i + 1, { id: i + 1, title, servings: 4, ingredients: names.map((name) => ({ name })) } as RecipeWithIngredients]));

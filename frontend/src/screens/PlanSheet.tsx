@@ -38,7 +38,7 @@ export function PlanSheet({ week, days, from, onClose }: Props) {
   async function take() {
     setSaving(true);
     const picked = taking.map((d): [number, Slot] => [d.day, { recipeId: chosen[d.day].recipe.id, servingsOverride: null, note: null }]);
-    await setDinners(week, picked, t.ideas.planned(picked.length));
+    await setDinners(week, picked, t.ideas.planned(picked.length), true);
     onClose();
   }
 

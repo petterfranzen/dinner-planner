@@ -260,3 +260,96 @@ test("a wait that is dropped does not keep Try again hidden here", async ({ page
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test("a row just ticked stays under the finger until the person pauses", async ({ page, server }) => {
+  await page.goto("/shopping");
+  const rows = page.locator(".aisles").getByRole("checkbox");
+  await expect(rows.nth(2)).toBeVisible();
+  // The names of the dishes come with the week, which can be here after the list.
+  await expect(rows.nth(0).locator("small")).toBeVisible();
+  await expect(rows.nth(1).locator("small")).toBeVisible();
+  const [first, second] = [await rows.nth(0).textContent(), await rows.nth(1).textContent()];
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const at = (await rows.nth(1).boundingBox())!;
+  await rows.nth(0).click();
+  await expect(rows.nth(0)).toBeChecked();
+  expect(await rows.nth(0).textContent()).toBe(first);
+  expect(await rows.nth(1).boundingBox()).toEqual(at);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(rows.nth(1)).toBeChecked();
+  await expect(basket(page)).toHaveCount(0);
+  await page.clock.runFor(1600);
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(2);
+  await expect(page.locator(".aisles")).not.toContainText(second!);
+  expect(server.shop.ticks).toHaveLength(2);
+
+  // Out of the basket the same way.
+  await basket(page).getByRole("checkbox").first().click();
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(2);
+  await page.clock.runFor(1600);
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(1);
+});
+
+test("the same thing written twice is one row, and only when it surely is the same", async ({ page, server }) => {
+  await page.goto("/shopping");
+  const add = async (text: string) => {
+    await page.getByLabel("Add something else").fill(text);
+    await page.keyboard.press("Enter");
+  };
+  for (const text of ["kaffe", "Kaffe", "coffee", "2 bananer", "2 banan", "2 bananas", "2 morötter", "2-3 morötter", "2 – 3 carrots"]) await add(text);
+  await expect.poll(() => server.shop.items.map((item) => item.text)).toEqual(["kaffe", "2 bananer", "2 morötter", "2-3 morötter"]);
+  await expect(page.getByRole("checkbox", { name: /^Morötter\s*2-3$/ })).toBeVisible();
+  for (const text of ["green", "greens", "bitter", "bitters", "glas", "glass", "mjölk", "mjölk, laktosfri", "2 l mjölk"]) await add(text);
+  await expect.poll(() => server.shop.items.length).toBe(13);
+  // Needed again after it was bought.
+  await page.getByRole("checkbox", { name: /^Kaffe/ }).click();
+  await expect.poll(() => server.shop.items[0].ticked).toBe(true);
+  await add("COFFEE");
+  await expect.poll(() => server.shop.items[0]).toMatchObject({ text: "kaffe", ticked: false });
+  expect(server.shop.items).toHaveLength(13);
+});
+
+for (const touched of [false, true])
+  test(`${touched ? "the row last touched" : "the topmost row on screen"} stays where it is when someone else plans more`, async ({ page, server }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.goto("/shopping");
+    const lentils = page.getByRole("checkbox", { name: /^Röda linser/ });
+    await expect(lentils.locator("small")).toBeVisible();
+    await lentils.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 330));
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    const top = await page.evaluate(() => [...document.querySelectorAll(".items li")].findIndex((row) => row.getBoundingClientRect().bottom > 0));
+    const name = await page.locator(".items li .item-name > span").nth(top).textContent();
+    const row = touched ? lentils : page.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+    if (touched) await lentils.dispatchEvent("pointerdown");
+    const at = (await row.boundingBox())!.y;
+    const scrolled = await page.evaluate(() => scrollY);
+
+    // Some of it lands above what is on screen, and some of it on screen.
+    const more = { avokado: "Produce", blomkål: "Produce", broccoli: "Produce", ärtsoppa: "Pantry", bulgur: "Pantry" } as const;
+    server.recipes[2].ingredients.push(...Object.entries(more).map(([name, category], i) => ({ ...server.recipes[2].ingredients[0], id: 900 + i, name, category })));
+    server.week.push({ ...server.week[0], id: 77, day_of_week: 6, recipe_id: 3 });
+    await page.clock.runFor(21_000);
+    await expect(page.getByRole("checkbox", { name: /^Bulgur/ })).toHaveCount(1);
+    expect(Math.abs((await row.boundingBox())!.y - at)).toBeLessThan(2);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(scrolled + 100);
+  });
+
+test("a mark still on its way isn't taken back by the next look at the list", async ({ page }) => {
+  await page.goto("/shopping");
+  await page.getByRole("button", { name: "Check the kitchen" }).click();
+  let arrive = () => {};
+  await page.route("**/api/shopping-list/pantry", async (route) => {
+    if (route.request().method() === "PUT") await new Promise<void>((done) => (arrive = done));
+    await route.fallback();
+  });
+  const mark = page.getByRole("checkbox", { name: /^Citron/ });
+  await mark.click();
+  const looked = page.waitForResponse((r) => r.url().endsWith("/pantry") && r.request().method() === "GET");
+  await page.clock.runFor(21_000);
+  await looked;
+  await page.waitForTimeout(200);
+  await expect(mark).toBeChecked();
+  arrive();
+  await page.clock.runFor(21_000);
+  await expect(mark).toBeChecked();
+});

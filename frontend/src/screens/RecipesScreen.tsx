@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bench, Loose } from "../plate/Loose";
 import { useTexts } from "../i18n";
 import { useKitchen } from "../kitchen/useKitchen";
@@ -17,8 +17,10 @@ export function RecipesScreen() {
   const t = useTexts();
   const kitchen = useKitchen();
   const { recipes, details, pantry, lastCooked, minutes, dish } = kitchen;
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  // Kept with this place in the history, so that it is there again after Back from a recipe.
+  const [query, setQuery] = useState<string>(() => history.state?.query ?? "");
+  const [filter, setFilter] = useState<Filter>(() => history.state?.filter ?? "all");
+  useEffect(() => history.replaceState({ ...history.state, query, filter }, ""), [query, filter]);
 
   const listed = query.trim()
     ? findRecipes(query, recipes ?? [], details)
