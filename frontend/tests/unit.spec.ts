@@ -20,7 +20,7 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
 });
 
 test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
-  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
+  const foods = { lasagneplattor: "Pantry", "lasagne sheets": "Pantry", gochujang: "Pantry", ale: "Pantry", öl: "Pantry", folköl: "Pantry", cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);

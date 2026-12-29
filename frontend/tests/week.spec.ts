@@ -345,3 +345,55 @@ test("a made-up number of people in the address is not used", async ({ page }) =
     await expect(page.locator(".stepper")).not.toContainText(people);
   }
 });
+
+const on = (day: number, recipe: number | null, servings: number | null = null, note: string | null = null) => ({ day_of_week: day, meal_type: "dinner", recipe_id: recipe, servings_override: servings, note });
+const doubled = () => [on(3, 2, 4), on(4, null, null, "Leftovers: Linssoppa")];
+const servingsOn = (server: { week: { day_of_week: number; servings_override: number | null }[] }, day: number) => server.week.find((e) => e.day_of_week === day)?.servings_override;
+
+for (const how of ["cleared", "replaced"])
+  test(`a dinner cooked double can go back when its leftovers day is ${how}, with one undo for all of it`, async ({ page, server }) => {
+    // Straight from the server, as when the other one in the household planned it.
+    server.week = doubled();
+    await page.goto("/");
+    await page.getByRole("button", { name: /Friday: Linssoppa/ }).first().click();
+    if (how === "cleared") await page.getByRole("button", { name: "Take it off the week" }).click();
+    else {
+      await page.getByRole("button", { name: "Choose something else" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /Pannkakor/ }).click();
+    }
+    await expect(page.locator(".toast")).toContainText("Linssoppa on Thursday is still for 4.");
+    // Only offered: someone may have set it by hand.
+    expect(servingsOn(server, 3)).toBe(4);
+    await page.getByRole("button", { name: "Cook for 2" }).click();
+    await expect(page.getByText("Cooking for 2 on Thursday.")).toBeVisible();
+    expect(servingsOn(server, 3)).toBe(null);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => server.week.map((e) => [e.day_of_week, e.recipe_id, e.servings_override, e.note]).sort()).toEqual([[3, 2, 4, null], [4, null, null, "Leftovers: Linssoppa"]]);
+  });
+
+test("the offer to cook less leaves a number changed by someone else meanwhile", async ({ page, server }) => {
+  server.week = doubled();
+  await page.goto("/");
+  await page.getByRole("button", { name: /Friday: Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByRole("button", { name: "Cook for 2" })).toBeVisible();
+  server.week = [on(3, 2, 6)];
+  await page.getByRole("button", { name: "Cook for 2" }).click();
+  await expect(page.getByText(/^Someone else/)).toBeVisible();
+  expect(servingsOn(server, 3)).toBe(6);
+});
+
+for (const [why, week] of Object.entries({
+  "more leftovers of it are planned": [on(2, 2, 4), on(4, null, null, "Leftovers: Linssoppa"), on(5, null, null, "Leftovers: Linssoppa")],
+  "it was cooked yesterday": [on(1, 2, 4), on(4, null, null, "Leftovers: Linssoppa")],
+  "it has its usual number": [on(3, 2), on(4, null, null, "Leftovers: Linssoppa")],
+  "the number is odd": [on(3, 2, 5), on(4, null, null, "Leftovers: Linssoppa")],
+}))
+  test(`no offer to cook less when ${why}`, async ({ page, server }) => {
+    server.week = week;
+    await page.goto("/");
+    await page.getByRole("button", { name: /Friday: Linssoppa/ }).first().click();
+    await page.getByRole("button", { name: "Take it off the week" }).click();
+    await expect(page.getByText("Friday is free again.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Cook for/ })).toHaveCount(0);
+  });

@@ -38,7 +38,9 @@ English; see [Swedish and English](#swedish-and-english).
 2. **The week** — tonight's dinner first, then the rest of the week: a recipe
    (with servings for that day), leftovers, a meal out or a note. Dinners move
    and swap by dragging or from the day's own menu. "Give me ideas" fills free
-   days from your own recipes. With social login on, each user's plan
+   days from your own recipes. When the last leftovers of a dinner are gone and
+   it is still planned for twice as many, the app offers to halve it, never by
+   itself: a number set by hand looks the same. With social login on, each user's plan
    is their own — see [Per-user data](#per-user-data).
 3. **Shopping list** — aggregates every ingredient from the week's planned
    recipes into one list, grouped into rough categories (Produce, Dairy,

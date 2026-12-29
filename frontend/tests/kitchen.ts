@@ -125,6 +125,12 @@ export async function serve(page: Page): Promise<Server> {
       server.week.push(entry);
       return route.fulfill({ json: full(week)(entry) });
     }
+    const planned = path.match(/^\/api\/meal-plan\/planned\/(\d+)$/);
+    if (planned) {
+      const at = (day: number) => new Date(Date.parse(WEEK) + day * 86_400_000).toISOString().slice(0, 10);
+      const meals = server.week.filter((e) => e.recipe_id === Number(planned[1])).map((e) => ({ date: at(e.day_of_week), mealType: e.meal_type }));
+      return route.fulfill({ json: { meals: meals.filter((m) => m.date >= url.searchParams.get("from")!).sort((a, b) => a.date.localeCompare(b.date)) } });
+    }
     if (path === "/api/meal-plan") {
       const week = url.searchParams.get("week")!;
       return route.fulfill({ json: { weekStartDate: week, entries: week === WEEK ? server.week.map(full(week)) : [] } });

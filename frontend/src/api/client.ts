@@ -130,6 +130,9 @@ export const api = {
 
   getMealPlan: (week: string) =>
     request<{ weekStartDate: string; entries: MealPlanEntry[] }>(`/meal-plan?week=${week}`),
+  /** The meals from a day on that a recipe is planned for. */
+  plannedFor: (recipeId: number, from: string) =>
+    request<{ meals: { date: string; mealType: MealType }[] }>(`/meal-plan/planned/${recipeId}?from=${from}`),
   setMealPlanSlot: (
     week: string,
     day: number,

@@ -2,14 +2,20 @@ import { useEffect, useSyncExternalStore } from "react";
 
 interface Toast {
   text: string;
-  action?: { label: string; run: () => void };
+  action?: Action;
+  /** Something that goes well with what was just done. */
+  offer?: Action;
+}
+interface Action {
+  label: string;
+  run: () => void;
 }
 
 let current: Toast | null = null;
 const listeners = new Set<() => void>();
 
-export function toast(text: string, action?: Toast["action"]): void {
-  current = { text, action };
+export function toast(text: string, action?: Action, offer?: Action): void {
+  current = { text, action, offer };
   listeners.forEach((listener) => listener());
 }
 const clear = () => {
@@ -37,7 +43,7 @@ export function Toaster({ inSheet = false }: { inSheet?: boolean }) {
   const shown = useSyncExternalStore(subscribe, () => current);
   useEffect(() => {
     if (!shown || inSheet) return;
-    const timer = setTimeout(clear, shown.action || shown.text.length > 80 ? 9000 : 5000);
+    const timer = setTimeout(clear, shown.offer ? 15_000 : shown.action || shown.text.length > 80 ? 9000 : 5000);
     return () => clearTimeout(timer);
   }, [shown, inSheet]);
   return (
@@ -45,16 +51,19 @@ export function Toaster({ inSheet = false }: { inSheet?: boolean }) {
       {shown && covered === inSheet && (
         <div className="toast">
           <span>{shown.text}</span>
-          {shown.action && (
-            <button
-              onClick={() => {
-                const { run } = shown.action!;
-                clear();
-                run();
-              }}
-            >
-              {shown.action.label}
-            </button>
+          {[shown.offer, shown.action].map(
+            (action) =>
+              action && (
+                <button
+                  key={action.label}
+                  onClick={() => {
+                    clear();
+                    action.run();
+                  }}
+                >
+                  {action.label}
+                </button>
+              ),
           )}
         </div>
       )}

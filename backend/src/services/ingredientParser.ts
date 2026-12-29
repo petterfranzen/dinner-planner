@@ -137,7 +137,7 @@ const CATEGORY_KEYWORDS: [string, (string | RegExp)[]][] = [
   ["Frozen", [FROZEN]],
   ["Bakery", ["korvbröd", "hamburgerbröd", "burger bun", "potatismjöl", "potato flour"]],
   ["Meat & Fish", ["korv", "sausage"]],
-  ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", DRIED_HERB]],
+  ["Pantry", ["ravioli", "tortellini", "buljong", "bouillon", /\b(?:stock|broth)\b/, "prawn cracker", "räkchips", /lasagn[ea](?!färs)|gochujang|\bales?\b|\bbeers?\b(?![\s-]*batter)|(?:^|[\s-])(?:folk|lätt|stark)?öl(?![a-zåäö])/, DRIED_HERB]],
   ["Other", ["disksvamp"]],
   ["Meat & Fish", [/\bcod\b/, "ansjovis", "anchov", /sprats?\b/]],
   // The spice rack and the jars, not the vegetables or the bread.

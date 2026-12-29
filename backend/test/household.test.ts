@@ -709,6 +709,8 @@ describe("reaching into another household", () => {
       expect((await who.fetch(SLOT, put({ recipeId: ids.recipe }))).status).toBe(400);
       await nothing(SLOT, put({ note: "mine", version: null }))(who, ids);
     },
+    "GET /api/meal-plan/planned/:recipeId": async (who, ids) =>
+      expect(await who.json(`/api/meal-plan/planned/${ids.recipe}?from=2020-01-01`)).toEqual({ meals: [] }),
     "POST /api/meal-plan/move": nothing(
       "/api/meal-plan/move",
       post({ week: WEEK, fromDay: 1, fromMealType: "dinner", toDay: 2, toMealType: "dinner" }),
