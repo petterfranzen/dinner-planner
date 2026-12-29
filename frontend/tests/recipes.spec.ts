@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { expect, expectNoSidewaysScroll, expectThumbSized, photoAt, SIZES, SOUP, test } from "./kitchen";
+import { expect, expectNoSidewaysScroll, expectThumbSized, memberOf, photoAt, SIZES, SOUP, test } from "./kitchen";
 
 const TEXT = "Linsgryta\nIngredienser\nGryta\n3 dl linser\nsalt\nGör så här\nKoka linserna.";
 const DRAFT = {
@@ -482,3 +482,46 @@ for (const readable of [false, true])
     await page.getByRole("button", { name: "Save recipe" }).click();
     await expect.poll(() => server.writes.filter((w) => w.method === "PUT").length).toBe(1);
   });
+
+test("deleting a recipe first names the coming days that lose it, and who else does", async ({ page, server }) => {
+  server.household = { ...server.household, members: [...server.household.members, memberOf("Alex Prov", "github")] };
+  const planned = (day_of_week: number, meal_type: string) => ({ day_of_week, meal_type, recipe_id: 2, servings_override: null, note: null });
+  // Today is Wednesday: Monday has been.
+  server.week = [planned(0, "dinner"), planned(2, "dinner"), planned(5, "lunch")];
+  await page.goto("/recipes/2");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Delete recipe" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("listitem")).toHaveText(["Wednesday 4 November", "Saturday 7 November (lunch)"]);
+  await expect(sheet).toContainText("It disappears for Alex Prov too.");
+});
+
+test("deleting a recipe nobody planned, or when the days can't be fetched, says so", async ({ page, server }) => {
+  server.week = [];
+  await page.goto("/recipes/2");
+  const ask = async () => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "Delete recipe" }).click();
+  };
+  await ask();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("It isn’t planned for any coming day.");
+  await expect(sheet).not.toContainText("It disappears for");
+  await sheet.getByRole("button", { name: "Keep it" }).click();
+  server.answers["GET /api/meal-plan/planned/2"] = { status: 500, json: { error: "no" } };
+  await ask();
+  await expect(sheet).toContainText("Couldn’t check which coming days it is planned for.");
+  await expect(sheet.locator(".danger-btn")).toBeEnabled();
+});
+
+test("a recipe can be deleted when the days it is planned for never come", async ({ page, server }) => {
+  await page.route("**/api/meal-plan/planned/*", () => {});
+  await page.goto("/recipes/2");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Delete recipe" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator(".danger-btn")).toBeDisabled();
+  await expect(sheet).toContainText("Couldn’t check which coming days it is planned for.", { timeout: 8000 });
+  await sheet.locator(".danger-btn").click();
+  await expect.poll(() => server.recipes.some((r) => r.id === 2)).toBe(false);
+});

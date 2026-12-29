@@ -26,6 +26,9 @@ const ENTRY_COLUMNS = `mpe.id, mpe.week_start_date, mpe.day_of_week, mpe.meal_ty
 const ENTRY_BYTES = `COALESCE(SUM(${sentBytes("mpe.note", NOTE_MAX)}
             + ${sentBytes("r.title", RECIPE_LIMITS.titleMax)} + ${ROW_BYTES}), 0) AS bytes`;
 
+/** More days than anyone reads through before deleting a recipe. */
+const MOST_PLANNED = 100;
+
 // The same statements for the household and for a user; the user's id, when
 // there is one, is always the last positional parameter. An entry only shows a
 // recipe that has the same owner.
@@ -45,6 +48,8 @@ const HOUSEHOLD = {
   stored: `SELECT recipe_id, servings_override, note FROM meal_plan_entry WHERE ${SLOT}`,
   remove: `DELETE FROM meal_plan_entry WHERE ${SLOT}`,
   andOwner: "",
+  planned: `SELECT date(week_start_date, '+' || day_of_week || ' days') AS date, meal_type AS mealType
+            FROM meal_plan_entry WHERE recipe_id = ? AND date >= ? ORDER BY date, meal_type LIMIT ${MOST_PLANNED}`,
 };
 const USER: typeof HOUSEHOLD = {
   entries: `SELECT ${ENTRY_COLUMNS}
@@ -62,6 +67,8 @@ const USER: typeof HOUSEHOLD = {
   stored: `SELECT recipe_id, servings_override, note FROM user_meal_plan_entry WHERE ${SLOT} AND user_id = ?`,
   remove: `DELETE FROM user_meal_plan_entry WHERE ${SLOT} AND user_id = ?`,
   andOwner: " AND mpe.user_id = ?",
+  planned: `SELECT date(week_start_date, '+' || day_of_week || ' days') AS date, meal_type AS mealType
+            FROM user_meal_plan_entry WHERE recipe_id = ? AND date >= ? AND user_id = ? ORDER BY date, meal_type LIMIT ${MOST_PLANNED}`,
 };
 
 const scope = (owner: number | null) =>
@@ -111,6 +118,15 @@ mealPlanRouter.get("/", roomForWeek, (req, res) => {
   const { sql, who } = scope(ownerId(req));
   const entries = db.prepare(`${sql.entries}week_start_date = ?${sql.andOwner}`).all(week, ...who) as MealPlanEntryRow[];
   res.json({ weekStartDate: week, entries: entries.map(withVersion) });
+});
+
+// GET /api/meal-plan/planned/12?from=YYYY-MM-DD
+// The meals from that day on that lose their dish if the recipe is deleted.
+mealPlanRouter.get("/planned/:recipeId", (req, res) => {
+  const from = req.query.from;
+  if (typeof from !== "string" || !mondayOrNull(from)) return res.status(400).json({ error: "from must be a date (YYYY-MM-DD)" });
+  const { sql, who } = scope(ownerId(req));
+  res.json({ meals: db.prepare(sql.planned).all(Number(req.params.recipeId), from, ...who) });
 });
 
 interface SlotParams {

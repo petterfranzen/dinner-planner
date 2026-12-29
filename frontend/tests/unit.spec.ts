@@ -20,11 +20,24 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
 });
 
 test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
-  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
+  const foods = { lasagneplattor: "Pantry", "lasagne sheets": "Pantry", gochujang: "Pantry", ale: "Pantry", öl: "Pantry", folköl: "Pantry", cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);
     expect(toRows([{ name, category: "Other", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
+  }
+});
+
+test("lasagne sheets and beer are in the pantry, but not what is cooked with them", () => {
+  const foods = {
+    "ost till lasagne": "Dairy", "riven ost till lasagne": "Dairy", "färs till lasagne": "Meat & Fish", lasagnefärs: "Meat & Fish", "mince for lasagne": "Meat & Fish", "cheese for the lasagne": "Dairy",
+    "beer can chicken": "Meat & Fish", "kyckling i öl": "Meat & Fish", "chicken in beer": "Meat & Fish", "ale-battered cod": "Meat & Fish", "beer-battered cod": "Meat & Fish", "kyckling med gochujang": "Meat & Fish", "gochujang chicken": "Meat & Fish",
+    "färska lasagneplattor": "Pantry", "lasagneplattor, färska": "Pantry", lasagne: "Pantry", "dried lasagna noodles": "Pantry", "gochujang paste": "Pantry", "mörkt öl": "Pantry", "öl till grytan": "Pantry", "öl (ljust)": "Pantry", "brown ale": "Pantry", "beer for the batter": "Pantry", "ale or stout": "Pantry", "ginger beer": "Pantry",
+    mjölk: "Dairy", vitlök: "Produce", ölkorv: "Meat & Fish",
+  };
+  for (const [name, aisle] of Object.entries(foods)) {
+    for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+    expect(toRows([{ name, category: aisle, quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
   }
 });
 

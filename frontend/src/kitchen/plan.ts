@@ -1,5 +1,5 @@
 import { api, isConflict, isGone, type Version } from "../api/client";
-import { addDays, dayName } from "../dateUtils";
+import { addDays, currentWeekStart, dayName, todayIndex } from "../dateUtils";
 import { currentLang, texts, type Lang } from "../i18n";
 import { currentTurn } from "../lib/session";
 import { read, useStored, write } from "../lib/store";
@@ -127,14 +127,73 @@ const failed = (week: string, error: unknown) => {
   relook(week, error);
 };
 
+/** Whether a later dinner is leftovers of this one, or may be. */
+const hasLeftovers = (entries: MealPlanEntry[], cooked: MealPlanEntry) =>
+  entries.some((e) => {
+    const dinner = dinnerOf(e);
+    return e.meal_type === "dinner" && dinner.kind === "leftovers" && e.day_of_week > cooked.day_of_week && (dinner.detail === null || dinner.detail === cooked.recipe_title);
+  });
+
+/**
+ * A dinner still cooked for twice as many when the last day of its leftovers is gone. Whether the
+ * app doubled it or someone set the number for guests isn't stored, so it is only ever offered.
+ */
+function stillDoubled(week: string, before: (MealPlanEntry | undefined)[]): { entry: MealPlanEntry; half: number } | null {
+  const now = read(keyOf(week), NOTHING).filter((e) => e.meal_type === "dinner");
+  const today = addDays(currentWeekStart(), todayIndex());
+  for (const was of before) {
+    const ate = dinnerOf(was);
+    if (!was || ate.kind !== "leftovers" || !ate.detail) continue;
+    const entry = now
+      .filter((e) => e.day_of_week < was.day_of_week && e.recipe_id !== null && e.recipe_title === ate.detail)
+      .sort((a, b) => b.day_of_week - a.day_of_week)[0];
+    // What was cooked yesterday can't be made smaller.
+    if (!entry || addDays(week, entry.day_of_week) < today || hasLeftovers(now, entry)) continue;
+    if (entry.servings_override === entry.recipe_servings) continue;
+    const half = (entry.servings_override ?? 0) / 2;
+    if (half >= 1 && Number.isInteger(half)) return { entry, half };
+  }
+  return null;
+}
+
+/** Says what was changed, with an undo for it, and offers to halve a dinner that no longer needs to be double. */
+function sayChanged(week: string, said: string, before: (MealPlanEntry | undefined)[], undo: () => Promise<unknown>): void {
+  const words = texts();
+  const undoing = (run: () => Promise<unknown>) => ({ label: words.common.undo, run: () => void inTurn(run).catch((error) => failed(week, error)) });
+  const doubled = stillDoubled(week, before);
+  if (!doubled) return toast(said, undoing(undo));
+  const { entry, half } = doubled;
+  const day = entry.day_of_week;
+  const cooksOn = dayName(addDays(week, day));
+  const halve = async () => {
+    // The other one in the household may have planned the leftovers again while this was offered.
+    const now = await fetchWeek(week, () => true);
+    const still = stillDoubled(week, before);
+    if (still?.half !== half || versionOf(still.entry) !== versionOf(entry)) {
+      const cooked = entryOn(now, day);
+      const eatenAgain = cooked && versionOf(cooked) === versionOf(entry) && hasLeftovers(now, cooked);
+      return toast(eatenAgain ? words.day.staysFor(entry.recipe_title!, entry.servings_override!, cooksOn) : words.week.someoneElse);
+    }
+    const saved = await put(week, day, { ...slotOf(entry)!, servingsOverride: half === entry.recipe_servings ? null : half }, versionOf(entry));
+    const both = async () => {
+      await undo();
+      await put(week, day, slotOf(entry), saved);
+    };
+    toast(words.day.cooksFor(half, cooksOn), undoing(both));
+  };
+  toast(`${said} ${words.day.stillFor(entry.recipe_title!, entry.servings_override!, cooksOn)}`, undoing(undo), {
+    label: words.day.cookFor(half),
+    run: () => void inTurn(halve).catch((error) => failed(week, error)),
+  });
+}
+
 /** Changes one day, with an undo that puts back exactly what was there. */
 export const setDinner = (week: string, day: number, slot: Slot | null, said?: string, meal: MealType = "dinner"): Promise<boolean> =>
   inTurn(async () => {
     const before = showing(week, day, meal);
     try {
       const saved = await put(week, day, slot, versionOf(before), meal);
-      const undo = () => inTurn(() => put(week, day, slotOf(before), saved, meal));
-      if (said) toast(said, { label: texts().common.undo, run: () => void undo().catch((error) => failed(week, error)) });
+      if (said) sayChanged(week, said, meal === "dinner" ? [before] : [], () => put(week, day, slotOf(before), saved, meal));
       return true;
     } catch (error) {
       failed(week, error);
@@ -151,10 +210,12 @@ export const setDinners = (week: string, wanted: [day: number, slot: Slot | null
   inTurn(async () => {
     const back: [day: number, slot: Slot | null, seen: Version][] = [];
     const errors: unknown[] = [];
+    const were: (MealPlanEntry | undefined)[] = [];
     for (const [day, slot] of wanted) {
       const before = showing(week, day);
       try {
         back.push([day, slotOf(before), await put(week, day, slot, versionOf(before))]);
+        were.push(before);
       } catch (error) {
         errors.push(error);
         // Without a connection the next one won't get through either.
@@ -172,7 +233,7 @@ export const setDinners = (week: string, wanted: [day: number, slot: Slot | null
     const undo = async () => {
       for (const [day, slot, seen] of back) await put(week, day, slot, seen);
     };
-    toast(said, { label: texts().common.undo, run: () => void inTurn(undo).catch((error) => failed(week, error)) });
+    sayChanged(week, said, were, undo);
   });
 
 interface Side {

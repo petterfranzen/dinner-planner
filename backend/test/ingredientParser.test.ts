@@ -94,6 +94,10 @@ describe("categorize", () => {
     expect(categorize("tortillas")).toBe("Pantry");
     expect(categorize("tortillabröd")).toBe("Pantry");
     expect(categorize("makaroner")).toBe("Pantry");
+    for (const name of ["lasagneplattor", "lasagne sheets", "gochujang", "ale", "brown ale", "öl", "mörkt öl", "folköl"]) expect(categorize(name)).toBe("Pantry");
+    for (const name of ["färs till lasagne", "kyckling i öl", "beer can chicken"]) expect(categorize(name)).toBe("Meat & Fish");
+    expect(categorize("riven ost till lasagne")).toBe("Dairy");
+    for (const name of ["kale", "mjöl", "vitlök", "lök"]) expect(categorize(name)).not.toBe("Pantry");
   });
 
   test("goes by what the food is, not by what is in it", () => {
