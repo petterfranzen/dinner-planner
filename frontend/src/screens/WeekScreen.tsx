@@ -285,7 +285,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
             <>
               {dinner.kind === "recipe" && (
                 <>
-                  <Link className="btn" to={noSteps ? `/recipes/${dinner.id}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
+                  <Link className="btn" to={noSteps ? `/recipes/${dinner.id}?for=${dinner.servings}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
                     {noSteps ? t.week.see : t.week.cook}
                   </Link>
                   <Stepper value={dinner.servings} onChange={onServings} />
@@ -302,7 +302,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
       </div>
       <div className="tonight-art">
         {dinner.kind === "recipe" ? (
-          <Link to={`/recipes/${dinner.id}`} aria-label={t.week.recipe(view.title)}>
+          <Link to={`/recipes/${dinner.id}?for=${dinner.servings}`} aria-label={t.week.recipe(view.title)}>
             {artOf(view)}
           </Link>
         ) : empty && dish ? (

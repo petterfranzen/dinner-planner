@@ -52,7 +52,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
 
       {dinner.kind === "recipe" && (
         <div className="sheet-row">
-          <Link className="btn" to={`/recipes/${dinner.id}`}>
+          <Link className="btn" to={`/recipes/${dinner.id}?for=${dinner.servings}`}>
             {t.day.openRecipe}
           </Link>
           <Stepper value={dinner.servings} onChange={serve} />
