@@ -2,6 +2,7 @@ import { api } from "../api/client";
 import { texts } from "../i18n";
 import { AISLES, amountOf, atHome, guessAisle, toRows, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
+import { isSameThing } from "../lib/sameWords";
 import { read, useStored, write } from "../lib/store";
 import { isTicked, loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
 import { toast } from "../ui/toast";
@@ -69,8 +70,13 @@ export function addItem(week: string, line: string): void {
   const text = line.trim();
   if (!text) return;
   // Written again: it is needed again, not twice.
-  const same = ownItems(week).find((item) => item.text === text);
-  if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text, ticked: false, at: Date.now() });
+  const wanted = parseLine(text);
+  const alike = ownItems(week).filter((item) => {
+    const { quantity, unit, name } = parseLine(item.text);
+    return quantity === wanted.quantity && unit === wanted.unit && isSameThing(name, wanted.name);
+  });
+  const same = alike.find((item) => !item.ticked) ?? alike[0];
+  if (!same || same.ticked) tapped(week, { type: "item", id: same?.id ?? newId(), text: same?.text ?? text, ticked: false, at: Date.now() });
 }
 
 export const removeItem = (week: string, own: OwnItem) => tapped(week, { type: "removeItem", id: own.id, at: Date.now() });

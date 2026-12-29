@@ -17,6 +17,9 @@ import { useWeekOnShow } from "../ui/useWeekNow";
 /** Long words in boxes of their own: the amount goes below before one is broken, and a hyphen comes only when the word is wider than the row. */
 const wholeWords = (text: string) => text.split(/(\S{8,})/).map((part, i) => (i % 2 ? <span key={i} className="whole">{part}</span> : part));
 
+/** Long enough to tick the next thing, short enough to see the row go. */
+const PAUSE = 1500;
+
 export function ShoppingScreen() {
   const t = useTexts();
   const { thisWeek, week, setWeek } = useWeekOnShow(() => {
@@ -32,6 +35,13 @@ export function ShoppingScreen() {
   const [line, setLine] = useState("");
   const { rows, ticked, partly, home } = useShopping(week);
   const uses = useFoodUses(week);
+  /** Rows just pressed, as they were before. They stay put until the person pauses, or a quick second press would hit another row. */
+  const [held, setHeld] = useState<Record<string, { inBasket: boolean; partly: string }>>({});
+  useEffect(() => {
+    if (Object.keys(held).length === 0) return;
+    const timer = setTimeout(() => setHeld({}), PAUSE);
+    return () => clearTimeout(timer);
+  }, [held]);
 
   useEffect(() => {
     let stopped = false;
@@ -87,9 +97,15 @@ export function ShoppingScreen() {
   const all = rows ?? [];
   const inStore = all.filter((row) => !home(row));
   const left = inStore.filter((row) => !ticked(row));
-  const basket = inStore.filter(ticked);
+  const inBasket = (row: ShopRow) => held[row.key]?.inBasket ?? ticked(row);
+  const had = (row: ShopRow) => held[row.key]?.partly ?? partly(row);
+  const basket = inStore.filter(inBasket);
+  const press = (row: ShopRow) => {
+    setHeld({ ...held, [row.key]: { inBasket: inBasket(row), partly: had(row) } });
+    setTick(week, row, !ticked(row));
+  };
   const atHome = all.filter(home);
-  const listed = checking ? all.filter((row) => !row.own) : left;
+  const listed = checking ? all.filter((row) => !row.own) : inStore.filter((row) => !inBasket(row));
 
   // One word alone rarely tells: "palsternackor" has no å, ä or ö.
   const lang = langOf(all.map((item) => item.name).join(" "));
@@ -100,8 +116,8 @@ export function ShoppingScreen() {
         <span className="item-words">
           <span className="item-name">
             <span lang={lang}>{wholeWords(cap(item.name))}</span>
-            {!on && uses(item.name) && <small lang={langOf(uses(item.name))}>{wholeWords(uses(item.name))}</small>}
-            {!on && partly(item) && <small>{t.shopping.alreadyIn(partly(item))}</small>}
+            {!(checking ? on : inBasket(item)) && uses(item.name) && <small lang={langOf(uses(item.name))}>{wholeWords(uses(item.name))}</small>}
+            {!(checking ? on : inBasket(item)) && had(item) && <small>{t.shopping.alreadyIn(had(item))}</small>}
           </span>
           <span className="item-amount">{item.amount}</span>
         </span>
@@ -109,7 +125,7 @@ export function ShoppingScreen() {
           <Icon name={checking ? "home" : "check"} size={20} />
         </span>
       </button>
-      {item.own && on && (
+      {item.own && inBasket(item) && (
         <button className="item-remove" aria-label={t.shopping.remove(item.name)} onClick={() => removeItem(week, item.own!)}>
           <Icon name="close" size={18} />
         </button>
@@ -165,11 +181,11 @@ export function ShoppingScreen() {
 
       {!checking && inStore.length > 0 && (
         <div className="shop-progress">
-          <progress max={inStore.length} value={basket.length} aria-label={t.shopping.inBasket} />
+          <progress max={inStore.length} value={inStore.length - left.length} aria-label={t.shopping.inBasket} />
           <p>
             <strong>{left.length === 0 ? t.shopping.allDone : t.shopping.left(left.length)}</strong>
             <span className="quiet">
-              {t.shopping.progress(basket.length, inStore.length)}
+              {t.shopping.progress(inStore.length - left.length, inStore.length)}
             </span>
           </p>
         </div>
@@ -193,7 +209,7 @@ export function ShoppingScreen() {
           return (
             <section key={aisle} data-aisle={aisle}>
               <h2>{t.shopping.aisles[aisle]}</h2>
-              <ul className="items">{here.map((item) => (checking ? row(item, home(item), () => void toggleHome(item.name)) : row(item, false, () => setTick(week, item, true))))}</ul>
+              <ul className="items">{here.map((item) => (checking ? row(item, home(item), () => void toggleHome(item.name)) : row(item, ticked(item), () => press(item))))}</ul>
             </section>
           );
         })}
@@ -202,7 +218,7 @@ export function ShoppingScreen() {
       {!checking && basket.length > 0 && (
         <section className="basket">
           <h2>{t.shopping.inBasket}</h2>
-          <ul className="items">{basket.map((item) => row(item, true, () => setTick(week, item, false)))}</ul>
+          <ul className="items">{basket.map((item) => row(item, ticked(item), () => press(item)))}</ul>
         </section>
       )}
       {!checking && atHome.length > 0 && (

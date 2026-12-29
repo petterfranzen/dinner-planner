@@ -1,10 +1,11 @@
-import { api, isConflict, type Version } from "../api/client";
-import { addDays } from "../dateUtils";
+import { api, isConflict, isGone, type Version } from "../api/client";
+import { addDays, dayName } from "../dateUtils";
 import { currentLang, texts, type Lang } from "../i18n";
 import { currentTurn } from "../lib/session";
 import { read, useStored, write } from "../lib/store";
 import { langOf } from "../lib/text";
 import { toast } from "../ui/toast";
+import { loadRecipes } from "./recipes";
 import type { MealPlanEntry, MealType } from "../types";
 
 const NOTHING: MealPlanEntry[] = [];
@@ -114,9 +115,16 @@ async function put(week: string, day: number, slot: Slot | null, seen: Version, 
   return versionOf(saved);
 }
 
-const failed = (week: string, error: unknown) => {
-  toast(isConflict(error) ? texts().week.someoneElse : texts().common.notSaved);
+/** Fetches what turned out to be old here. */
+function relook(week: string, error: unknown): void {
   loadWeek(week).catch(() => {});
+  if (isGone(error)) loadRecipes().catch(() => {});
+}
+
+const failed = (week: string, error: unknown) => {
+  const { week: words, recipe, common } = texts();
+  toast(isConflict(error) ? words.someoneElse : isGone(error) ? `${recipe.gone}. ${recipe.goneLead}` : common.notSaved);
+  relook(week, error);
 };
 
 /** Changes one day, with an undo that puts back exactly what was there. */
@@ -134,17 +142,31 @@ export const setDinner = (week: string, day: number, slot: Slot | null, said?: s
     }
   });
 
-/** Changes several days as one thing: one message, and one undo for all of it. */
-export const setDinners = (week: string, wanted: [day: number, slot: Slot | null][], said: string): Promise<void> =>
+/**
+ * Changes several days as one thing: one message, and one undo for all of it. When a day
+ * can't be saved the message says which were. `apart` goes on with the days after it.
+ */
+export const setDinners = (week: string, wanted: [day: number, slot: Slot | null][], said: string, apart = false): Promise<void> =>
   inTurn(async () => {
     const back: [day: number, slot: Slot | null, seen: Version][] = [];
-    try {
-      for (const [day, slot] of wanted) {
-        const before = showing(week, day);
+    const errors: unknown[] = [];
+    for (const [day, slot] of wanted) {
+      const before = showing(week, day);
+      try {
         back.push([day, slotOf(before), await put(week, day, slot, versionOf(before))]);
+      } catch (error) {
+        errors.push(error);
+        // Without a connection the next one won't get through either.
+        if (!apart || !(isConflict(error) || isGone(error))) break;
       }
-    } catch (error) {
-      return failed(week, error);
+    }
+    if (errors.length > 0) {
+      if (back.length === 0) return failed(week, errors[0]);
+      const saved = back.map(([day]) => day);
+      const names = (days: number[]) => days.sort((a, b) => a - b).map((day) => dayName(addDays(week, day)));
+      const why = errors.every(isConflict) ? "changed" : errors.every(isGone) ? "gone" : errors.some((e) => !isConflict(e) && !isGone(e)) ? "lost" : null;
+      said = texts().week.savedSome(names(saved), names(wanted.map(([day]) => day).filter((day) => !saved.includes(day))), why);
+      errors.forEach((error) => relook(week, error));
     }
     const undo = async () => {
       for (const [day, slot, seen] of back) await put(week, day, slot, seen);

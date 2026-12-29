@@ -252,3 +252,29 @@ test("what someone else did shows when the person comes back to the page", async
   await comeBack(page);
   await expect(page.getByText("Plättar").first()).toBeVisible();
 });
+
+test("ideas go in on the days that are still free, and it says which", async ({ page, server }) => {
+  // The server here keeps one set of days for every week.
+  server.week = server.week.filter((e) => e.day_of_week > 2);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Give me ideas" }).click();
+  await expect(page.locator(".ideas li")).toHaveCount(3);
+  server.answers["PUT /api/meal-plan/2026-11-09/1/dinner"] = { status: 409, json: { error: "Someone changed this day while you had it open.", current: null } };
+  await page.getByRole("button", { name: "Put these 3 in the week" }).click();
+  await expect(page.getByText("Saved for Monday and Wednesday. Not for Tuesday: someone else changed that just now.")).toBeVisible();
+  expect(server.writes.map((w) => w.path.split("/")[4])).toEqual(["0", "1", "2"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => server.writes.slice(3).map((w) => `${w.method} ${w.path.split("/")[4]}`)).toEqual(["DELETE 0", "DELETE 2"]);
+});
+
+test("planning a recipe someone just deleted says so", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Next week" }).click();
+  await page.getByRole("button", { name: "Give me ideas" }).click();
+  await expect(page.locator(".ideas li")).toHaveCount(3);
+  const gone = { status: 400, json: { error: "recipeId does not exist", gone: true } };
+  for (const day of [0, 1, 2]) server.answers[`PUT /api/meal-plan/2026-11-09/${day}/dinner`] = gone;
+  await page.getByRole("button", { name: "Put these 3 in the week" }).click();
+  await expect(page.getByText("That recipe is gone. It may have been deleted on another device.")).toBeVisible();
+});

@@ -26,6 +26,9 @@ export class ApiError extends Error {
 /** Someone else changed it first. */
 export const isConflict = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409;
 
+/** The recipe it is about has been deleted. */
+export const isGone = (error: unknown): error is ApiError => error instanceof ApiError && error.body.gone === true;
+
 /** In a shop a request can hang for minutes. The next one, with better reception, shouldn't wait for it. */
 const SHOP_WAIT = 15_000;
 

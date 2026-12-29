@@ -239,7 +239,7 @@ mealPlanRouter.put("/:week/:day/:mealType", (req, res) => {
   const { sql, who } = scope(owner);
   if (body.recipeId != null) {
     const exists = db.prepare(sql.recipeExists).get(body.recipeId, ...who);
-    if (!exists) return res.status(400).json({ error: say("recipeId does not exist") });
+    if (!exists) return res.status(400).json({ error: say("recipeId does not exist"), gone: true });
   }
 
   const existing = entryIn(owner, week, day, mealType);

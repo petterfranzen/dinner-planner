@@ -260,3 +260,47 @@ test("a wait that is dropped does not keep Try again hidden here", async ({ page
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test("a row just ticked stays under the finger until the person pauses", async ({ page, server }) => {
+  await page.goto("/shopping");
+  const rows = page.locator(".aisles").getByRole("checkbox");
+  await expect(rows.nth(2)).toBeVisible();
+  const [first, second] = [await rows.nth(0).textContent(), await rows.nth(1).textContent()];
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const at = (await rows.nth(1).boundingBox())!;
+  await rows.nth(0).click();
+  await expect(rows.nth(0)).toBeChecked();
+  expect(await rows.nth(0).textContent()).toBe(first);
+  expect(await rows.nth(1).boundingBox()).toEqual(at);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(rows.nth(1)).toBeChecked();
+  await expect(basket(page)).toHaveCount(0);
+  await page.clock.runFor(1600);
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(2);
+  await expect(page.locator(".aisles")).not.toContainText(second!);
+  expect(server.shop.ticks).toHaveLength(2);
+
+  // Out of the basket the same way.
+  await basket(page).getByRole("checkbox").first().click();
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(2);
+  await page.clock.runFor(1600);
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(1);
+});
+
+test("the same thing written twice is one row, and only when it surely is the same", async ({ page, server }) => {
+  await page.goto("/shopping");
+  const add = async (text: string) => {
+    await page.getByLabel("Add something else").fill(text);
+    await page.keyboard.press("Enter");
+  };
+  for (const text of ["kaffe", "Kaffe", "coffee", "2 bullar", "2 bulle", "candle", "Candles"]) await add(text);
+  await expect.poll(() => server.shop.items.map((item) => item.text)).toEqual(["kaffe", "2 bullar", "candle"]);
+  for (const text of ["glas", "glass", "mix", "mixer", "mjölk", "mjölk, laktosfri", "2 l mjölk"]) await add(text);
+  await expect.poll(() => server.shop.items.length).toBe(10);
+  // Needed again after it was bought.
+  await page.getByRole("checkbox", { name: /^Kaffe/ }).click();
+  await expect.poll(() => server.shop.items[0].ticked).toBe(true);
+  await add("COFFEE");
+  await expect.poll(() => server.shop.items[0]).toMatchObject({ text: "kaffe", ticked: false });
+  expect(server.shop.items).toHaveLength(10);
+});

@@ -214,4 +214,14 @@ describe("POST /api/meal-plan/move", () => {
       db.exec("DROP TRIGGER move_boom");
     }
   });
+
+  test("planning a recipe that was deleted says that it is gone", async () => {
+    const res = await fetch(`${bases.household}/api/meal-plan/${WEEK}/5/dinner`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ recipeId: 999_999 }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ gone: true });
+  });
 });

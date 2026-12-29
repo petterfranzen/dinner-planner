@@ -276,3 +276,41 @@ test("a dinner planned for more people opens its recipe for that many, and keeps
   await page.getByRole("dialog").getByRole("link", { name: "Open recipe" }).click();
   await expect(people).toHaveText("8");
 });
+
+test("taking a dinner off takes its leftovers along, and undo brings both back", async ({ page, server }) => {
+  server.week = [
+    { day_of_week: 2, meal_type: "dinner", recipe_id: 2, servings_override: null, note: null },
+    { day_of_week: 3, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Leftovers: Linssoppa" },
+    { day_of_week: 4, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Leftovers" },
+  ];
+  await page.goto("/");
+  await page.getByRole("button", { name: /Wednesday: Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByText("Wednesday and Thursday are free again: the leftovers went too.")).toBeVisible();
+  expect(server.week.map((e) => e.day_of_week)).toEqual([4]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => server.week.map((e) => e.day_of_week).sort()).toEqual([2, 3, 4]);
+});
+
+test("leftovers stay when the dish is cooked another day before them", async ({ page, server }) => {
+  server.week = [
+    { day_of_week: 1, meal_type: "dinner", recipe_id: 2, servings_override: null, note: null },
+    { day_of_week: 2, meal_type: "dinner", recipe_id: 2, servings_override: null, note: null },
+    { day_of_week: 3, meal_type: "dinner", recipe_id: null, servings_override: null, note: "Leftovers: Linssoppa" },
+  ];
+  await page.goto("/");
+  await page.getByRole("button", { name: /Wednesday: Linssoppa/ }).first().click();
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByText("Wednesday is free again.")).toBeVisible();
+  expect(server.week.map((e) => e.day_of_week)).toEqual([1, 3]);
+});
+
+test("a search is still there after Back from a recipe", async ({ page }) => {
+  await page.goto("/recipes");
+  await page.getByRole("searchbox").fill("lins");
+  await page.getByRole("link", { name: /Linssoppa/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Linssoppa" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("searchbox")).toHaveValue("lins");
+  await expect(page.getByRole("link", { name: /Pannkakor/ })).toHaveCount(0);
+});
