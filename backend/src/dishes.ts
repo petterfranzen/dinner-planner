@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { db } from "./db.js";
 import { roomForDish } from "./photos.js";
-import type { Crop } from "./services/pictureLimits.js";
+import { DISH_STYLE, type Crop } from "./services/pictureLimits.js";
 import { dishFromPhoto } from "./services/pictureProcess.js";
 import { RecipeImportError } from "./services/recipePage.js";
 
@@ -9,20 +9,27 @@ import { RecipeImportError } from "./services/recipePage.js";
 // after the photo is saved, one at a time and in the background, so that nobody waits
 // for it and nothing is lost if it fails: the app then shows the photo itself.
 
+// When the look changes (DISH_STYLE), the ones already made are shown until each is
+// painted again, after any that are missing.
+
 interface Waiting {
   photo_id: number;
   crop: string;
+  photo: Buffer;
+  painted: 0 | 1;
 }
 
-/** Newest recipes first. */
-const waiting = () =>
+/** The next to paint: those with no picture first, if there is room for one, then the newest recipes. */
+const nextWaiting = () =>
   db
     .prepare(
-      `SELECT rp.photo_id, COALESCE(rp.crop, '') AS crop FROM recipe_photo rp
-       WHERE NOT EXISTS (SELECT 1 FROM dish d WHERE d.photo_id = rp.photo_id AND d.crop = COALESCE(rp.crop, ''))
-       GROUP BY 1, 2 ORDER BY MAX(rp.recipe_id) DESC`,
+      `SELECT rp.photo_id, COALESCE(rp.crop, '') AS crop, p.large AS photo, d.photo_id IS NOT NULL AS painted
+       FROM recipe_photo rp JOIN photo p ON p.id = rp.photo_id
+       LEFT JOIN dish d ON d.photo_id = rp.photo_id AND d.crop = COALESCE(rp.crop, '')
+       WHERE CASE WHEN d.photo_id IS NULL THEN ? ELSE d.style NOT IN (0, ?) END
+       ORDER BY painted, rp.recipe_id DESC LIMIT 1`,
     )
-    .all() as Waiting[];
+    .get(roomForDish() ? 1 : 0, DISH_STYLE) as Waiting | undefined;
 
 /** Pictures of a part of the photo that no recipe shows any more. */
 const removeUnused = () =>
@@ -37,13 +44,12 @@ function readText(crop: string): Crop | null {
   return { x, y, radius };
 }
 
-/** Makes the pictures that are missing. False when some had to wait: the line was full. */
+/** Makes the pictures that are missing or in an old look. False when some had to wait: the line was full. */
 export async function paintDishes(paint = dishFromPhoto): Promise<boolean> {
   removeUnused();
-  for (const { photo_id: id, crop } of waiting()) {
-    if (!roomForDish()) break; // tried again with the next photo, or at the next start
-    const photo = db.prepare("SELECT large FROM photo WHERE id = ?").pluck().get(id) as Buffer | undefined;
-    if (!photo) continue; // gone meanwhile
+  // One without room is tried again with the next photo, or at the next start.
+  for (let next = nextWaiting(); next; next = nextWaiting()) {
+    const { photo_id: id, crop, photo, painted } = next;
     let file: Buffer | null = null;
     try {
       file = await paint(photo, readText(crop));
@@ -51,10 +57,14 @@ export async function paintDishes(paint = dishFromPhoto): Promise<boolean> {
       if (err instanceof RecipeImportError && err.status === 503) return false;
       console.error("could not paint a dish:", (err as Error).message);
     }
+    if (!file && painted) {
+      db.prepare("UPDATE dish SET style = 0 WHERE photo_id = ? AND crop = ?").run(id, crop); // keeps the one it has
+      continue;
+    }
     const hash = file && crypto.createHash("sha256").update(file).digest("base64url").slice(0, 22);
     db.prepare(
-      "INSERT OR REPLACE INTO dish (photo_id, crop, hash, bytes, file) SELECT id, ?, ?, ?, ? FROM photo WHERE id = ?",
-    ).run(crop, hash, file?.length ?? 0, file, id);
+      "INSERT OR REPLACE INTO dish (photo_id, crop, hash, bytes, file, style) SELECT id, ?, ?, ?, ?, ? FROM photo WHERE id = ?",
+    ).run(crop, hash, file?.length ?? 0, file, DISH_STYLE, id);
   }
   return true;
 }
@@ -83,6 +93,6 @@ export function dishesWanted(): void {
 /** Called once, by the running server. What failed before gets another try. */
 export function startPainting(): void {
   started = true;
-  db.exec("DELETE FROM dish WHERE file IS NULL");
+  db.exec("DELETE FROM dish WHERE file IS NULL; UPDATE dish SET style = 1 WHERE style = 0");
   dishesWanted();
 }
