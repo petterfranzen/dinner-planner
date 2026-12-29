@@ -103,7 +103,9 @@ function verify(file) {
 async function backup() {
   const live = new Database(db, { fileMustExist: true });
   try {
-    await live.backup(staged);
+    // All in one step: a copy made in several starts over at each write in between,
+    // and never ends while the app is busy. Writers don't wait for it (WAL).
+    await live.backup(staged, { progress: () => 0x7fffffff });
   } finally {
     live.close();
   }
