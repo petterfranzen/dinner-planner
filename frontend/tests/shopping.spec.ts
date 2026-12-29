@@ -39,6 +39,21 @@ const WEEKS_STATE = "/api/shopping-list/state";
 const sent = (server: Server) => server.writes.filter((w) => w.path === WEEKS_STATE).flatMap((w) => w.body.ops);
 const basket = (page: Page) => page.locator(".basket");
 
+test("the open list follows what someone else changes in the plan", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await expect(page.getByRole("checkbox", { name: /^Röda linser/ })).toBeVisible();
+
+  // At home the soup is swapped for pancakes, and there turn out to be lemons.
+  server.week.find((e) => e.recipe_id === 2)!.recipe_id = 3;
+  server.pantry.push("citron");
+  await page.clock.runFor(21_000);
+  await expect(page.getByRole("checkbox", { name: /^Röda linser/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /^Vetemjöl/ })).toContainText("Pannkakor");
+  await expect(page.getByRole("checkbox", { name: /^Citron/ })).toHaveCount(0);
+  await expect(page.locator(".basket")).toContainText("Potatis");
+});
+
 test("two people in the shop see each other's ticks and things", async ({ page, server }) => {
   await page.goto("/shopping");
   await page.getByRole("checkbox", { name: /^Potatis/ }).click();

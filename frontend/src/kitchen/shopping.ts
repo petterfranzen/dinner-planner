@@ -12,12 +12,16 @@ const NO_NAMES: string[] = [];
 /** A row of the list. What someone wrote themselves has `own`. */
 export type ShopRow = Row & { own?: OwnItem };
 
+/** Counts marks set here, so that an answer asked for before one doesn't take it back on screen. */
+let marked = 0;
+
 /** The list, what is at home, and what is ticked. The list itself comes also when the ticks don't. */
 export async function loadShopping(week: string): Promise<void> {
   const ticks = loadTicks(week).catch(() => {});
+  const before = marked;
   const [{ items }, { names }] = await Promise.all([api.getShoppingList(week), api.getPantry(), ticks]);
   write(`list:${week}`, items);
-  write("pantry", names);
+  if (before === marked) write("pantry", names);
 }
 
 const asKey = (name: string) => name.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
@@ -78,11 +82,14 @@ export async function toggleHome(name: string): Promise<void> {
   const marks = pantry.filter((mark) => atHome([mark], name));
   const have = marks.length === 0;
   const changed = have ? [stem(name)] : marks;
+  marked++;
   write("pantry", have ? [...pantry, ...changed] : pantry.filter((mark) => !marks.includes(mark)));
   try {
     for (const mark of changed) await api.setPantry(mark, have);
   } catch {
     write("pantry", pantry);
     toast(texts().common.notSaved);
+  } finally {
+    marked++;
   }
 }

@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { categorize, parseIngredientLine } from "../../backend/src/services/ingredientParser";
-import type { ShoppingListItem } from "../src/types";
+import type { Recipe, RecipeWithIngredients, ShoppingListItem } from "../src/types";
 import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
 import { FORMAT, readRecipeFile } from "../src/lib/recipeFile";
+import { findRecipes } from "../src/lib/search";
 import { findTimes, inWords, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "./starterFile";
 
@@ -234,4 +235,26 @@ test("starters are sorted into the same aisles in both languages", () => {
       const [a, b] = [line, en.ingredients[i]].map((text) => guessAisle(parseLine(text).name));
       expect(b, `${id}: ${line} / ${en.ingredients[i]}`).toBe(a);
     });
+});
+
+test("search takes the way people write: filler words, no accents, a slip of the finger", () => {
+  const dishes: [string, string[]][] = [
+    ["Spaghetti carbonara", ["spaghetti", "bacon", "ägg"]],
+    ["Köttfärssås", ["nötfärs", "gul lök", "krossade tomater"]],
+    ["Citronkyckling i ugn", ["kycklinglårfilé", "citron"]],
+    ["Curry", ["chickpeas", "coconut milk", "olivolja"]],
+    ["Pannkakor med sylt", ["mjölk", "ägg", "lingonsylt"]],
+    ["Ale pie", ["öl", "beef"]],
+  ];
+  const recipes = dishes.map(([title], i) => ({ id: i + 1, title, servings: 4 }) as Recipe);
+  const details = Object.fromEntries(dishes.map(([title, names], i) => [i + 1, { id: i + 1, title, servings: 4, ingredients: names.map((name) => ({ name })) } as RecipeWithIngredients]));
+  const found = (query: string) => findRecipes(query, recipes, details).map(({ recipe }) => recipe.title);
+  const wanted: Record<string, string[]> = {
+    "något med kyckling": ["Citronkyckling i ugn"], "something with chicken": ["Citronkyckling i ugn"], kyckling: ["Citronkyckling i ugn"], chicken: ["Citronkyckling i ugn"],
+    kottfarssas: ["Köttfärssås"], carbonra: ["Spaghetti carbonara"], carbonnara: ["Spaghetti carbonara"], crabonara: ["Spaghetti carbonara"], kykcling: ["Citronkyckling i ugn"],
+    "ugn kyckling": ["Citronkyckling i ugn"], "pannkakor med sylt": ["Pannkakor med sylt"], lok: ["Köttfärssås"], öl: ["Ale pie"], chickpeas: ["Curry"],
+    xyzzy: [], med: ["Pannkakor med sylt"],
+  };
+  for (const [query, titles] of Object.entries(wanted)) expect(found(query), query).toEqual(titles);
+  expect(found("ägg, bacon")).toEqual(["Spaghetti carbonara", "Pannkakor med sylt"]);
 });

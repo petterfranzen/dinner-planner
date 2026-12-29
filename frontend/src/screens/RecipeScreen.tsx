@@ -18,6 +18,12 @@ import { useThisWeek } from "../ui/useWeekNow";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
 
+/** How many the dinner is planned for, when the page is opened from the week. */
+function askedServings(): number | null {
+  const asked = Number(new URLSearchParams(location.search).get("for"));
+  return asked > 0 ? asked : null;
+}
+
 export function RecipeScreen({ id }: { id: number }) {
   const t = useTexts();
   const appLang = useLang();
@@ -25,7 +31,7 @@ export function RecipeScreen({ id }: { id: number }) {
   const recipe = details[id];
   const [failed, setFailed] = useState<"missing" | "unreachable" | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
-  const [servings, setServings] = useState<number | null>(null);
+  const [servings, setServings] = useState(askedServings);
   const [sheet, setSheet] = useState<"plan" | "more" | "delete" | null>(null);
 
   const load = useCallback(() => {
@@ -109,7 +115,14 @@ export function RecipeScreen({ id }: { id: number }) {
         <section className="ingredients">
           <header>
             <h2>{t.recipe.ingredients}</h2>
-            <Stepper value={eating} onChange={setServings} />
+            <Stepper
+              value={eating}
+              onChange={(people) => {
+                setServings(people);
+                // Kept in the address, so it is still there after cooking or a reload.
+                history.replaceState(history.state, "", `/recipes/${id}?for=${people}`);
+              }}
+            />
           </header>
           <ul lang={lang}>
             {recipe.ingredients.map((i) => (

@@ -257,3 +257,22 @@ test("a wait that is dropped does not keep Try again hidden", async ({ page, ser
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
+
+test("a dinner planned for more people opens its recipe for that many, and keeps it", async ({ page, server }) => {
+  const tonight = server.week.find((e) => e.recipe_id === 1)!;
+  tonight.servings_override = 8;
+  await page.goto("/");
+  const people = page.getByRole("group", { name: "Servings" }).locator("strong");
+  await page.locator(".tonight-art a").click();
+  await expect(people).toHaveText("8");
+  await page.getByRole("button", { name: "More servings" }).click();
+  await expect(people).toHaveText("9");
+  await page.getByRole("link", { name: "Start cooking" }).click();
+  await expect(page).toHaveURL(/cook\?for=9\b/);
+  await page.goBack();
+  await expect(people).toHaveText("9");
+  await page.goBack();
+  await page.locator(".tonight").getByRole("button", { name: "Change" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Open recipe" }).click();
+  await expect(people).toHaveText("8");
+});

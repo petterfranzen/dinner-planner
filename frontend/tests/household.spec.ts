@@ -140,6 +140,23 @@ test("a dinner someone else just changed is not overwritten, but shown", async (
   expect(server.week.find((e) => e.day_of_week === 3)!.recipe_id).toBe(3);
 });
 
+test("an open week follows the other's planning, but not under a day being changed", async ({ page, server }) => {
+  await page.goto("/");
+  await expect(page.getByText("Linssoppa").first()).toBeVisible();
+  const soup = server.week.find((e) => e.day_of_week === 3)!;
+  soup.recipe_id = 3;
+  await page.clock.runFor(21_000);
+  await expect(thursday(page)).toContainText("Pannkakor");
+
+  await thursday(page).getByRole("button", { name: /Pannkakor/ }).click();
+  soup.recipe_id = 2;
+  await page.clock.runFor(41_000);
+  await expect(page.getByRole("dialog")).toContainText("Pannkakor");
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.getByText("Someone else changed that day just now.")).toBeVisible();
+  expect(soup.recipe_id).toBe(2);
+});
+
 test("undo leaves alone what someone else did after", async ({ page, server }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Linssoppa/ }).first().click();
