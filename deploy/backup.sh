@@ -189,6 +189,8 @@ rotate() {
   [ "$excess" -ge 0 ] || return 0
 
   local oldest="${others[excess]:-$just_made}"
+  # The new copy is the oldest one if the clock was set back.
+  if [[ "$just_made" < "$oldest" ]]; then oldest="$just_made"; fi
   oldest="${oldest##*/"$DB_NAME".}"
   for f in ${before_restore[@]+"${before_restore[@]}"}; do
     name="${f##*/"$DB_NAME".pre-restore-}"
@@ -288,7 +290,8 @@ cmd_restore() {
   RESTORE_STATE=done
   # Without a copy on the host, the replaced database stays on the volume.
   if [ -n "$SAVED" ]; then
-    one_off discard "$RESTORE_ID" </dev/null >/dev/null 2>&1 || true
+    one_off discard "$RESTORE_ID" </dev/null >/dev/null 2>&1 ||
+      echo "backup.sh: remove /app/data/$DB_NAME.previous-$RESTORE_ID on the volume by hand: that failed" >&2
   fi
   echo "backup.sh: restored $file"
 }

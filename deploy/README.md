@@ -57,9 +57,10 @@ open, no-login mode (`backend/src/auth.ts`, `loadLoginConfig`). A public
 instance with no login shows everyone's recipes to everyone, so that combination
 is a hard error, not a warning.
 
-Optional overrides for the backup script (see **Back up**): `BACKUP_DIR`
+The backup script (see **Back up**) has optional overrides too: `BACKUP_DIR`
 (default `deploy/backups`), `KEEP` (default `14`), `DB_NAME` (default
-`dinner-planner.sqlite3`).
+`dinner-planner.sqlite3`). It doesn't read them from `.env`: set them where it is
+run, such as in the crontab line.
 
 ## Once: register the sign-in apps
 
