@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS dish (
     hash        TEXT,                       -- of file; part of the address
     bytes       INTEGER NOT NULL,
     file        BLOB,                       -- NULL: it couldn't be made
+    style       INTEGER NOT NULL DEFAULT 1, -- DISH_STYLE when made; 0: painting it again failed
     PRIMARY KEY (photo_id, crop)
 );
 

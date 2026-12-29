@@ -328,6 +328,36 @@ describe("the painted dish", () => {
     expect((await photoOf(anna, soup.id)).dish).toEqual(expect.any(String));
   });
 
+  it("is painted again in a new look, after the missing ones, and shown as it was until then", async () => {
+    const anna = await person("Anna");
+    const [soup, pie, stew] = [await add(anna, "Soup"), await add(anna, "Pie"), await add(anna, "Stew")];
+    for (const [i, { id }] of [soup, pie].entries()) await upload(anna, id, await flat(300 + i, 300).jpeg().toBuffer());
+    await paintDishes(() => webp("red"));
+    const old = [(await photoOf(anna, soup.id)).dish, (await photoOf(anna, pie.id)).dish];
+    db.exec("UPDATE dish SET style = 1");
+    await upload(anna, stew.id, jpeg);
+    process.env.MAX_PHOTO_BYTES_TOTAL = "1"; // no room for a new one, but these take the place of others
+    const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    let times = 0;
+    const paint = async () => {
+      if (times++ === 0) {
+        expect((await anna.fetch(old[1])).status).toBe(200);
+        delete process.env.MAX_PHOTO_BYTES_TOTAL;
+        return webp("blue");
+      }
+      if (times === 2) expect(await photoOf(anna, soup.id)).toMatchObject({ dish: old[0] });
+      return times === 2 ? webp("green") : Promise.reject(new Error("no"));
+    };
+    await paintDishes(paint);
+    await paintDishes(paint); // nothing left to do
+    quiet.mockRestore();
+    expect(times).toBe(3);
+    expect((await photoOf(anna, pie.id)).dish).not.toBe(old[1]);
+    expect((await photoOf(anna, stew.id)).dish).toEqual(expect.any(String)); // the second: it had none
+    expect((await photoOf(anna, soup.id)).dish).toBe(old[0]); // couldn't be made, so it stays
+    expect((await anna.fetch(old[0])).status).toBe(200);
+  });
+
   it("is counted, and isn't made when the server is full", async () => {
     const anna = await person("Anna");
     const [soup, pie] = [await add(anna, "Soup"), await add(anna, "Pie")];

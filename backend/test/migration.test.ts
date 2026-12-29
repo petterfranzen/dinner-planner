@@ -194,6 +194,20 @@ describe("migrating a database from before painted dishes", () => {
     expect(db.prepare("SELECT * FROM dish").all()).toEqual([]);
     db.close();
   });
+
+  it("keeps those painted before they had a look, as the first one", () => {
+    const db = open(file);
+    migrate(db);
+    db.exec(`
+      ALTER TABLE dish DROP COLUMN style;
+      INSERT INTO photo (id, hash, width, height, bytes, small, large) VALUES (7, 'h', 1, 1, 2, 's', 'l');
+      INSERT INTO dish (photo_id, crop, hash, bytes, file) VALUES (7, '', 'd', 1, 'f');
+    `);
+    migrate(db);
+    migrate(db);
+    expect(db.prepare("SELECT * FROM dish").all()).toEqual([{ photo_id: 7, crop: "", hash: "d", bytes: 1, file: "f", style: 1 }]);
+    db.close();
+  });
 });
 
 // The version before households keeps each user's rows under their own id, and
