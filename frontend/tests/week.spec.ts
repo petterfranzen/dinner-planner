@@ -314,3 +314,11 @@ test("a search is still there after Back from a recipe", async ({ page }) => {
   await expect(page.getByRole("searchbox")).toHaveValue("lins");
   await expect(page.getByRole("link", { name: /Pannkakor/ })).toHaveCount(0);
 });
+
+test("a made-up number of people in the address is not used", async ({ page }) => {
+  for (const people of ["1e9", "Infinity", "2.5", "1000"]) {
+    await page.goto(`/recipes/1?for=${people}`);
+    await expect(page.locator(".stepper")).toContainText("4");
+    await expect(page.locator(".stepper")).not.toContainText(people);
+  }
+});

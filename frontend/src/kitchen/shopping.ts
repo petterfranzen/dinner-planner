@@ -15,6 +15,8 @@ export type ShopRow = Row & { own?: OwnItem };
 
 /** Counts marks set here, so that an answer asked for before one doesn't take it back on screen. */
 let marked = 0;
+/** Marks on their way to the server, whose answers don't have them yet. */
+let marking = 0;
 
 /** The list, what is at home, and what is ticked. The list itself comes also when the ticks don't. */
 export async function loadShopping(week: string): Promise<void> {
@@ -22,7 +24,7 @@ export async function loadShopping(week: string): Promise<void> {
   const before = marked;
   const [{ items }, { names }] = await Promise.all([api.getShoppingList(week), api.getPantry(), ticks]);
   write(`list:${week}`, items);
-  if (before === marked) write("pantry", names);
+  if (before === marked && marking === 0) write("pantry", names);
 }
 
 const asKey = (name: string) => name.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "-"; // what the server takes
@@ -89,6 +91,7 @@ export async function toggleHome(name: string): Promise<void> {
   const have = marks.length === 0;
   const changed = have ? [stem(name)] : marks;
   marked++;
+  marking++;
   write("pantry", have ? [...pantry, ...changed] : pantry.filter((mark) => !marks.includes(mark)));
   try {
     for (const mark of changed) await api.setPantry(mark, have);
@@ -96,6 +99,7 @@ export async function toggleHome(name: string): Promise<void> {
     write("pantry", pantry);
     toast(texts().common.notSaved);
   } finally {
+    marking--;
     marked++;
   }
 }

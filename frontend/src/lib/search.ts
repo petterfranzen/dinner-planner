@@ -10,8 +10,8 @@ const BETWEEN = /\s*(?:,|\s(?:och|and|med|with)\s)\s*/;
 /** Without accents, for a phone keyboard in a hurry: "kottfarssas" is "köttfärssås". */
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-/** "lok" is in "gul lök", but "öl" is not in "olja". */
-const has = (text: string, typed: string) => text.toLowerCase().includes(typed) || plain(text).includes(typed);
+/** "lok" is in "gul lök", but "öl" is not in "olja". Two letters are in many words, so they must start or end one: "öl" is not in "mjölk". */
+const has = (text: string, typed: string) => [text.toLowerCase(), plain(text)].some((t) => (typed.length > 2 ? t.includes(typed) : wordsOf(t).some((word) => word.startsWith(typed) || word.endsWith(typed))));
 
 /** Whether `typed` is `word`, or the start of it, but for one slip: a letter missing, extra, wrong or swapped with the next. */
 function nearly(typed: string, word: string): boolean {

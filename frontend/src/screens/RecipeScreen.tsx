@@ -15,14 +15,9 @@ import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
 import { PhotoButton } from "../ui/photo";
 import { useThisWeek } from "../ui/useWeekNow";
+import { askedServings } from "../ui/servings";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
-
-/** How many the dinner is planned for, when the page is opened from the week. */
-function askedServings(): number | null {
-  const asked = Number(new URLSearchParams(location.search).get("for"));
-  return asked > 0 ? asked : null;
-}
 
 export function RecipeScreen({ id }: { id: number }) {
   const t = useTexts();

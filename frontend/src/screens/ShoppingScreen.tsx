@@ -11,6 +11,7 @@ import { useFoodUses } from "../kitchen/uses";
 import { cap, langOf } from "../lib/text";
 import { Loose } from "../plate/Loose";
 import { Icon, Link, Sheet } from "../ui/bits";
+import { Steady } from "../ui/Steady";
 import { toast } from "../ui/toast";
 import { useWeekOnShow } from "../ui/useWeekNow";
 
@@ -202,6 +203,7 @@ export function ShoppingScreen() {
         </section>
       )}
 
+      <Steady key={`${week} ${checking}`} rows=".items li" />
       <div className="aisles">
         {AISLES.map((aisle) => {
           const here = listed.filter((item) => item.aisle === aisle);

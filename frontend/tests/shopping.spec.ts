@@ -304,3 +304,39 @@ test("the same thing written twice is one row, and only when it surely is the sa
   await expect.poll(() => server.shop.items[0]).toMatchObject({ text: "kaffe", ticked: false });
   expect(server.shop.items).toHaveLength(10);
 });
+
+test("the rows on screen stay where they are when someone else plans more", async ({ page, server }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/shopping");
+  const row = page.getByRole("checkbox", { name: /^Röda linser/ });
+  await row.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 220));
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const [top, scrolled] = [(await row.boundingBox())!.y, await page.evaluate(() => scrollY)];
+
+  server.recipes[2].ingredients.push(...["morot", "palsternacka", "purjolök"].map((name, i) => ({ ...server.recipes[2].ingredients[0], id: 900 + i, name, category: "Produce" as const })));
+  server.week.push({ ...server.week[0], id: 77, day_of_week: 6, recipe_id: 3 });
+  await page.clock.runFor(21_000);
+  await expect(page.getByRole("checkbox", { name: /^Palsternacka/ })).toHaveCount(1);
+  expect(Math.abs((await row.boundingBox())!.y - top)).toBeLessThan(2);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(scrolled + 100);
+});
+
+test("a mark still on its way isn't taken back by the next look at the list", async ({ page }) => {
+  await page.goto("/shopping");
+  await page.getByRole("button", { name: "Check the kitchen" }).click();
+  let arrive = () => {};
+  await page.route("**/api/shopping-list/pantry", async (route) => {
+    if (route.request().method() === "PUT") await new Promise<void>((done) => (arrive = done));
+    await route.fallback();
+  });
+  const mark = page.getByRole("checkbox", { name: /^Citron/ });
+  await mark.click();
+  const looked = page.waitForResponse((r) => r.url().endsWith("/pantry") && r.request().method() === "GET");
+  await page.clock.runFor(21_000);
+  await looked;
+  await page.waitForTimeout(200);
+  await expect(mark).toBeChecked();
+  arrive();
+  await page.clock.runFor(21_000);
+  await expect(mark).toBeChecked();
+});
