@@ -237,7 +237,8 @@ CREATE TABLE IF NOT EXISTS shopping_tick (
     key             TEXT NOT NULL,          -- the app's own name for a row of the list
     ticked          INTEGER NOT NULL,
     bought          TEXT,                   -- JSON: the amounts it had when it was ticked
-    at              INTEGER NOT NULL
+    at              INTEGER NOT NULL,
+    about           TEXT                    -- JSON: its name on the list, and the dishes it was for
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_tick_key

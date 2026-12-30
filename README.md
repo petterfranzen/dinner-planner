@@ -38,7 +38,8 @@ English; see [Swedish and English](#swedish-and-english).
 2. **The week** — tonight's dinner first, then the rest of the week: a recipe
    (with servings for that day), leftovers, a meal out or a note. Dinners move
    and swap by dragging or from the day's own menu. "Give me ideas" fills free
-   days from your own recipes. When the last leftovers of a dinner are gone and
+   days from your own recipes. "Cook double" plans the leftovers for a later day
+   of the same week, the next one unless you choose another. When the last leftovers of a dinner are gone and
    it is still planned for twice as many, the app offers to halve it, never by
    itself: a number set by hand looks the same. With social login on, each user's plan
    is their own — see [Per-user data](#per-user-data).
@@ -363,6 +364,10 @@ week (`shopping_tick` and `shopping_item`; the code is in `backend/src/services/
   the server answers `409` with `"moved": true`, and the app drops those taps and says so.
 - **The amount:** a tick remembers how much was bought, so the app can say when the plan has
   come to need more.
+- **What it was for:** a tick also remembers its name and the week's dishes that wanted it (`about`). If the
+  dinner is taken off the plan, or its recipe is deleted, what was bought stays in the basket with "Bought for
+  Lentil soup, no longer planned". What wasn't ticked leaves the list. If the plan needs it again it is an ordinary ticked row, and
+  unticking it takes it off the list. Ticks saved before the app sent this aren't shown once nothing needs them.
 - **Limits:** 200 taps in one request, and per week 200 own items and 500 ticks. A full list answers
   `429` with `"full": true`; ticking off and removing always work. Text is at most 200 characters.
 - **Kept for 8 weeks** after the week began. Older ones are deleted at start and once a day, and

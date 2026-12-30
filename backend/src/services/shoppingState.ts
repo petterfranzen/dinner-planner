@@ -14,16 +14,25 @@ export interface Bought {
   unit: string | null;
 }
 
+/** What was ticked and for which dishes, so that it can still be shown when the plan no longer needs it. */
+export interface About {
+  name: string;
+  /** The titles are kept too: the recipe may be deleted. */
+  dishes: { id: number; title: string }[];
+}
+
 export interface ShoppingState {
   weekStartDate: string;
   ticks: string[];
   /** For the ticks that came with amounts, by key. */
   bought: Record<string, Bought[]>;
+  /** For the ticks that said what they were about, by key. */
+  about: Record<string, About>;
   items: { id: string; text: string; ticked: boolean }[];
 }
 
 export type Op =
-  | { type: "tick"; key: string; ticked: boolean; at: number; bought?: Bought[] }
+  | { type: "tick"; key: string; ticked: boolean; at: number; bought?: Bought[]; about?: About }
   | { type: "item"; id: string; text: string; ticked: boolean; at: number }
   | { type: "removeItem"; id: string; at: number };
 
@@ -31,6 +40,7 @@ const OPS_MAX = 200;
 const KEY_MAX = 200;
 const TEXT_MAX = 200;
 const BOUGHT_MAX = 20;
+const DISHES_MAX = 7;
 const KEPT_WEEKS = 8;
 const LIMITS = {
   items: 200, // in one week, on the list
@@ -61,12 +71,20 @@ const isBought = (value: unknown): value is Bought[] =>
         (typeof part.unit === "string" && textError("Ingredient unit", part.unit, RECIPE_LIMITS.ingredientUnitMax) === null)),
   );
 
+const isAbout = (value: unknown): value is About =>
+  isObject(value) &&
+  text("The name", value.name, KEY_MAX) === null &&
+  Array.isArray(value.dishes) &&
+  value.dishes.length <= DISHES_MAX &&
+  value.dishes.every((dish) => isObject(dish) && Number.isSafeInteger(dish.id) && text("The title", dish.title, TEXT_MAX) === null);
+
 function opError(op: unknown): string | null {
   if (!isObject(op)) return "Each op must be an object";
   if (!Number.isSafeInteger(op.at) || (op.at as number) < 0) return "op.at must be a time in milliseconds";
   if (op.type !== "removeItem" && op.type !== "tick" && op.type !== "item") return "Unknown op.type";
   if (op.type === "tick") {
     if (op.bought !== undefined && !isBought(op.bought)) return "op.bought must be a list of amounts";
+    if (op.about !== undefined && !isAbout(op.about)) return "op.about must be a name and a list of dishes";
   } else if (typeof op.id !== "string" || !UUID.test(op.id)) return "op.id must be a UUID";
   if (op.type !== "removeItem" && typeof op.ticked !== "boolean") return "op.ticked must be true or false";
   if (op.type === "tick") return text("op.key", op.key, KEY_MAX);
@@ -112,7 +130,8 @@ const here = (owner: number | null, week: string) => [owner ?? 0, week] as const
 export function stateBytes(owner: number | null, week: string): number {
   return db
     .prepare(
-      `SELECT (SELECT COALESCE(SUM(2 * OCTET_LENGTH(key) + COALESCE(OCTET_LENGTH(bought), 0) + 10), 0)
+      `SELECT (SELECT COALESCE(SUM(2 * OCTET_LENGTH(key) + COALESCE(OCTET_LENGTH(bought), 0)
+                                    + COALESCE(OCTET_LENGTH(key) + OCTET_LENGTH(about), 0) + 10), 0)
                  FROM shopping_tick WHERE ${HERE} AND ticked = 1)
             + (SELECT COALESCE(SUM(OCTET_LENGTH(text) + ${ROW_BYTES}), 0)
                  FROM shopping_item WHERE ${HERE} AND removed = 0)`,
@@ -123,15 +142,18 @@ export function stateBytes(owner: number | null, week: string): number {
 
 export function shoppingState(owner: number | null, week: string): ShoppingState {
   const ticks = db
-    .prepare(`SELECT key, bought FROM shopping_tick WHERE ${HERE} AND ticked = 1 ORDER BY id`)
-    .all(...here(owner, week)) as { key: string; bought: string | null }[];
+    .prepare(`SELECT key, bought, about FROM shopping_tick WHERE ${HERE} AND ticked = 1 ORDER BY id`)
+    .all(...here(owner, week)) as { key: string; bought: string | null; about: string | null }[];
   const items = db
     .prepare(`SELECT item_id AS id, text, ticked FROM shopping_item WHERE ${HERE} AND removed = 0 ORDER BY shopping_item.id`)
     .all(...here(owner, week)) as { id: string; text: string; ticked: number }[];
+  const byKey = (column: "bought" | "about") =>
+    Object.fromEntries(ticks.flatMap((tick) => (tick[column] ? [[tick.key, JSON.parse(tick[column])]] : [])));
   return {
     weekStartDate: week,
     ticks: ticks.map((tick) => tick.key),
-    bought: Object.fromEntries(ticks.flatMap((tick) => (tick.bought ? [[tick.key, JSON.parse(tick.bought)]] : []))),
+    bought: byKey("bought"),
+    about: byKey("about"),
     items: items.map((item) => ({ ...item, ticked: item.ticked === 1 })),
   };
 }
@@ -155,9 +177,9 @@ function counts(owner: number | null, week: string): Counts {
 export function applyOps(owner: number | null, week: string, ops: Op[]): void {
   // Taps with the same time: the one that comes last wins, as in one batch it was last.
   const tick = db.prepare(
-    `INSERT INTO shopping_tick (user_id, week_start_date, key, ticked, bought, at) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO shopping_tick (user_id, week_start_date, key, ticked, bought, about, at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (IFNULL(user_id, 0), week_start_date, key)
-     DO UPDATE SET ticked = excluded.ticked, bought = excluded.bought, at = excluded.at WHERE excluded.at >= at`,
+     DO UPDATE SET ticked = excluded.ticked, bought = excluded.bought, about = excluded.about, at = excluded.at WHERE excluded.at >= at`,
   );
   const item = db.prepare(
     `INSERT INTO shopping_item (user_id, week_start_date, item_id, text, ticked, at) VALUES (?, ?, ?, ?, ?, ?)
@@ -179,7 +201,8 @@ export function applyOps(owner: number | null, week: string, ops: Op[]): void {
       else if (op.type === "item") item.run(owner, week, op.id.toLowerCase(), op.text.trim(), op.ticked ? 1 : 0, at);
       else {
         const bought = op.ticked && op.bought?.length ? op.bought.map(({ quantity, unit }) => ({ quantity, unit })) : null;
-        tick.run(owner, week, op.key, op.ticked ? 1 : 0, bought && JSON.stringify(bought), at);
+        const about = op.ticked && op.about ? { name: op.about.name, dishes: op.about.dishes.map(({ id, title }) => ({ id, title })) } : null;
+        tick.run(owner, week, op.key, op.ticked ? 1 : 0, bought && JSON.stringify(bought), about && JSON.stringify(about), at);
       }
     }
     const after = counts(owner, week);

@@ -28,6 +28,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .basket { margin: 2rem 1rem 0; background: var(--paper-2); border-radius: 1.6rem; padding: 1.4rem 0 0.6rem; --edge: 1.25rem; }
 .basket .item-name, .basket .item-amount { color: var(--ink-2); }
 .basket .item-name, .basket .whole { text-decoration: line-through; text-decoration-thickness: 1px; }
+/* A block would be struck through with the name. */
+.basket .item-name .spare { display: inline-block; width: 100%; text-decoration: none; }
 .at-home { display: flex; gap: 0.6rem; align-items: flex-start; overflow-wrap: anywhere; padding: 1.5rem var(--edge); font-size: var(--t-small); }
 .shopping { padding-bottom: 5.5rem; overflow-anchor: none; }
 .add-item { position: fixed; z-index: 10; inset: auto 0 calc(var(--bar) + env(safe-area-inset-bottom)); display: flex; gap: min(0.6rem, 2.5vw); padding: 0.6rem min(1rem, 4vw); background: var(--paper); }

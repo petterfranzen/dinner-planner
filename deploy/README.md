@@ -57,9 +57,10 @@ open, no-login mode (`backend/src/auth.ts`, `loadLoginConfig`). A public
 instance with no login shows everyone's recipes to everyone, so that combination
 is a hard error, not a warning.
 
-Optional overrides for the backup script (see **Back up**): `BACKUP_DIR`
+The backup script (see **Back up**) has optional overrides too: `BACKUP_DIR`
 (default `deploy/backups`), `KEEP` (default `14`), `DB_NAME` (default
-`dinner-planner.sqlite3`).
+`dinner-planner.sqlite3`). It doesn't read them from `.env`: set them where it is
+run, such as in the crontab line.
 
 ## Once: register the sign-in apps
 
@@ -133,7 +134,7 @@ cd /srv/dinner-planner && sudo git pull && sudo deploy/auto-update.sh install
 ```
 
 From then on every merge to `main` is live within about 5 minutes of its images
-being published: the script backs up (to `backups/updates/`, the newest 5), starts
+being published: the script backs up (to `backups/updates/`, the newest 5 at most), starts
 the new version, waits until the app is healthy and then writes it to
 `IMAGE_TAG`. Otherwise it goes back to the version before and leaves that build
 alone. It also starts the app again if it finds it down. `/api/health` shows the running commit as `version`.
@@ -183,10 +184,20 @@ docker compose -f compose.yml up -d
 `backup.sh` takes a **consistent** copy using SQLite's online backup API (not
 `cp`): a copy taken while the app is serving requests is a valid, complete
 database, which a plain file copy of a live WAL database is not. It keeps the
-newest `KEEP` copies (14 by default, so a daily run keeps two weeks) and exits
-non-zero on any failure — a corrupt or failed copy is never kept. Only files
-named `<database>.<YYYY-MM-DD>T<HHMMSS>.bak` are rotated: rename a copy (for
-example `...-before-upgrade.bak`) to keep it.
+copies from the newest `KEEP` days that have any (14 by default, so a daily run keeps
+two weeks, and extra ones made by hand don't push out older days) and exits
+non-zero on any failure — a corrupt or failed copy is never kept. What a killed run
+left half written is removed by the next run once it is a day old. Only files
+named by the script are deleted: rename a copy (for example
+`...-before-upgrade.bak`) to keep it, but not for long, as it also keeps what people
+have deleted since (see the privacy page, which promises about two weeks).
+
+The nightly run also deletes the copies made before automatic updates
+(`updates/` in the same directory) once they are older than all the nightly copies
+kept. The newest of them stays until the app has run healthy for a day since that
+update, so a bad update can be undone. While there are fewer than `KEEP` days with
+copies, or if the nightly run has stopped, nothing is deleted by age. Run it as the user who
+owns `updates/` (root, for automatic updates); otherwise it says that it can't clean up there.
 
 ```bash
 cd deploy
@@ -230,12 +241,14 @@ one until it is done.
 The file must pass `integrity_check` and have this app's tables and columns, so
 backups made by this script work and databases from before per-user data (PR 19)
 do not. Before replacing anything, the current database is saved as
-`backups/<database>.pre-restore-<time>.bak`, which rotation never deletes; remove
-old ones by hand. If the file is rejected, the backend is not healthy on it, or
+`backups/<database>.pre-restore-<time>.bak`, which a nightly run deletes once it is
+older than all the nightly copies kept, so after about two weeks. If the file is rejected, the backend is not healthy on it, or
 the script is interrupted, the previous database is put back, the backend is
 started and the script exits non-zero. Restoring discards everything written
 since the backup.
 
 If the current database is too damaged to be saved, the restore refuses. To
 replace it anyway: `WITHOUT_SAVING=1 ./backup.sh restore <file>` (the replaced
-files then stay on the data volume as `<database>.previous-<time>`).
+files then stay on the data volume as `<database>.previous-<time>`). Nothing
+deletes those: remove them by hand within two weeks, as the privacy page promises
+that deleted things are gone from the backups by then.

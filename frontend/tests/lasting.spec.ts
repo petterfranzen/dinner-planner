@@ -169,7 +169,8 @@ test("cooking double is undone for both days", async ({ page, server }) => {
   await page.goto("/");
   await expect(page.locator(".to-shop")).toBeVisible();
   await page.locator('.day[data-day="3"]').getByRole("button").first().click();
-  await page.getByRole("button", { name: /^Cook double/ }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double, leftovers on Friday" }).click();
   await expect(page.locator('.day[data-day="4"]')).toContainText("Leftovers");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator('.day[data-day="4"]')).toContainText("Mormor");
