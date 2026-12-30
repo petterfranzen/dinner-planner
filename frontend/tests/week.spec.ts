@@ -451,3 +451,58 @@ test("leftovers are not planned for a day that has been, and one day left needs 
   await page.getByRole("button", { name: /^Cook double, leftovers on Sunday/ }).click();
   await expect(page.locator(".toast")).toContainText("Sunday has leftovers.");
 });
+
+test("one more day of leftovers cooks for one more day, not for twice as many again", async ({ page, server }) => {
+  server.week = [on(3, 2, 4), on(4, null, null, "Leftovers: Linssoppa")];
+  await daySheet(page, 3);
+  await expect(page.getByRole("button", { name: "Cook double" })).toHaveCount(0);
+  await page.getByRole("button", { name: "One more day of leftovers" }).click();
+  // Friday has them already.
+  await expect(page.locator(".again [aria-pressed]")).toHaveText(["Sat", "Sun"]);
+  await page.getByRole("button", { name: "Cook for 6, leftovers on Saturday too" }).click();
+  await expect(page.locator(".toast")).toContainText("Cooking for 6 on Thursday. Saturday has leftovers.");
+  expect(servingsOn(server, 3)).toBe(6);
+
+  // And back again, a day at a time.
+  for (const [day, servings] of [["Saturday", 4], ["Friday", 2]] as const) {
+    await page.getByRole("button", { name: new RegExp(`${day}: Linssoppa`) }).first().click();
+    await page.getByRole("button", { name: "Take it off the week" }).click();
+    await page.getByRole("button", { name: `Cook for ${servings}` }).click();
+    await expect(page.locator(".toast")).toContainText(`Cooking for ${servings} on Thursday.`);
+  }
+  expect(servingsOn(server, 3)).toBe(null);
+});
+
+const clearSunday = async (page: Page) => {
+  await daySheet(page, 6);
+  await page.getByRole("button", { name: "Take it off the week" }).click();
+  await expect(page.locator(".toast")).toContainText("Sunday is free again.");
+};
+
+test("the same dish cooked twice: no offer to cook less when it could be for either", async ({ page, server }) => {
+  server.week = [on(2, 2, 4), on(4, 2, 4), on(6, null, null, "Leftovers: Linssoppa")];
+  await clearSunday(page);
+  await expect(page.getByRole("button", { name: /^Cook for/ })).toHaveCount(0);
+});
+
+test("the same dish cooked twice: the offer is for the one that nothing eats now", async ({ page, server }) => {
+  server.week = [on(2, 2, 4), on(3, null, null, "Leftovers: Linssoppa"), on(4, 2, 4), on(6, null, null, "Leftovers: Linssoppa")];
+  await clearSunday(page);
+  await expect(page.locator(".toast")).toContainText("Linssoppa on Friday is still for 4.");
+  // And for the one that was doubled, though the other is nearer.
+  server.week = [on(2, 2, 4), on(4, 2), on(6, null, null, "Leftovers: Linssoppa")];
+  await clearSunday(page);
+  await expect(page.locator(".toast")).toContainText("Linssoppa on Wednesday is still for 4.");
+});
+
+test("goods left from a dinner taken off are not a list where everything is bought", async ({ page, server }) => {
+  server.shop.ticks = ["kokosmjölk"];
+  server.shop.about = { kokosmjölk: { name: "kokosmjölk", dishes: [{ id: 2, title: "Linssoppa" }] } };
+  await page.goto("/");
+  await expect(page.locator(".to-shop")).toBeVisible();
+  server.week = [];
+  const list = page.waitForResponse((r) => r.url().includes("/shopping-list?"));
+  await page.reload();
+  await list;
+  await expect(page.locator(".to-shop")).toHaveCount(0);
+});

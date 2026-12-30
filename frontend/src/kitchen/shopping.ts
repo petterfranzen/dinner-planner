@@ -1,9 +1,11 @@
 import { api } from "../api/client";
+import { addDays } from "../dateUtils";
 import { texts } from "../i18n";
 import { AISLES, amountOf, atHome, guessAisle, toRows, type Part, type Row } from "../lib/aisles";
 import { formatAmount, needsMore, parseLine, stem } from "../lib/ingredients";
 import { isSameThing } from "../lib/sameWords";
 import { read, useStored, write } from "../lib/store";
+import { useWeek } from "./plan";
 import { isTicked, loadTicks, newId, ownItems, tapped, useTicks, type OwnItem } from "./ticks";
 import { toast } from "../ui/toast";
 import type { About, ShoppingListItem } from "../types";
@@ -71,6 +73,17 @@ export function useShopping(week: string) {
   /** What is in the basket of something the plan now wants more of: "600 g". */
   const partly = (row: ShopRow) => (ticked(row) ? "" : amountOf(bought(row) ?? []));
   return { rows, ticked, partly, pantry, home: (row: ShopRow) => !row.own && !row.spare && atHome(pantry, row.name) };
+}
+
+/**
+ * What was bought the week before for a dinner that has since been moved to this one. The
+ * list can only tell: whether it is still there, and enough, is for the person to say.
+ */
+export function useBoughtBefore(week: string): (row: ShopRow) => ShopRow | undefined {
+  const { rows } = useShopping(addDays(week, -7));
+  const entries = useWeek(week);
+  const moved = (rows ?? []).filter((row) => row.spare?.about.dishes.some(({ id }) => entries?.some((entry) => entry.recipe_id === id)));
+  return (row) => (row.own || row.spare ? undefined : moved.find(({ spare }) => [row.key, ...row.also].map(asKey).includes(spare!.key)));
 }
 
 /** Puts a row in the basket with the amount it has now and the dishes it is for, or takes it out. */

@@ -127,63 +127,93 @@ const failed = (week: string, error: unknown) => {
   relook(week, error);
 };
 
-/** Whether a later dinner is leftovers of this one, or may be. */
-const hasLeftovers = (entries: MealPlanEntry[], cooked: MealPlanEntry) =>
+/** Cooked for another number than the recipe's: doubled for its leftovers, or set by hand. */
+const isRaised = (e: MealPlanEntry) => e.servings_override !== null && e.servings_override !== e.recipe_servings;
+
+/**
+ * The days that eat what is left of a dinner. A day says which dish it has, not when that was
+ * cooked. With the same dish cooked twice it goes with the nearest one before it that was
+ * cooked for another number than usual, or else with the nearest.
+ */
+export function leftoversOf(entries: MealPlanEntry[], cooked: MealPlanEntry): MealPlanEntry[] {
+  const dinners = entries.filter((e) => e.meal_type === "dinner").sort((a, b) => a.day_of_week - b.day_of_week);
+  return dinners.filter((e) => {
+    const dinner = dinnerOf(e);
+    if (dinner.kind !== "leftovers" || !dinner.detail || dinner.detail !== cooked.recipe_title) return false;
+    const before = dinners.filter((c) => c.day_of_week < e.day_of_week && c.recipe_id !== null && c.recipe_title === dinner.detail);
+    return (before.filter(isRaised).at(-1) ?? before.at(-1))?.day_of_week === cooked.day_of_week;
+  });
+}
+
+/** Whether a later day has leftovers without saying of what: they may be of this one. */
+const mayBeEaten = (entries: MealPlanEntry[], cooked: MealPlanEntry) =>
   entries.some((e) => {
     const dinner = dinnerOf(e);
-    return e.meal_type === "dinner" && dinner.kind === "leftovers" && e.day_of_week > cooked.day_of_week && (dinner.detail === null || dinner.detail === cooked.recipe_title);
+    return e.meal_type === "dinner" && e.day_of_week > cooked.day_of_week && dinner.kind === "leftovers" && dinner.detail === null;
   });
 
 /**
- * A dinner still cooked for twice as many when the last day of its leftovers is gone. Whether the
- * app doubled it or someone set the number for guests isn't stored, so it is only ever offered.
+ * A dinner still cooked for as many as before when a day of its leftovers is gone, and what is
+ * enough for the days that are left. Whether the app raised the number or someone set it for
+ * guests isn't stored, so it is only ever offered.
  */
-function stillDoubled(week: string, before: (MealPlanEntry | undefined)[]): { entry: MealPlanEntry; half: number } | null {
+function stillRaised(week: string, before: (MealPlanEntry | undefined)[]): { entry: MealPlanEntry; enough: number; left: number } | null {
   const now = read(keyOf(week), NOTHING).filter((e) => e.meal_type === "dinner");
   const today = addDays(currentWeekStart(), todayIndex());
+  const has = (day: number, title: string) => {
+    const dinner = dinnerOf(entryOn(now, day));
+    return dinner.kind === "leftovers" && dinner.detail === title;
+  };
   for (const was of before) {
     const ate = dinnerOf(was);
     if (!was || ate.kind !== "leftovers" || !ate.detail) continue;
-    const entry = now
-      .filter((e) => e.day_of_week < was.day_of_week && e.recipe_id !== null && e.recipe_title === ate.detail)
-      .sort((a, b) => b.day_of_week - a.day_of_week)[0];
+    const title = ate.detail;
+    let cooked = now.filter((e) => e.day_of_week < was.day_of_week && e.recipe_id !== null && e.recipe_title === title && isRaised(e));
+    // Cooked more than once: it was for the one that nothing eats now, if there is only one such.
+    if (cooked.length > 1) cooked = cooked.filter((e) => leftoversOf(now, e).length === 0);
+    if (cooked.length !== 1) continue;
+    const [entry] = cooked;
     // What was cooked yesterday can't be made smaller.
-    if (!entry || addDays(week, entry.day_of_week) < today || hasLeftovers(now, entry)) continue;
-    if (entry.servings_override === entry.recipe_servings) continue;
-    const half = (entry.servings_override ?? 0) / 2;
-    if (half >= 1 && Number.isInteger(half)) return { entry, half };
+    if (addDays(week, entry.day_of_week) < today || mayBeEaten(now, entry)) continue;
+    const gone = before.filter((e) => {
+      const dinner = dinnerOf(e);
+      return e && e.day_of_week > entry.day_of_week && dinner.kind === "leftovers" && dinner.detail === title && !has(e.day_of_week, title);
+    }).length;
+    const left = leftoversOf(now, entry).length;
+    const enough = ((entry.servings_override ?? 0) * (1 + left)) / (1 + left + gone);
+    if (gone > 0 && enough >= 1 && Number.isInteger(enough)) return { entry, enough, left };
   }
   return null;
 }
 
-/** Says what was changed, with an undo for it, and offers to halve a dinner that no longer needs to be double. */
+/** Says what was changed, with an undo for it, and offers to cook less of a dinner that fewer days eat of. */
 function sayChanged(week: string, said: string, before: (MealPlanEntry | undefined)[], undo: () => Promise<unknown>): void {
   const words = texts();
   const undoing = (run: () => Promise<unknown>) => ({ label: words.common.undo, run: () => void inTurn(run).catch((error) => failed(week, error)) });
-  const doubled = stillDoubled(week, before);
-  if (!doubled) return toast(said, undoing(undo));
-  const { entry, half } = doubled;
+  const raised = stillRaised(week, before);
+  if (!raised) return toast(said, undoing(undo));
+  const { entry, enough, left } = raised;
   const day = entry.day_of_week;
   const cooksOn = dayName(addDays(week, day));
-  const halve = async () => {
+  const cookLess = async () => {
     // The other one in the household may have planned the leftovers again while this was offered.
     const now = await fetchWeek(week, () => true);
-    const still = stillDoubled(week, before);
-    if (still?.half !== half || versionOf(still.entry) !== versionOf(entry)) {
+    const still = stillRaised(week, before);
+    if (still?.enough !== enough || versionOf(still.entry) !== versionOf(entry)) {
       const cooked = entryOn(now, day);
-      const eatenAgain = cooked && versionOf(cooked) === versionOf(entry) && hasLeftovers(now, cooked);
+      const eatenAgain = cooked && versionOf(cooked) === versionOf(entry) && (leftoversOf(now, cooked).length > left || mayBeEaten(now, cooked));
       return toast(eatenAgain ? words.day.staysFor(entry.recipe_title!, entry.servings_override!, cooksOn) : words.week.someoneElse);
     }
-    const saved = await put(week, day, { ...slotOf(entry)!, servingsOverride: half === entry.recipe_servings ? null : half }, versionOf(entry));
+    const saved = await put(week, day, { ...slotOf(entry)!, servingsOverride: enough === entry.recipe_servings ? null : enough }, versionOf(entry));
     const both = async () => {
       await undo();
       await put(week, day, slotOf(entry), saved);
     };
-    toast(words.day.cooksFor(half, cooksOn), undoing(both));
+    toast(words.day.cooksFor(enough, cooksOn), undoing(both));
   };
   toast(`${said} ${words.day.stillFor(entry.recipe_title!, entry.servings_override!, cooksOn)}`, undoing(undo), {
-    label: words.day.cookFor(half),
-    run: () => void inTurn(halve).catch((error) => failed(week, error)),
+    label: words.day.cookFor(enough),
+    run: () => void inTurn(cookLess).catch((error) => failed(week, error)),
   });
 }
 

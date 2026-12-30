@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addDays, currentWeekStart, dayAndMonth, dayName, dayShort, todayIndex } from "../dateUtils";
 import { useTexts } from "../i18n";
-import { LEFTOVERS, setDinner, setDinners, swapDinners } from "../kitchen/plan";
+import { entryOn, LEFTOVERS, leftoversOf, setDinner, setDinners, swapDinners, useWeek } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
 import { cap } from "../lib/text";
 import { DishArt, Icon, Link, Sheet, Stepper } from "../ui/bits";
@@ -21,9 +21,12 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
   const t = useTexts();
   const { dinner, title } = view;
   const day = dayName(view.iso);
+  const entries = useWeek(week) ?? [];
+  const cooked = entryOn(entries, view.day);
+  const eaten = cooked ? leftoversOf(entries, cooked).map((e) => e.day_of_week) : [];
   // The days left of the week to eat it again, the next one first.
   const today = addDays(currentWeekStart(), todayIndex());
-  const later = days.filter((d) => d.day > view.day && d.iso >= today);
+  const later = days.filter((d) => d.day > view.day && d.iso >= today && !eaten.includes(d.day));
   const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const again = later.find((d) => d.day === chosen) ?? later[0];
@@ -35,7 +38,10 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
   function serve(servings: number) {
     if (dinner.kind === "recipe") void setDinner(week, view.day, { recipeId: dinner.id, servingsOverride: servings, note: dinner.note });
   }
-  /** The chosen day eats what is left, so this one cooks twice as much. */
+  // Twice as much for the first day of leftovers, and as much again as each day has now for one more.
+  const extra = dinner.kind === "recipe" ? dinner.servings + Math.ceil(dinner.servings / (1 + eaten.length)) : 0;
+  const cookExtra = (on: string) => (eaten.length > 0 ? t.day.cookMore(extra, on) : t.day.cookDouble(on));
+  /** The chosen day eats what is left, so this one cooks more. */
   function cookDouble() {
     if (dinner.kind !== "recipe" || !again) return;
     onClose();
@@ -43,9 +49,9 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
       week,
       [
         [again.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` }],
-        [view.day, { recipeId: dinner.id, servingsOverride: dinner.servings * 2, note: dinner.note }],
+        [view.day, { recipeId: dinner.id, servingsOverride: extra, note: dinner.note }],
       ],
-      t.day.doubled(dinner.servings * 2, day, dayName(again.iso)),
+      t.day.doubled(extra, day, dayName(again.iso)),
     );
   }
 
@@ -115,7 +121,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
             <button onClick={cookDouble}>
               <Icon name="leftovers" />
               <span>
-                {t.day.cookDouble(dayName(again.iso))}
+                {cookExtra(dayName(again.iso))}
                 {instead}
               </span>
             </button>
@@ -124,7 +130,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
         {dinner.kind === "recipe" && again && later.length > 1 && (
           <li>
             <button aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-              <Icon name="leftovers" /> {t.day.double}
+              <Icon name="leftovers" /> {eaten.length > 0 ? t.day.oneMore : t.day.double}
             </button>
             {choosing && (
               <fieldset className="again" ref={choices}>
@@ -143,7 +149,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
                   ))}
                 </div>
                 <div aria-live="polite">{instead}</div>
-                <button className="btn" onClick={cookDouble}>{t.day.cookDouble(dayName(again.iso))}</button>
+                <button className="btn" onClick={cookDouble}>{cookExtra(dayName(again.iso))}</button>
               </fieldset>
             )}
           </li>

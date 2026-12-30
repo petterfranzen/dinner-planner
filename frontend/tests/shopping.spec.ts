@@ -451,3 +451,31 @@ test("a changed recipe, a tick from before, and what is marked as at home", asyn
   await expect(spare(page, /^Kokosmjölk/)).toContainText("Köpt, men behövs inte längre den här veckan");
   await expect(basket(page).getByRole("checkbox")).toHaveCount(1);
 });
+
+test("a dinner moved to next week: its list says what was bought for it already", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Röda linser/ })).toContainText("Linssoppa");
+  await page.getByRole("checkbox", { name: /^Röda linser/ }).click();
+  await expect.poll(() => server.shop.ticks).toEqual(["röda linser"]);
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await expect.poll(() => server.shop.ticks).toHaveLength(2);
+  server.nextWeek = server.week.filter((e) => e.recipe_id === 2);
+  server.week = [];
+  // Opened straight at next week, as from the week page.
+  await page.goto("/shopping?week=2026-11-09");
+  const lentils = page.locator(".aisles").getByRole("checkbox", { name: /^Röda linser/ });
+  await expect(lentils).toContainText("Bought for Linssoppa the week before: 3 dl");
+  await expect(lentils).not.toBeChecked();
+  await expect(page.getByText(/the week before/)).toHaveCount(1);
+});
+
+test("a row on its way out does not follow to the other week", async ({ page, server }) => {
+  server.shop.ticks = ["kokosmjölk"];
+  server.shop.about = { kokosmjölk: { name: "kokosmjölk", dishes: [{ id: 9, title: "Gryta" }] } };
+  await page.goto("/shopping");
+  await spare(page, /^Kokosmjölk/).click();
+  await expect(spare(page, /^Kokosmjölk/)).not.toBeChecked();
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByText("Nothing to buy yet")).toBeVisible();
+  await expect(page.getByText("Kokosmjölk")).toHaveCount(0);
+});
