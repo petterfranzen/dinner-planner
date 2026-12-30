@@ -130,10 +130,10 @@ export const privacyEn: Privacy = {
       body: (
         <>
           <p>
-            The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. It also keeps the
-            copies it made before the last 5 updates of the app. So when you delete something, photos too, it disappears from the
-            live database at once, but a copy may still sit in a backup taken before that. It is gone from the daily ones after about
-            two weeks, and from the others after 5 more updates.
+            The server keeps a daily backup of its database and keeps the newest 14 &mdash; about two weeks. It also saves
+            a copy before each update of the app and, if a backup ever has to be put back, of the database it replaced. Those go
+            when the daily ones from that time do. So when you delete something, photos too, it disappears from the live database
+            at once, but may still be in a backup taken before that. After about two weeks it is gone from all of them.
           </p>
         </>
       ),
