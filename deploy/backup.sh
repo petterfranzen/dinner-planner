@@ -19,8 +19,8 @@
 #
 # Exits non-zero on any failure, and a failed or corrupt copy is never left
 # behind as a backup. The newest KEEP copies are kept (14 by default), and what a
-# restore saved goes when it is older than all of those. Only files named by this
-# script are ever deleted.
+# restore or an automatic update saved goes when it is older than all of those.
+# Only files named by this script are ever deleted.
 #
 # Requires: docker, sha256sum, and read access to the stack's deploy/.env
 # (compose interpolates deploy/compose.yml, whose PUBLIC_URL and SESSION_SECRET
@@ -171,9 +171,43 @@ save_copy() {
   return "$ok"
 }
 
+# Has the backend run since after $1, and healthy without a restart for the last
+# day? Not if that can't be told.
+settled_since() {
+  local id created started health day_ago
+  id="$(compose ps -q backend 2>/dev/null)" && [ -n "$id" ] || return 1
+  read -r created started health < <(docker inspect -f '{{.Created}} {{.State.StartedAt}} {{.State.Health.Status}}' "$id" 2>/dev/null) || return 1
+  [[ "$health" = healthy && "$created" = 2*Z && "$started" = 2*Z ]] || return 1
+  day_ago="$(date -u -d '1 day ago' +%Y-%m-%dT%H%M%S)" || return 1
+  created="${created:0:19}" started="${started:0:19}"
+  [[ "${created//:/}" > "$1" && "${started//:/}" < "$day_ago" ]]
+}
+
+# Delete the copies made before automatic updates that are older than $1. The
+# newest one stays until the update after it has proved itself: it is the way back.
+rotate_updates() {
+  local oldest="$1" dir="$BACKUP_DIR/updates" d='[0-9]' i saved
+  local copies=()
+  [ -d "$dir" ] || return 0
+  if [ ! -r "$dir" ] || [ ! -w "$dir" ] || [ ! -x "$dir" ]; then
+    echo "backup.sh: $(id -un) can't clean up $dir; copies from before updates stay there" >&2
+    return 0
+  fi
+  shopt -s nullglob
+  copies=("$dir/$DB_NAME".$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d.bak)
+  shopt -u nullglob
+  for ((i = 0; i < ${#copies[@]}; i++)); do
+    saved="${copies[i]##*/"$DB_NAME".}"
+    saved="${saved%.bak}"
+    [[ "$saved" < "$oldest" ]] || return 0
+    if ((i == ${#copies[@]} - 1)) && ! settled_since "$saved"; then return 0; fi
+    rm -f "${copies[i]}"
+  done
+}
+
 # Delete all but the newest KEEP scheduled backups, never $1 (the one just made),
-# and the pre-restore copies older than the oldest one kept, so that nothing a
-# person deleted lives on in those. While there are fewer than KEEP, all stay.
+# and the copies from restores and updates older than the oldest one kept, so that
+# nothing a person deleted lives on in those. While there are fewer than KEEP, all stay.
 # Only exact names match: copies renamed by hand stay. The glob's order is oldest
 # first.
 rotate() {
@@ -194,12 +228,14 @@ rotate() {
   # The new copy is the oldest one if the clock was set back.
   if [[ "$just_made" < "$oldest" ]]; then oldest="$just_made"; fi
   oldest="${oldest##*/"$DB_NAME".}"
+  oldest="${oldest%.bak}"
   for f in ${before_restore[@]+"${before_restore[@]}"}; do
     name="${f##*/"$DB_NAME".pre-restore-}"
     [[ "$name" =~ ^([0-9T-]{17})-[0-9]+\.bak$ ]] || continue
     saved="${BASH_REMATCH[1]}"
-    if [[ "$saved" < "${oldest%.bak}" ]]; then rm -f "$f"; fi
+    if [[ "$saved" < "$oldest" ]]; then rm -f "$f"; fi
   done
+  rotate_updates "$oldest"
 }
 
 cmd_backup() {

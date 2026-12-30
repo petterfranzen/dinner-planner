@@ -134,7 +134,7 @@ cd /srv/dinner-planner && sudo git pull && sudo deploy/auto-update.sh install
 ```
 
 From then on every merge to `main` is live within about 5 minutes of its images
-being published: the script backs up (to `backups/updates/`, the newest 5), starts
+being published: the script backs up (to `backups/updates/`, the newest 5 at most), starts
 the new version, waits until the app is healthy and then writes it to
 `IMAGE_TAG`. Otherwise it goes back to the version before and leaves that build
 alone. It also starts the app again if it finds it down. `/api/health` shows the running commit as `version`.
@@ -189,6 +189,13 @@ non-zero on any failure — a corrupt or failed copy is never kept. Only files
 named by the script are deleted: rename a copy (for example
 `...-before-upgrade.bak`) to keep it, but not for long, as it also keeps what people
 have deleted since (see the privacy page, which promises about two weeks).
+
+The nightly run also deletes the copies made before automatic updates
+(`updates/` in the same directory) once they are older than all the nightly copies
+kept. The newest of them stays until the app has run healthy for a day since that
+update, so a bad update can be undone. While there are fewer than `KEEP` nightly
+copies, or if the nightly run has stopped, nothing is deleted by age. Run it as the user who
+owns `updates/` (root, for automatic updates); otherwise it says that it can't clean up there.
 
 ```bash
 cd deploy
