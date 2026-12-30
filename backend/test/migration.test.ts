@@ -208,6 +208,19 @@ describe("migrating a database from before painted dishes", () => {
     expect(db.prepare("SELECT * FROM dish").all()).toEqual([{ photo_id: 7, crop: "", hash: "d", bytes: 1, file: "f", style: 1 }]);
     db.close();
   });
+
+  it("keeps what was ticked before a tick said what it was about", () => {
+    const db = open(file);
+    migrate(db);
+    db.exec(`
+      ALTER TABLE shopping_tick DROP COLUMN about;
+      INSERT INTO shopping_tick (week_start_date, key, ticked, bought, at) VALUES ('2026-11-02', 'ris', 1, '[]', 5);
+    `);
+    migrate(db);
+    migrate(db);
+    expect(db.prepare("SELECT key, ticked, bought, about, at FROM shopping_tick").all()).toEqual([{ key: "ris", ticked: 1, bought: "[]", about: null, at: 5 }]);
+    db.close();
+  });
 });
 
 // The version before households keeps each user's rows under their own id, and

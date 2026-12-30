@@ -40,7 +40,7 @@ export interface Server {
   /** Who this person shares with, and what the invitation "good-token" says. */
   household: Household;
   /** This week's ticks and own items, and the household they are of. */
-  shop: { household: number; ticks: string[]; bought: Record<string, unknown[]>; items: { id: string; text: string; ticked: boolean }[] };
+  shop: { household: number; ticks: string[]; bought: Record<string, unknown[]>; about?: Record<string, unknown>; items: { id: string; text: string; ticked: boolean }[] };
   /** Milliseconds before each answer. */
   delay: number;
 }
@@ -148,6 +148,7 @@ export async function serve(page: Page): Promise<Server> {
           shop.ticks = [...shop.ticks.filter((key) => key !== op.key), ...(op.ticked ? [op.key] : [])];
           if (op.ticked && op.bought?.length) shop.bought[op.key] = op.bought;
           else delete shop.bought[op.key];
+          shop.about = { ...shop.about, [op.key]: op.ticked ? op.about : undefined };
         } else if (op.type === "removeItem") shop.items = shop.items.filter((item) => item.id !== op.id);
         else {
           const same = shop.items.find((item) => item.id === op.id);

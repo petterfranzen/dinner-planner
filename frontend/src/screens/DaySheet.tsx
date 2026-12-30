@@ -1,4 +1,5 @@
-import { dayAndMonth, dayName, dayShort } from "../dateUtils";
+import { useEffect, useRef, useState } from "react";
+import { addDays, currentWeekStart, dayAndMonth, dayName, dayShort, todayIndex } from "../dateUtils";
 import { useTexts } from "../i18n";
 import { LEFTOVERS, setDinner, setDinners, swapDinners } from "../kitchen/plan";
 import type { DayView } from "../kitchen/useKitchen";
@@ -20,22 +21,31 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
   const t = useTexts();
   const { dinner, title } = view;
   const day = dayName(view.iso);
-  const next = days[view.day + 1];
+  // The days left of the week to eat it again, the next one first.
+  const today = addDays(currentWeekStart(), todayIndex());
+  const later = days.filter((d) => d.day > view.day && d.iso >= today);
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const again = later.find((d) => d.day === chosen) ?? later[0];
+  const choices = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (choosing) choices.current?.scrollIntoView({ block: "nearest" });
+  }, [choosing]);
 
   function serve(servings: number) {
     if (dinner.kind === "recipe") void setDinner(week, view.day, { recipeId: dinner.id, servingsOverride: servings, note: dinner.note });
   }
-  /** Tomorrow eats what is left, so tonight cooks twice as much. */
+  /** The chosen day eats what is left, so this one cooks twice as much. */
   function cookDouble() {
-    if (dinner.kind !== "recipe" || !next) return;
+    if (dinner.kind !== "recipe" || !again) return;
     onClose();
     void setDinners(
       week,
       [
-        [next.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` }],
+        [again.day, { recipeId: null, servingsOverride: null, note: `${LEFTOVERS}: ${title}` }],
         [view.day, { recipeId: dinner.id, servingsOverride: dinner.servings * 2, note: dinner.note }],
       ],
-      t.day.doubled(dinner.servings * 2, day, dayName(next.iso)),
+      t.day.doubled(dinner.servings * 2, day, dayName(again.iso)),
     );
   }
 
@@ -51,6 +61,8 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
     const off = [view, ...theirs];
     void setDinners(week, off.map((d) => [d.day, null]), t.day.freeWithLeftovers(off.map((d) => dayName(d.iso))), "after the first");
   }
+
+  const instead = again && again.dinner.kind !== "none" && <small>{t.day.insteadOf(<span lang={again.lang}>{again.title}</span>)}</small>;
 
   return (
     <Sheet label={`${cap(day)}: ${title}`} onClose={onClose}>
@@ -98,15 +110,42 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
             <Icon name="swap" /> {t.day.other}
           </button>
         </li>
-        {dinner.kind === "recipe" && next && (
+        {dinner.kind === "recipe" && again && later.length === 1 && (
           <li>
             <button onClick={cookDouble}>
               <Icon name="leftovers" />
               <span>
-                {t.day.cookDouble(dayName(next.iso))}
-                {next.dinner.kind !== "none" && <small>{t.day.insteadOf(<span lang={next.lang}>{next.title}</span>)}</small>}
+                {t.day.cookDouble(dayName(again.iso))}
+                {instead}
               </span>
             </button>
+          </li>
+        )}
+        {dinner.kind === "recipe" && again && later.length > 1 && (
+          <li>
+            <button aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+              <Icon name="leftovers" /> {t.day.double}
+            </button>
+            {choosing && (
+              <fieldset className="again" ref={choices}>
+                <legend>{t.day.leftoversWhen}</legend>
+                <div className="move-days">
+                  {later.map((other) => (
+                    <button
+                      key={other.day}
+                      aria-pressed={other === again}
+                      data-ground={other.ground}
+                      aria-label={`${cap(dayName(other.iso))}, ${other.title}`}
+                      onClick={() => setChosen(other.day)}
+                    >
+                      {cap(dayShort(other.iso))}
+                    </button>
+                  ))}
+                </div>
+                <div aria-live="polite">{instead}</div>
+                <button className="btn" onClick={cookDouble}>{t.day.cookDouble(dayName(again.iso))}</button>
+              </fieldset>
+            )}
           </li>
         )}
         <li>
