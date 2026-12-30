@@ -135,6 +135,10 @@ export const privacyEn: Privacy = {
             live database at once, but a copy may still sit in a backup taken before that. It is gone from the daily ones after about
             two weeks, and from the others after 5 more updates.
           </p>
+          <p>
+            Every night an encrypted copy goes to our second server, at Hostinger in [COUNTRY]; only the maker can open it, and
+            what you delete is gone from those copies after about two weeks.
+          </p>
         </>
       ),
     },

@@ -124,6 +124,10 @@ export const privacySv: Privacy = {
             uppdateringarna av appen. När du tar bort något, även bilder, försvinner det genast ur databasen, men det kan finnas kvar i en säkerhetskopia från tiden innan. Ur de
             dagliga är det borta efter ungefär två veckor, och ur de andra efter 5 uppdateringar till.
           </p>
+          <p>
+            Varje natt läggs en krypterad kopia på vår andra server, hos Hostinger i [LAND]. Bara den som gör appen kan öppna den, och det du tar bort är borta ur de kopiorna
+            efter ungefär två veckor.
+          </p>
         </>
       ),
     },
