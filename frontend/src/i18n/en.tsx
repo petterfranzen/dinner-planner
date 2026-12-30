@@ -213,6 +213,8 @@ export const en = {
     openRecipe: "Open recipe",
     move: "Move or swap with",
     other: "Choose something else",
+    double: "Cook double",
+    leftoversWhen: "Which day has the leftovers?",
     cookDouble: (day: string) => `Cook double, leftovers on ${day}`,
     insteadOf: (what: ReactNode) => <>Instead of {what}</>,
     doubled: (servings: number, day: string, next: string) => `Cooking for ${servings} on ${day}. ${next} has leftovers.`,

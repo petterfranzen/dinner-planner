@@ -207,6 +207,8 @@ export const sv: Texts = {
     openRecipe: "Öppna receptet",
     move: "Flytta till eller byt med",
     other: "Välj något annat",
+    double: "Laga dubbelt",
+    leftoversWhen: "Vilken dag blir det rester?",
     cookDouble: (day) => `Laga dubbelt, rester på ${day}`,
     insteadOf: (what) => <>I stället för {what}</>,
     doubled: (servings, day, next) => `Laga för ${servings} på ${day}. På ${next} blir det rester.`,

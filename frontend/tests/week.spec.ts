@@ -412,3 +412,42 @@ for (const [why, week] of Object.entries({
     await expect(page.getByText("Friday is free again.")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Cook for/ })).toHaveCount(0);
   });
+
+const daySheet = async (page: Page, day: number) => {
+  await page.goto("/");
+  await expect(page.locator(".to-shop")).toBeVisible();
+  await page.locator(`.day[data-day="${day}"]`).getByRole("button").first().click();
+};
+
+test("cooking double asks which day has the leftovers, with the next one chosen", async ({ page, server }) => {
+  server.week = [on(3, 2), on(4, null, null, "Mormor")];
+  await daySheet(page, 3);
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Cook double" }).click();
+  const days = sheet.getByRole("group", { name: "Which day has the leftovers?" });
+  await expect(days.locator("[aria-pressed]")).toHaveText(["Fri", "Sat", "Sun"]);
+  await expect(days.locator('[aria-pressed="true"]')).toHaveText("Fri");
+  await expect(days).toContainText("Instead of Mormor");
+  expect(server.writes).toEqual([]);
+  await days.getByRole("button", { name: /^Sunday/ }).click();
+  await expect(days).not.toContainText("Instead of");
+  await days.getByRole("button", { name: "Cook double, leftovers on Sunday" }).click();
+  await expect(page.locator(".toast")).toContainText("Cooking for 4 on Thursday. Sunday has leftovers.");
+  const plan = () => server.week.map((e) => [e.day_of_week, e.servings_override, e.note]).sort();
+  expect(plan()).toEqual([[3, 4, null], [4, null, "Mormor"], [6, null, "Leftovers: Linssoppa"]]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(plan).toEqual([[3, null, null], [4, null, "Mormor"]]);
+});
+
+test("leftovers are not planned for a day that has been, and one day left needs no choice", async ({ page, server }) => {
+  server.week = [on(0, 2), on(5, 3), on(6, 1)]; // it is Wednesday
+  await daySheet(page, 0);
+  await page.getByRole("button", { name: "Cook double" }).click();
+  await expect(page.locator(".again [aria-pressed]")).toHaveText(["Wed", "Thu", "Fri", "Sat", "Sun"]);
+  await daySheet(page, 6);
+  await expect(page.getByRole("button", { name: "Take it off the week" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Cook double/ })).toHaveCount(0);
+  await daySheet(page, 5);
+  await page.getByRole("button", { name: /^Cook double, leftovers on Sunday/ }).click();
+  await expect(page.locator(".toast")).toContainText("Sunday has leftovers.");
+});
