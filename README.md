@@ -39,9 +39,10 @@ English; see [Swedish and English](#swedish-and-english).
    (with servings for that day), leftovers, a meal out or a note. Dinners move
    and swap by dragging or from the day's own menu. "Give me ideas" fills free
    days from your own recipes. "Cook double" plans the leftovers for a later day
-   of the same week, the next one unless you choose another. When the last leftovers of a dinner are gone and
-   it is still planned for twice as many, the app offers to halve it, never by
-   itself: a number set by hand looks the same. With social login on, each user's plan
+   of the same week, the next one unless you choose another. After that it offers one more day, for
+   as many more as each day has now. When a leftovers day is gone and the dinner
+   is still planned for as many, the app offers to cook less, never by itself: a
+   number set by hand looks the same. With social login on, each user's plan
    is their own — see [Per-user data](#per-user-data).
 3. **Shopping list** — aggregates every ingredient from the week's planned
    recipes into one list, grouped into rough categories (Produce, Dairy,
@@ -368,6 +369,8 @@ week (`shopping_tick` and `shopping_item`; the code is in `backend/src/services/
   dinner is taken off the plan, or its recipe is deleted, what was bought stays in the basket with "Bought for
   Lentil soup, no longer planned". What wasn't ticked leaves the list. If the plan needs it again it is an ordinary ticked row, and
   unticking it takes it off the list. Ticks saved before the app sent this aren't shown once nothing needs them.
+  If the dinner was moved to the next week, that week's list says "Bought for Lentil soup the week before" on the
+  row, with the amount. It isn't ticked by itself: only you know if it is still there.
 - **Limits:** 200 taps in one request, and per week 200 own items and 500 ticks. A full list answers
   `429` with `"full": true`; ticking off and removing always work. Text is at most 200 characters.
 - **Kept for 8 weeks** after the week began. Older ones are deleted at start and once a day, and

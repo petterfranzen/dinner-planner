@@ -3,7 +3,7 @@ import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
 import { texts, useTexts } from "../i18n";
 import { loadWeek, useWeek } from "../kitchen/plan";
-import { addItem, inOrder, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
+import { addItem, inOrder, loadShopping, removeItem, setTick, toggleHome, useBoughtBefore, useShopping, type ShopRow } from "../kitchen/shopping";
 import { AISLES } from "../lib/aisles";
 import { copyText } from "../lib/copy";
 import { autoRetryDelay } from "../lib/retry";
@@ -36,6 +36,7 @@ export function ShoppingScreen() {
   const [sending, setSending] = useState(false);
   const [line, setLine] = useState("");
   const { rows, ticked, partly, home } = useShopping(week);
+  const boughtBefore = useBoughtBefore(week);
   const uses = useFoodUses(week);
   const dishesFor = useDishesFor(week);
   const entries = useWeek(week);
@@ -46,6 +47,8 @@ export function ShoppingScreen() {
     const timer = setTimeout(() => setHeld({}), PAUSE);
     return () => clearTimeout(timer);
   }, [held]);
+  // A row pressed on one week's list is nothing to the other week.
+  useEffect(() => setHeld({}), [week]);
 
   useEffect(() => {
     let stopped = false;
@@ -79,6 +82,8 @@ export function ShoppingScreen() {
         },
       );
     void load();
+    // For what was bought to a dinner that has been moved here. The list does without it.
+    loadShopping(addDays(week, -7)).catch(() => {});
     // Someone else in the household may be in the same shop, or at home changing the plan.
     const others = setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine) void get().catch(() => {});
@@ -124,6 +129,15 @@ export function ShoppingScreen() {
     return gone.length > 0 ? t.shopping.boughtFor(gone.map(({ title }) => shortTitle(title))) : t.shopping.notNeeded;
   };
 
+  /** What is in the basket already, here or on the list of the week before. */
+  const alreadyNote = (item: ShopRow) => {
+    if (had(item)) return t.shopping.alreadyIn(had(item));
+    const before = boughtBefore(item);
+    if (!before?.spare) return "";
+    const here = before.spare.about.dishes.filter(({ id }) => entries?.some((entry) => entry.recipe_id === id));
+    return t.shopping.boughtBefore(here.map(({ title }) => shortTitle(title)), before.amount);
+  };
+
   const row = (item: ShopRow, on: boolean, press: () => void) => (
     <li key={item.key} data-on={on || undefined}>
       <button role="checkbox" aria-checked={on} onClick={press}>
@@ -131,7 +145,7 @@ export function ShoppingScreen() {
           <span className="item-name">
             <span lang={lang}>{wholeWords(cap(item.name))}</span>
             {!(checking ? on : inBasket(item)) && uses(item.name) && <small lang={langOf(uses(item.name))}>{wholeWords(uses(item.name))}</small>}
-            {!(checking ? on : inBasket(item)) && had(item) && <small>{t.shopping.alreadyIn(had(item))}</small>}
+            {!(checking ? on : inBasket(item)) && alreadyNote(item) && <small>{alreadyNote(item)}</small>}
             {item.spare && <small className="spare">{spareNote(item.spare.about)}</small>}
           </span>
           <span className="item-amount">{item.amount}</span>
@@ -259,19 +273,22 @@ export function ShoppingScreen() {
         </form>
       )}
 
-      {sending && <ShareSheet week={week} rows={left} partly={partly} onClose={() => setSending(false)} />}
+      {sending && <ShareSheet week={week} rows={left} already={alreadyNote} onClose={() => setSending(false)} />}
     </main>
   );
 }
 
-function ShareSheet({ week, rows, partly, onClose }: { week: string; rows: ShopRow[]; partly: (row: ShopRow) => string; onClose: () => void }) {
+function ShareSheet({ week, rows, already, onClose }: { week: string; rows: ShopRow[]; already: (row: ShopRow) => string; onClose: () => void }) {
   const t = useTexts();
   /** Set when there is no clipboard to put it on, so the text is offered to copy by hand instead. */
   const [byHand, setByHand] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const text = AISLES.flatMap((aisle) => {
     const here = rows.filter((row) => row.aisle === aisle);
-    return here.length ? [t.shopping.aisles[aisle], ...here.map((row) => `- ${row.name}${row.amount ? ` (${row.amount}${partly(row) && `, ${t.shopping.alreadyIn(partly(row))}`})` : ""}`), ""] : [];
+    return here.length ? [t.shopping.aisles[aisle], ...here.map((row) => {
+          const about = [row.amount, already(row)].filter(Boolean).join(", ");
+          return `- ${row.name}${about && ` (${about})`}`;
+        }), ""] : [];
   })
     .join("\n")
     .trim();

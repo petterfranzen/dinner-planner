@@ -433,7 +433,8 @@ function ToShop({ week }: { week: string }) {
   useEffect(() => {
     if (entries) loadShopping(week).catch(() => {});
   }, [entries, week]);
-  if (!rows || rows.length === 0) return null;
+  // What is only left in the basket from a dinner taken off is nothing to shop for.
+  if (!rows?.some((row) => !row.spare)) return null;
   const left = rows.filter((row) => !ticked(row) && !home(row));
   // This week goes unnamed, so that the page opened again on Monday is about the new one.
   return (

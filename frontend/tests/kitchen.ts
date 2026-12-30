@@ -5,6 +5,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 /** Wednesday, so there are days both behind and ahead in the week of 2 November 2026. */
 export const NOW = new Date("2026-11-04T17:00:00");
 export const WEEK = "2026-11-02";
+const NEXT_WEEK = "2026-11-09";
 
 const line = (quantity: number | null, unit: string | null, name: string) => ({ quantity, unit, name });
 const recipe = (id: number, title: string, servings: number, ingredients: ReturnType<typeof line>[], instructions: string) => ({
@@ -34,6 +35,7 @@ export interface Server {
   answers: Record<string, Answer>;
   recipes: ReturnType<typeof recipes>;
   week: Entry[];
+  nextWeek: Entry[];
   pantry: string[];
   signedIn: boolean;
   user: { id: number; provider: string; displayName: string };
@@ -59,7 +61,8 @@ const dinner = (day: number, recipe_id: number | null, note: string | null = nul
 
 /** Answers /api from memory, the way the real one does for these calls. */
 export async function serve(page: Page): Promise<Server> {
-  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, household: { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false }, shop: { household: 1, ticks: [], bought: {}, items: [] }, delay: 0 };
+  const server: Server = { writes: [], answers: {}, recipes: recipes(), week: [dinner(2, 1), dinner(3, 2), dinner(4, null, "Eating out: Mormor")], nextWeek: [], pantry: ["salt"], signedIn: true, user: { id: 1, provider: "google", displayName: "Kim Test" }, household: { members: [memberOf("Kim Test", "google", true)], invites: [], canLeave: false }, shop: { household: 1, ticks: [], bought: {}, items: [] }, delay: 0 };
+  const entriesOf = (week: string) => (week === WEEK ? server.week : week === NEXT_WEEK ? server.nextWeek : []);
   const full = (week: string) => (e: Entry) => {
     const found = server.recipes.find((r) => r.id === e.recipe_id);
     return { id: e.day_of_week + 1, week_start_date: week, ...e, recipe_title: found?.title ?? null, recipe_servings: found?.servings ?? null, version: versionOf(e) };
@@ -133,7 +136,7 @@ export async function serve(page: Page): Promise<Server> {
     }
     if (path === "/api/meal-plan") {
       const week = url.searchParams.get("week")!;
-      return route.fulfill({ json: { weekStartDate: week, entries: week === WEEK ? server.week.map(full(week)) : [] } });
+      return route.fulfill({ json: { weekStartDate: week, entries: entriesOf(week).map(full(week)) } });
     }
     if (path === "/api/shopping-list/pantry") {
       if (method === "PUT") server.pantry = [...server.pantry.filter((n) => n !== body.name), ...(body.have ? [body.name] : [])];
@@ -160,7 +163,7 @@ export async function serve(page: Page): Promise<Server> {
     }
     if (path === "/api/shopping-list") {
       const week = url.searchParams.get("week")!;
-      const planned = week === WEEK ? server.week.flatMap((e) => server.recipes.filter((r) => r.id === e.recipe_id)) : [];
+      const planned = entriesOf(week).flatMap((e) => server.recipes.filter((r) => r.id === e.recipe_id));
       const items = new Map<string, { name: string; quantity: number | null; unit: string | null; category: string }>();
       for (const { name, quantity, unit } of planned.flatMap((r) => r.ingredients)) {
         const same = items.get(`${name}/${unit}`);
