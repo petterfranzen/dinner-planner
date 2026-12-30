@@ -184,8 +184,10 @@ docker compose -f compose.yml up -d
 `backup.sh` takes a **consistent** copy using SQLite's online backup API (not
 `cp`): a copy taken while the app is serving requests is a valid, complete
 database, which a plain file copy of a live WAL database is not. It keeps the
-newest `KEEP` copies (14 by default, so a daily run keeps two weeks) and exits
-non-zero on any failure — a corrupt or failed copy is never kept. Only files
+copies from the newest `KEEP` days that have any (14 by default, so a daily run keeps
+two weeks, and extra ones made by hand don't push out older days) and exits
+non-zero on any failure — a corrupt or failed copy is never kept. What a killed run
+left half written is removed by the next run once it is a day old. Only files
 named by the script are deleted: rename a copy (for example
 `...-before-upgrade.bak`) to keep it, but not for long, as it also keeps what people
 have deleted since (see the privacy page, which promises about two weeks).
@@ -193,7 +195,7 @@ have deleted since (see the privacy page, which promises about two weeks).
 The nightly run also deletes the copies made before automatic updates
 (`updates/` in the same directory) once they are older than all the nightly copies
 kept. The newest of them stays until the app has run healthy for a day since that
-update, so a bad update can be undone. While there are fewer than `KEEP` nightly
+update, so a bad update can be undone. While there are fewer than `KEEP` days with
 copies, or if the nightly run has stopped, nothing is deleted by age. Run it as the user who
 owns `updates/` (root, for automatic updates); otherwise it says that it can't clean up there.
 

@@ -18,8 +18,9 @@
 # needs access to anything on the host.
 #
 # Exits non-zero on any failure, and a failed or corrupt copy is never left
-# behind as a backup. The newest KEEP copies are kept (14 by default), and what a
-# restore or an automatic update saved goes when it is older than all of those.
+# behind as a backup. The copies from the newest KEEP days that have any are kept
+# (14 by default), and what a restore or an automatic update saved goes when it is
+# older than all of those.
 # Only files named by this script are ever deleted.
 #
 # Requires: docker, sha256sum, and read access to the stack's deploy/.env
@@ -205,30 +206,63 @@ rotate_updates() {
   done
 }
 
-# Delete all but the newest KEEP scheduled backups, never $1 (the one just made),
-# and the copies from restores and updates older than the oldest one kept, so that
-# nothing a person deleted lives on in those. While there are fewer than KEEP, all stay.
+# Delete what a run that was killed (or a power cut) left half written: only files
+# named by save_copy, and only a day after they were last written to.
+remove_partial() {
+  local d='[0-9]' f name
+  local partial=()
+  shopt -s nullglob
+  partial=("$BACKUP_DIR/$DB_NAME".*.bak.partial.$d*)
+  shopt -u nullglob
+  for f in ${partial[@]+"${partial[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    [[ "$name" =~ ^(pre-restore-)?[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}(-[0-9]+)?\.bak\.partial\.[0-9]+(\.log)?$ ]] || continue
+    if [ -n "$(find "$f" -maxdepth 0 -type f -mmin +1440 2>/dev/null)" ]; then
+      rm -f "$f" || echo "backup.sh: could not remove $f" >&2
+    fi
+  done
+}
+
+# Keep the scheduled backups from the newest KEEP days that have any, always with $1
+# (the one just made), and delete the older ones. Days and not copies, so that many
+# made by hand in one day don't push out the others. Then delete the copies from
+# restores and updates older than the oldest one kept, so that nothing a person deleted
+# lives on in those. While there are fewer than KEEP days, all stay.
 # Only exact names match: copies renamed by hand stay. The glob's order is oldest
 # first.
 rotate() {
-  local just_made="$1" d='[0-9]' f i excess saved name
+  local just_made="$1" d='[0-9]' f excess saved name today day last="" first oldest=""
   local time="$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d"
-  local others=() before_restore=()
+  local others=() before_restore=() days=()
   shopt -s nullglob
-  for f in "$BACKUP_DIR/$DB_NAME".$time.bak; do
-    [ "$f" = "$just_made" ] || others+=("$f")
-  done
+  others=("$BACKUP_DIR/$DB_NAME".$time.bak)
   before_restore=("$BACKUP_DIR/$DB_NAME".pre-restore-$time-$d*.bak)
   shopt -u nullglob
-  excess=$((${#others[@]} - (KEEP - 1)))
-  for ((i = 0; i < excess; i++)); do rm -f "${others[i]}"; done
+  just_made="${just_made##*/"$DB_NAME".}"
+  just_made="${just_made%.bak}"
+  today="${just_made:0:10}"
+
+  # The other days with copies, oldest first.
+  for f in ${others[@]+"${others[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    day="${name:0:10}"
+    [ "$day" = "$today" ] || [ "$day" = "$last" ] || days+=("$day")
+    last="$day"
+  done
+  excess=$((${#days[@]} - (KEEP - 1)))
   [ "$excess" -ge 0 ] || return 0
 
-  local oldest="${others[excess]:-$just_made}"
-  # The new copy is the oldest one if the clock was set back.
-  if [[ "$just_made" < "$oldest" ]]; then oldest="$just_made"; fi
-  oldest="${oldest##*/"$DB_NAME".}"
-  oldest="${oldest%.bak}"
+  first="${days[excess]:-$today}"
+  for f in ${others[@]+"${others[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    day="${name:0:10}"
+    if [[ "$day" != "$today" && "$day" < "$first" ]]; then
+      rm -f "$f"
+    elif [ -z "$oldest" ]; then
+      oldest="${name%.bak}" # may be the new copy, if the clock was set back
+    fi
+  done
+  [ -n "$oldest" ] || oldest="$just_made"
   for f in ${before_restore[@]+"${before_restore[@]}"}; do
     name="${f##*/"$DB_NAME".pre-restore-}"
     [[ "$name" =~ ^([0-9T-]{17})-[0-9]+\.bak$ ]] || continue
@@ -241,6 +275,7 @@ rotate() {
 cmd_backup() {
   [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || die "KEEP must be a positive whole number, not '$KEEP'"
   prepare_backup_dir
+  remove_partial
   local final
   final="$BACKUP_DIR/$DB_NAME.$(stamp).bak"
   save_copy "$final" || die "backup failed"
@@ -337,7 +372,7 @@ cmd_restore() {
 usage() {
   cat >&2 <<'USAGE'
 usage:
-  backup.sh                 take one consistent backup into $BACKUP_DIR (newest $KEEP kept)
+  backup.sh                 take one consistent backup into $BACKUP_DIR (the newest $KEEP days' are kept)
   backup.sh restore FILE    stop the backend, restore FILE, start it again
 USAGE
 }

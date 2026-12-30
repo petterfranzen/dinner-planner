@@ -106,4 +106,44 @@ esac`;
   test("nothing goes while there are few nightly copies", () => {
     expect(nightly({ nightlies: 5, updates: [days(40), days(20)], backend: healthy(days(19)) })).toEqual([days(40), days(20)]);
   });
+
+  /** Runs a backup in a folder with these files, each last written to so many hours ago; gives back those left. */
+  function run(files: Record<string, number>, env = {}) {
+    const backups = path.join(dir, "backups");
+    fs.mkdirSync(backups);
+    for (const [file, hours] of Object.entries(files)) {
+      fs.writeFileSync(path.join(backups, file), "");
+      const then = new Date(Date.now() - hours * HOUR);
+      fs.utimesSync(path.join(backups, file), then, then);
+    }
+    fs.writeFileSync(path.join(dir, "docker"), DOCKER, { mode: 0o755 });
+    const ran = spawnSync("bash", [path.join(ROOT, "deploy/backup.sh")], { env: { PATH: `${dir}:${process.env.PATH}`, BACKUP_DIR: backups, ...env }, encoding: "utf8" });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(fs.existsSync(ran.stdout.trim())).toBe(true);
+    return Object.keys(files).filter((file) => fs.existsSync(path.join(backups, file)));
+  }
+  const on = (daysAgo: number, time: string) => `${DB}.${at(days(daysAgo)).slice(0, 10)}T${time}.bak`;
+  const all = (files: string[]) => Object.fromEntries(files.map((file) => [file, 0]));
+
+  test("many copies made in one day count as one, and don't push out the older days", () => {
+    const byHand = Array.from({ length: 20 }, (_, i) => on(1, `1200${String(i).padStart(2, "0")}`));
+    const nightlies = Array.from({ length: 12 }, (_, i) => on(i + 2, "020000"));
+    const restore = `${DB}.pre-restore-${at(days(13)).slice(0, 10)}T030000-77.bak`;
+    // Thirteen days and today's.
+    expect(run(all([...byHand, ...nightlies, restore]))).toHaveLength(33);
+  });
+
+  test("a day that goes takes all its copies along, and what a restore saved before the oldest left", () => {
+    const kept = [on(1, "020000"), on(2, "020000"), on(2, "120000")];
+    const restores = [`${DB}.pre-restore-${on(3, "230000").slice(DB.length + 1, -4)}-77.bak`, `${DB}.pre-restore-${on(2, "030000").slice(DB.length + 1, -4)}-77.bak`];
+    expect(run(all([...kept, on(3, "020000"), on(3, "120000"), ...restores]), { KEEP: "3" })).toEqual([...kept, restores[1]]);
+  });
+
+  test("a half copy from a killed run goes a day later, and nothing else does", () => {
+    const old = `${name(30)}.partial.123`;
+    const restore = `${DB}.pre-restore-${name(30).slice(DB.length + 1, -4)}-55.bak.partial.55`;
+    const stay = { [`${name(2)}.partial.124`]: 2, [`${name(30)}.partial.mine`]: 30, [`${DB}.before-upgrade.bak.partial.9`]: 30, [`other.${name(30)}.partial.5`]: 30 };
+    expect(run({ [old]: 30, [`${old}.log`]: 30, [restore]: 30, ...stay })).toEqual(Object.keys(stay));
+  });
 });
