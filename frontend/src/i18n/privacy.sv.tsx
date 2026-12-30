@@ -127,8 +127,7 @@ export const privacySv: Privacy = {
           </p>
           <p>
             Varje natt läggs en krypterad kopia på vår andra server, hos Hostinger i Nederländerna. Bara den som gör appen kan öppna den, och det du tar bort är borta ur de kopiorna
-            efter ungefär två veckor.
-          </p>
+            efter ungefär två veckor.</p>
         </>
       ),
     },
