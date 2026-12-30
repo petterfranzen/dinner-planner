@@ -18,8 +18,10 @@
 # needs access to anything on the host.
 #
 # Exits non-zero on any failure, and a failed or corrupt copy is never left
-# behind as a backup. The newest KEEP copies are kept (14 by default); only files
-# named like the script's own backups are ever rotated.
+# behind as a backup. The copies from the newest KEEP days that have any are kept
+# (14 by default), and what a restore or an automatic update saved goes when it is
+# older than all of those.
+# Only files named by this script are ever deleted.
 #
 # Requires: docker, sha256sum, and read access to the stack's deploy/.env
 # (compose interpolates deploy/compose.yml, whose PUBLIC_URL and SESSION_SECRET
@@ -102,7 +104,9 @@ function verify(file) {
 async function backup() {
   const live = new Database(db, { fileMustExist: true });
   try {
-    await live.backup(staged);
+    // All in one step: a copy made in several starts over at each write in between,
+    // and never ends while the app is busy. Writers don't wait for it (WAL).
+    await live.backup(staged, { progress: () => 0x7fffffff });
   } finally {
     live.close();
   }
@@ -168,23 +172,110 @@ save_copy() {
   return "$ok"
 }
 
-# Delete all but the newest KEEP scheduled backups, never $1 (the one just made).
-# Only exact timestamp names match: copies kept by hand and pre-restore copies
-# stay. The glob's order is oldest first.
-rotate() {
-  local just_made="$1" d='[0-9]' f i
-  local others=()
+# Has the backend run since after $1, and healthy without a restart for the last
+# day? Not if that can't be told.
+settled_since() {
+  local id created started health day_ago
+  id="$(compose ps -q backend 2>/dev/null)" && [ -n "$id" ] || return 1
+  read -r created started health < <(docker inspect -f '{{.Created}} {{.State.StartedAt}} {{.State.Health.Status}}' "$id" 2>/dev/null) || return 1
+  [[ "$health" = healthy && "$created" = 2*Z && "$started" = 2*Z ]] || return 1
+  day_ago="$(date -u -d '1 day ago' +%Y-%m-%dT%H%M%S)" || return 1
+  created="${created:0:19}" started="${started:0:19}"
+  [[ "${created//:/}" > "$1" && "${started//:/}" < "$day_ago" ]]
+}
+
+# Delete the copies made before automatic updates that are older than $1. The
+# newest one stays until the update after it has proved itself: it is the way back.
+rotate_updates() {
+  local oldest="$1" dir="$BACKUP_DIR/updates" d='[0-9]' i saved
+  local copies=()
+  [ -d "$dir" ] || return 0
+  if [ ! -r "$dir" ] || [ ! -w "$dir" ] || [ ! -x "$dir" ]; then
+    echo "backup.sh: $(id -un) can't clean up $dir; copies from before updates stay there" >&2
+    return 0
+  fi
   shopt -s nullglob
-  for f in "$BACKUP_DIR/$DB_NAME".$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d.bak; do
-    [ "$f" = "$just_made" ] || others+=("$f")
-  done
+  copies=("$dir/$DB_NAME".$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d.bak)
   shopt -u nullglob
-  for ((i = 0; i < ${#others[@]} - (KEEP - 1); i++)); do rm -f "${others[i]}"; done
+  for ((i = 0; i < ${#copies[@]}; i++)); do
+    saved="${copies[i]##*/"$DB_NAME".}"
+    saved="${saved%.bak}"
+    [[ "$saved" < "$oldest" ]] || return 0
+    if ((i == ${#copies[@]} - 1)) && ! settled_since "$saved"; then return 0; fi
+    rm -f "${copies[i]}"
+  done
+}
+
+# Delete what a run that was killed (or a power cut) left half written: only files
+# named by save_copy, and only a day after they were last written to.
+remove_partial() {
+  local d='[0-9]' f name
+  local partial=()
+  shopt -s nullglob
+  partial=("$BACKUP_DIR/$DB_NAME".*.bak.partial.$d*)
+  shopt -u nullglob
+  for f in ${partial[@]+"${partial[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    [[ "$name" =~ ^(pre-restore-)?[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}(-[0-9]+)?\.bak\.partial\.[0-9]+(\.log)?$ ]] || continue
+    if [ -n "$(find "$f" -maxdepth 0 -type f -mmin +1440 2>/dev/null)" ]; then
+      rm -f "$f" || echo "backup.sh: could not remove $f" >&2
+    fi
+  done
+}
+
+# Keep the scheduled backups from the newest KEEP days that have any, always with $1
+# (the one just made), and delete the older ones. Days and not copies, so that many
+# made by hand in one day don't push out the others. Then delete the copies from
+# restores and updates older than the oldest one kept, so that nothing a person deleted
+# lives on in those. While there are fewer than KEEP days, all stay.
+# Only exact names match: copies renamed by hand stay. The glob's order is oldest
+# first.
+rotate() {
+  local just_made="$1" d='[0-9]' f excess saved name today day last="" first oldest=""
+  local time="$d$d$d$d-$d$d-$d${d}T$d$d$d$d$d$d"
+  local others=() before_restore=() days=()
+  shopt -s nullglob
+  others=("$BACKUP_DIR/$DB_NAME".$time.bak)
+  before_restore=("$BACKUP_DIR/$DB_NAME".pre-restore-$time-$d*.bak)
+  shopt -u nullglob
+  just_made="${just_made##*/"$DB_NAME".}"
+  just_made="${just_made%.bak}"
+  today="${just_made:0:10}"
+
+  # The other days with copies, oldest first.
+  for f in ${others[@]+"${others[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    day="${name:0:10}"
+    [ "$day" = "$today" ] || [ "$day" = "$last" ] || days+=("$day")
+    last="$day"
+  done
+  excess=$((${#days[@]} - (KEEP - 1)))
+  [ "$excess" -ge 0 ] || return 0
+
+  first="${days[excess]:-$today}"
+  for f in ${others[@]+"${others[@]}"}; do
+    name="${f##*/"$DB_NAME".}"
+    day="${name:0:10}"
+    if [[ "$day" != "$today" && "$day" < "$first" ]]; then
+      rm -f "$f"
+    elif [ -z "$oldest" ]; then
+      oldest="${name%.bak}" # may be the new copy, if the clock was set back
+    fi
+  done
+  [ -n "$oldest" ] || oldest="$just_made"
+  for f in ${before_restore[@]+"${before_restore[@]}"}; do
+    name="${f##*/"$DB_NAME".pre-restore-}"
+    [[ "$name" =~ ^([0-9T-]{17})-[0-9]+\.bak$ ]] || continue
+    saved="${BASH_REMATCH[1]}"
+    if [[ "$saved" < "$oldest" ]]; then rm -f "$f"; fi
+  done
+  rotate_updates "$oldest"
 }
 
 cmd_backup() {
   [[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || die "KEEP must be a positive whole number, not '$KEEP'"
   prepare_backup_dir
+  remove_partial
   local final
   final="$BACKUP_DIR/$DB_NAME.$(stamp).bak"
   save_copy "$final" || die "backup failed"
@@ -272,7 +363,8 @@ cmd_restore() {
   RESTORE_STATE=done
   # Without a copy on the host, the replaced database stays on the volume.
   if [ -n "$SAVED" ]; then
-    one_off discard "$RESTORE_ID" </dev/null >/dev/null 2>&1 || true
+    one_off discard "$RESTORE_ID" </dev/null >/dev/null 2>&1 ||
+      echo "backup.sh: remove /app/data/$DB_NAME.previous-$RESTORE_ID on the volume by hand: that failed" >&2
   fi
   echo "backup.sh: restored $file"
 }
@@ -280,7 +372,7 @@ cmd_restore() {
 usage() {
   cat >&2 <<'USAGE'
 usage:
-  backup.sh                 take one consistent backup into $BACKUP_DIR (newest $KEEP kept)
+  backup.sh                 take one consistent backup into $BACKUP_DIR (the newest $KEEP days' are kept)
   backup.sh restore FILE    stop the backend, restore FILE, start it again
 USAGE
 }
