@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { addDays, currentWeekStart, formatWeekRange } from "../dateUtils";
 import { texts, useTexts } from "../i18n";
-import { loadWeek } from "../kitchen/plan";
-import { addItem, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
+import { loadWeek, useWeek } from "../kitchen/plan";
+import { addItem, inOrder, loadShopping, removeItem, setTick, toggleHome, useShopping, type ShopRow } from "../kitchen/shopping";
 import { AISLES } from "../lib/aisles";
 import { copyText } from "../lib/copy";
 import { autoRetryDelay } from "../lib/retry";
-import { useFoodUses } from "../kitchen/uses";
+import { shortTitle, useDishesFor, useFoodUses } from "../kitchen/uses";
 import { cap, langOf } from "../lib/text";
 import { Loose } from "../plate/Loose";
 import { Icon, Link, Sheet } from "../ui/bits";
 import { Steady } from "../ui/Steady";
 import { toast } from "../ui/toast";
 import { useWeekOnShow } from "../ui/useWeekNow";
+import type { About } from "../types";
 
 /** Long words in boxes of their own: the amount goes below before one is broken, and a hyphen comes only when the word is wider than the row. */
 const wholeWords = (text: string) => text.split(/(\S{8,})/).map((part, i) => (i % 2 ? <span key={i} className="whole">{part}</span> : part));
@@ -36,8 +37,10 @@ export function ShoppingScreen() {
   const [line, setLine] = useState("");
   const { rows, ticked, partly, home } = useShopping(week);
   const uses = useFoodUses(week);
+  const dishesFor = useDishesFor(week);
+  const entries = useWeek(week);
   /** Rows just pressed, as they were before. They stay put until the person pauses, or a quick second press would hit another row. */
-  const [held, setHeld] = useState<Record<string, { inBasket: boolean; partly: string }>>({});
+  const [held, setHeld] = useState<Record<string, { inBasket: boolean; partly: string; row: ShopRow }>>({});
   useEffect(() => {
     if (Object.keys(held).length === 0) return;
     const timer = setTimeout(() => setHeld({}), PAUSE);
@@ -95,21 +98,31 @@ export function ShoppingScreen() {
     };
   }, [week, tries]);
 
-  const all = rows ?? [];
+  // What was bought for nothing planned has no row of its own once it is unticked, but stays put as the others do.
+  const leaving = rows ? Object.values(held).flatMap(({ row }) => (row.spare && !rows.some((other) => other.key === row.key) ? [row] : [])) : [];
+  const all = [...(rows ?? []), ...leaving].sort(inOrder);
+  /** Something to buy, or bought, for what is planned now. */
+  const needed = all.some((row) => !row.spare);
   const inStore = all.filter((row) => !home(row));
-  const left = inStore.filter((row) => !ticked(row));
+  const left = inStore.filter((row) => !row.spare && !ticked(row));
   const inBasket = (row: ShopRow) => held[row.key]?.inBasket ?? ticked(row);
   const had = (row: ShopRow) => held[row.key]?.partly ?? partly(row);
   const basket = inStore.filter(inBasket);
   const press = (row: ShopRow) => {
-    setHeld({ ...held, [row.key]: { inBasket: inBasket(row), partly: had(row) } });
-    setTick(week, row, !ticked(row));
+    setHeld({ ...held, [row.key]: { inBasket: inBasket(row), partly: had(row), row } });
+    setTick(week, row, !ticked(row), dishesFor(row.key));
   };
   const atHome = all.filter(home);
-  const listed = checking ? all.filter((row) => !row.own) : inStore.filter((row) => !inBasket(row));
+  const listed = checking ? all.filter((row) => !row.own && !row.spare) : inStore.filter((row) => !inBasket(row));
 
   // One word alone rarely tells: "palsternackor" has no å, ä or ö.
   const lang = langOf(all.map((item) => item.name).join(" "));
+
+  /** Why something is in the basket that the list doesn't ask for. */
+  const spareNote = ({ dishes }: About) => {
+    const gone = dishes.filter(({ id }) => !entries?.some((entry) => entry.recipe_id === id));
+    return gone.length > 0 ? t.shopping.boughtFor(gone.map(({ title }) => shortTitle(title))) : t.shopping.notNeeded;
+  };
 
   const row = (item: ShopRow, on: boolean, press: () => void) => (
     <li key={item.key} data-on={on || undefined}>
@@ -119,6 +132,7 @@ export function ShoppingScreen() {
             <span lang={lang}>{wholeWords(cap(item.name))}</span>
             {!(checking ? on : inBasket(item)) && uses(item.name) && <small lang={langOf(uses(item.name))}>{wholeWords(uses(item.name))}</small>}
             {!(checking ? on : inBasket(item)) && had(item) && <small>{t.shopping.alreadyIn(had(item))}</small>}
+            {item.spare && <small className="spare">{spareNote(item.spare.about)}</small>}
           </span>
           <span className="item-amount">{item.amount}</span>
         </span>
@@ -148,7 +162,7 @@ export function ShoppingScreen() {
           </div>
           <span className="quiet">{formatWeekRange(week, addDays(week, 6))}</span>
         </div>
-        {rows && all.length > 0 && (
+        {needed && (
           <div className="shop-tools">
             <button className="btn soft" aria-pressed={checking} onClick={() => setChecking(!checking)}>
               <Icon name={checking ? "basket" : "home"} size={20} /> {checking ? t.shopping.backToList : t.shopping.check}
@@ -180,7 +194,7 @@ export function ShoppingScreen() {
       )}
       {checking && <p className="lead">{t.shopping.checkLead}</p>}
 
-      {!checking && inStore.length > 0 && (
+      {!checking && needed && inStore.length > 0 && (
         <div className="shop-progress">
           <progress max={inStore.length} value={inStore.length - left.length} aria-label={t.shopping.inBasket} />
           <p>
@@ -192,7 +206,7 @@ export function ShoppingScreen() {
         </div>
       )}
 
-      {rows && all.length === 0 && (
+      {rows && !needed && (
         <section className="empty">
           <Loose foods={["tomat", "citron", "morot", "basilika", "vitlök", "ägg"]} places={6} />
           <h2>{t.shopping.empty}</h2>

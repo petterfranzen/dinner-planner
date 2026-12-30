@@ -36,6 +36,10 @@ export function migrate(database: Database): void {
     if (!dishColumns.some((column) => column.name === "style")) {
       database.exec("ALTER TABLE dish ADD COLUMN style INTEGER NOT NULL DEFAULT 1");
     }
+    const tickColumns = database.pragma("table_info(shopping_tick)") as { name: string }[];
+    if (!tickColumns.some((column) => column.name === "about")) {
+      database.exec("ALTER TABLE shopping_tick ADD COLUMN about TEXT");
+    }
     database.exec("CREATE INDEX IF NOT EXISTS idx_recipe_user_id ON recipe(user_id)");
   });
   run.immediate();

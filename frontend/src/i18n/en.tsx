@@ -352,6 +352,8 @@ export const en = {
     checkLead: "Tap what you already have. It leaves the list, this week and the next, until you tap it again.",
     inBasket: "In the basket",
     alreadyIn: (amount: string) => `${amount} already in the basket`,
+    boughtFor: (dishes: string[]) => `Bought for ${list(dishes)}, no longer planned`,
+    notNeeded: "Bought, but no longer needed this week",
     allDone: "All done",
     left: (n: number) => `${people(n, "thing", "things")} left`,
     progress: (n: number, of: number) => `${n} of ${of} in the basket`,

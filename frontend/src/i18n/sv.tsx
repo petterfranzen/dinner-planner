@@ -346,6 +346,8 @@ export const sv: Texts = {
     checkLead: "Tryck på det du redan har. Det försvinner från listan, den här veckan och nästa, tills du trycker igen.",
     inBasket: "I korgen",
     alreadyIn: (amount) => `${amount} ligger redan i korgen`,
+    boughtFor: (dishes) => `Köpt till ${lista(dishes)}, inte längre planerat`,
+    notNeeded: "Köpt, men behövs inte längre den här veckan",
     allDone: "Allt är klart",
     left: (n) => `${antal(n, "sak", "saker")} kvar`,
     progress: (n, of) => `${n} av ${of} i korgen`,

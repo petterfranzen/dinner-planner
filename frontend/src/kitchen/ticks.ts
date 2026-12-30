@@ -6,7 +6,7 @@ import type { Part } from "../lib/aisles";
 import { currentTurn } from "../lib/session";
 import { keysLike, read, useStored, write } from "../lib/store";
 import { toast } from "../ui/toast";
-import type { ShoppingOp, ShoppingState } from "../types";
+import type { About, ShoppingOp, ShoppingState } from "../types";
 
 /**
  * What is ticked and what people wrote on the list themselves. The server has it for
@@ -56,14 +56,19 @@ export interface OwnItem {
 function shown(state: ShoppingState | null, waiting: Waiting[], week: string) {
   const ticks = new Map<string, Part[]>();
   for (const key of state?.ticks ?? []) ticks.set(key, state?.bought && Object.hasOwn(state.bought, key) ? state.bought[key] : []);
+  const about = new Map<string, About>(Object.entries(state?.about ?? {}));
   const items = new Map<string, OwnItem>((state?.items ?? []).map((item) => [item.id, item]));
   for (const { op } of waiting.filter((w) => w.week === week)) {
     if (op.type === "removeItem") items.delete(op.id);
     else if (op.type === "item") items.set(op.id, { id: op.id, text: op.text, ticked: op.ticked });
-    else if (op.ticked) ticks.set(op.key, op.bought ?? []);
-    else ticks.delete(op.key);
+    else {
+      about.delete(op.key);
+      if (op.ticked) ticks.set(op.key, op.bought ?? []);
+      else ticks.delete(op.key);
+      if (op.ticked && op.about) about.set(op.key, op.about);
+    }
   }
-  return { ticks, items: [...items.values()] };
+  return { ticks, about, items: [...items.values()] };
 }
 
 export function useTicks(week: string) {

@@ -494,25 +494,41 @@ describe("the shopping list's ticks and own items", () => {
   const item = (id: string, text: string, at: number, ticked = false) => ({ type: "item", id, text, ticked, at });
   const remove = (id: string, at: number) => ({ type: "removeItem", id, at });
   const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  const EMPTY = { household: expect.any(Number), weekStartDate: monday(), ticks: [], bought: {}, items: [] };
+  const EMPTY = { household: expect.any(Number), weekStartDate: monday(), ticks: [], bought: {}, about: {}, items: [] };
 
   it("are the same for everyone in the household, week by week", async () => {
     const { anna, bo } = await shared();
     expect(await anna.json(url())).toEqual(EMPTY);
     const bought = [{ quantity: 2, unit: "dl" }, { quantity: null, unit: null }];
+    const about = { name: "Mjölk", dishes: [{ id: 3, title: "Pannkakor" }] };
     const after = await (await send(anna, [
-      tick("mjölk", 5, true, { bought }), tick("__proto__", 5), item(uuid(2), " Toapapper ", 6), item(uuid(1), "Kaffe", 7, true),
+      tick("mjölk", 5, true, { bought, about: { ...about, more: 1 } }), tick("__proto__", 5), item(uuid(2), " Toapapper ", 6), item(uuid(1), "Kaffe", 7, true),
     ])).json();
     expect(after).toEqual({
       household: expect.any(Number),
       weekStartDate: monday(),
       ticks: ["mjölk", "__proto__"],
       bought: { mjölk: bought },
+      about: { mjölk: about },
       items: [{ id: uuid(2), text: "Toapapper", ticked: false }, { id: uuid(1), text: "Kaffe", ticked: true }],
     });
     expect(await bo.json(url())).toEqual(after);
     expect(await bo.json(url(monday(1)))).toEqual({ ...EMPTY, weekStartDate: monday(1) });
     expect(await (await person("Cy")).json(url())).toEqual(EMPTY);
+  });
+
+  it("forget what a tick was about when it is taken back, and refuse what isn't a name and dishes", async () => {
+    const anna = await person("Anna");
+    const about = { name: "Linser", dishes: [{ id: 1, title: "Linssoppa" }] };
+    await send(anna, [tick("linser", 5, true, { about }), tick("linser", 6, false, { about })]);
+    expect(await anna.json(url())).toEqual(EMPTY);
+    await send(anna, [tick("linser", 7)]); // an app from before
+    expect(await anna.json(url())).toEqual({ ...EMPTY, ticks: ["linser"] });
+    const dish = about.dishes[0];
+    for (const bad of [null, "Linser", { name: "Linser" }, { name: "", dishes: [] }, { name: "x".repeat(201), dishes: [] }, { name: "L", dishes: [null] },
+      { name: "L", dishes: [{ id: "1", title: "a" }] }, { name: "L", dishes: [{ id: 1, title: "x".repeat(201) }] }, { name: "L", dishes: Array(8).fill(dish) }]) {
+      expect((await send(anna, [tick("ris", 5, true, { about: bad })])).status).toBe(400);
+    }
   });
 
   it("end up the same in whatever order the taps arrive, and however often", async () => {

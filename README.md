@@ -363,6 +363,10 @@ week (`shopping_tick` and `shopping_item`; the code is in `backend/src/services/
   the server answers `409` with `"moved": true`, and the app drops those taps and says so.
 - **The amount:** a tick remembers how much was bought, so the app can say when the plan has
   come to need more.
+- **What it was for:** a tick also remembers its name and the week's dishes that wanted it (`about`). If the
+  dinner is taken off the plan, or its recipe is deleted, what was bought stays in the basket with "Bought for
+  Lentil soup, no longer planned". What wasn't ticked leaves the list. If the plan needs it again it is an ordinary ticked row, and
+  unticking it takes it off the list. Ticks saved before the app sent this aren't shown once nothing needs them.
 - **Limits:** 200 taps in one request, and per week 200 own items and 500 ticks. A full list answers
   `429` with `"full": true`; ticking off and removing always work. Text is at most 200 characters.
 - **Kept for 8 weeks** after the week began. Older ones are deleted at start and once a day, and

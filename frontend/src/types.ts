@@ -101,6 +101,12 @@ interface Bought {
   unit: string | null;
 }
 
+/** What was ticked and for which dishes, to show it also when nothing planned needs it any more. */
+export interface About {
+  name: string;
+  dishes: { id: number; title: string }[];
+}
+
 /** What is ticked and written on one week's list, for the whole household. */
 export interface ShoppingState {
   /** Whose list it is; null when there is no login. */
@@ -108,12 +114,13 @@ export interface ShoppingState {
   weekStartDate: string;
   ticks: string[];
   bought?: Record<string, Bought[]>;
+  about?: Record<string, About>;
   items: { id: string; text: string; ticked: boolean }[];
 }
 
 /** One tap on the list. `at` is when, in milliseconds. */
 export type ShoppingOp =
-  | { type: "tick"; key: string; ticked: boolean; bought?: Bought[]; at: number }
+  | { type: "tick"; key: string; ticked: boolean; bought?: Bought[]; about?: About; at: number }
   | { type: "item"; id: string; text: string; ticked: boolean; at: number }
   | { type: "removeItem"; id: string; at: number };
 
