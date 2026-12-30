@@ -136,7 +136,7 @@ export const privacyEn: Privacy = {
             two weeks, and from the others after 5 more updates.
           </p>
           <p>
-            Every night an encrypted copy goes to our second server, at Hostinger in [COUNTRY]; only the maker can open it, and
+            Every night an encrypted copy goes to our second server, at Hostinger in the Netherlands; only the maker can open it, and
             what you delete is gone from those copies after about two weeks.
           </p>
         </>

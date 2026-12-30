@@ -125,7 +125,7 @@ export const privacySv: Privacy = {
             dagliga är det borta efter ungefär två veckor, och ur de andra efter 5 uppdateringar till.
           </p>
           <p>
-            Varje natt läggs en krypterad kopia på vår andra server, hos Hostinger i [LAND]. Bara den som gör appen kan öppna den, och det du tar bort är borta ur de kopiorna
+            Varje natt läggs en krypterad kopia på vår andra server, hos Hostinger i Nederländerna. Bara den som gör appen kan öppna den, och det du tar bort är borta ur de kopiorna
             efter ungefär två veckor.
           </p>
         </>
