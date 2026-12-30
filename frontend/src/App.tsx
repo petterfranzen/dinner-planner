@@ -188,7 +188,7 @@ function Kitchen({ path, user, onSignedOut, onMoved }: { path: string; user: Aut
   ) : path === "/add/check" ? (
     <EditScreen key="new" id={null} />
   ) : one ? (
-    <RecipeScreen key={one[1]} id={Number(one[1])} />
+    <RecipeScreen key={one[1]} id={Number(one[1])} signedIn={user !== null} />
   ) : path === "/recipes" ? (
     <RecipesScreen />
   ) : path === "/add/file" ? (

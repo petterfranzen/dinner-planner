@@ -11,6 +11,7 @@ import { langOf, stepsOf } from "../lib/text";
 import { clock, findTimes, inWords } from "../lib/timers";
 import type { Ingredient } from "../types";
 import { DishArt, groundOf, Icon, Loading, Sheet } from "../ui/bits";
+import { askedServings } from "../ui/servings";
 import { Timed } from "./RecipeScreen";
 
 /** One step at a time, readable from across the worktop, with targets for an elbow. */
@@ -57,8 +58,7 @@ export function CookScreen({ id }: { id: number }) {
   }, [nothing, id]);
 
   if (!recipe || nothing) return <Loading />;
-  const asked = Number(new URLSearchParams(location.search).get("for"));
-  const servings = asked > 0 ? asked : recipe.servings;
+  const servings = askedServings() ?? recipe.servings;
   const amount = (i: Ingredient) => formatAmount(i.quantity === null ? null : (i.quantity * servings) / recipe.servings, i.unit);
   const plate = dish(recipe);
   const lang = langOf(`${recipe.title} ${recipe.instructions}`);

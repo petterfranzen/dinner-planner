@@ -103,6 +103,21 @@ export function WeekScreen() {
     void swapDinners(week, from, to, said);
   });
 
+  // Someone else may be planning the same week. Not while a day is being changed: it would be
+  // changed under the person's hands, and what the other one just chose there overwritten unseen.
+  const busy = open !== null || carry !== null;
+  useEffect(() => {
+    if (busy) return;
+    let stopped = false;
+    const others = setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void loadWeek(week, () => !stopped).catch(() => {});
+    }, 20_000);
+    return () => {
+      stopped = true;
+      clearInterval(others);
+    };
+  }, [week, busy]);
+
   const open_ = (view: DayView) => !justDropped.current && setOpen({ sheet: view.dinner.kind === "none" ? "pick" : "day", day: view.day });
   const take = (view: DayView, idea: Idea) =>
     void setDinner(week, view.day, { recipeId: idea.recipe.id, servingsOverride: null, note: null }, t.week.isOn(idea.recipe.title, dayName(view.iso)));
@@ -285,7 +300,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
             <>
               {dinner.kind === "recipe" && (
                 <>
-                  <Link className="btn" to={noSteps ? `/recipes/${dinner.id}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
+                  <Link className="btn" to={noSteps ? `/recipes/${dinner.id}?for=${dinner.servings}` : `/recipes/${dinner.id}/cook?for=${dinner.servings}`}>
                     {noSteps ? t.week.see : t.week.cook}
                   </Link>
                   <Stepper value={dinner.servings} onChange={onServings} />
@@ -302,7 +317,7 @@ function Tonight({ view, week, idea, onOpen, onPick, onTake, onServings }: Tonig
       </div>
       <div className="tonight-art">
         {dinner.kind === "recipe" ? (
-          <Link to={`/recipes/${dinner.id}`} aria-label={t.week.recipe(view.title)}>
+          <Link to={`/recipes/${dinner.id}?for=${dinner.servings}`} aria-label={t.week.recipe(view.title)}>
             {artOf(view)}
           </Link>
         ) : empty && dish ? (

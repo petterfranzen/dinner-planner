@@ -29,7 +29,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .basket .item-name, .basket .item-amount { color: var(--ink-2); }
 .basket .item-name, .basket .whole { text-decoration: line-through; text-decoration-thickness: 1px; }
 .at-home { display: flex; gap: 0.6rem; align-items: flex-start; overflow-wrap: anywhere; padding: 1.5rem var(--edge); font-size: var(--t-small); }
-.shopping { padding-bottom: 5.5rem; }
+.shopping { padding-bottom: 5.5rem; overflow-anchor: none; }
 .add-item { position: fixed; z-index: 10; inset: auto 0 calc(var(--bar) + env(safe-area-inset-bottom)); display: flex; gap: min(0.6rem, 2.5vw); padding: 0.6rem min(1rem, 4vw); background: var(--paper); }
 .add-item input { flex: 1; min-width: 0; height: 3rem; padding: 0 min(1.2rem, 5vw); border: 0; border-radius: 3rem; background: var(--card); }
 /* On its side a phone shows few rows: the box waits at the end of the list instead of covering it. */

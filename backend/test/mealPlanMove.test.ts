@@ -214,4 +214,30 @@ describe("POST /api/meal-plan/move", () => {
       db.exec("DROP TRIGGER move_boom");
     }
   });
+
+  test("the coming meals of a recipe are only the owner's own, from the day asked for", async () => {
+    const [ours, theirs] = [storedRecipe("Paj"), storedRecipe("Paj", 1)];
+    const plan = (base: string, week: string, slot: string, recipeId: number) => call(base, "PUT", `/api/meal-plan/${week}/${slot}`, { recipeId, servingsOverride: null, note: null });
+    await plan(bases.household, "2027-03-01", "1/dinner", ours);
+    await plan(bases.household, "2027-03-01", "2/dinner", ours);
+    await plan(bases.household, "2027-03-29", "6/lunch", ours);
+    await plan(bases.u1, "2027-03-01", "4/dinner", theirs);
+    const planned = async (base: string, id: number, from = "2027-03-03") => (await call(base, "GET", `/api/meal-plan/planned/${id}?from=${from}`)).body;
+    expect(await planned(bases.household, ours)).toEqual({ meals: [{ date: "2027-03-03", mealType: "dinner" }, { date: "2027-04-04", mealType: "lunch" }] });
+    expect(await planned(bases.u1, theirs)).toEqual({ meals: [{ date: "2027-03-05", mealType: "dinner" }] });
+    expect(await planned(bases.u1, ours)).toEqual({ meals: [] });
+    expect(await planned(bases.household, theirs)).toEqual({ meals: [] });
+    expect((await call(bases.household, "GET", `/api/meal-plan/planned/${ours}?from=soon`)).status).toBe(400);
+    expect((await call(bases.household, "GET", `/api/meal-plan/planned/${ours}`)).status).toBe(400);
+  });
+
+  test("planning a recipe that was deleted says that it is gone", async () => {
+    const res = await fetch(`${bases.household}/api/meal-plan/${WEEK}/5/dinner`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ recipeId: 999_999 }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ gone: true });
+  });
 });

@@ -26,8 +26,13 @@ export class ApiError extends Error {
 /** Someone else changed it first. */
 export const isConflict = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 409;
 
+/** The recipe it is about has been deleted. */
+export const isGone = (error: unknown): error is ApiError => error instanceof ApiError && error.body.gone === true;
+
 /** In a shop a request can hang for minutes. The next one, with better reception, shouldn't wait for it. */
 const SHOP_WAIT = 15_000;
+/** Deleting a recipe waits for this answer, but not for long. */
+const PLANNED_WAIT = 4000;
 
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return forOwner(() => send<T>(path, init)).catch((error: unknown) => {
@@ -127,6 +132,9 @@ export const api = {
 
   getMealPlan: (week: string) =>
     request<{ weekStartDate: string; entries: MealPlanEntry[] }>(`/meal-plan?week=${week}`),
+  /** The meals from a day on that a recipe is planned for. */
+  plannedFor: (recipeId: number, from: string) =>
+    request<{ meals: { date: string; mealType: MealType }[] }>(`/meal-plan/planned/${recipeId}?from=${from}`, { signal: AbortSignal.timeout(PLANNED_WAIT) }),
   setMealPlanSlot: (
     week: string,
     day: number,

@@ -18,6 +18,8 @@ const MADE_INTO: [RegExp, Aisle][] = [
   [/korvbröd|hamburgerbröd|burger bun|potatismjöl|potato flour/i, "Bakery"],
   [/korv|sausage/i, "Meat & Fish"],
   [/ravioli|tortellini|buljong|bouillon|\b(?:stock|broth)\b|prawn cracker|räkchips/i, "Pantry"],
+  // Only when it is what's bought: not "ost till lasagne", "kyckling i öl" or "beer can chicken".
+  [/^(?:(?!\b(?:till|i|med|for|in|with|to|on)\s).)*(?:lasagn[ea](?:plattor(?:na)?|platta|blad|ark| sheets?| noodles?)?|gochujang(?:pasta|sås| paste| sauce)?|\b(?:ale|beer)s?|(?:^|[\s(,/-])(?:folk|lätt|stark)?öl)(?:\s*(?:$|[,;.(/)])|\s+(?:till|i|med|for|in|with|to|on|at|of|av|utan|without|från|from|eller|or|och|and)\s)/i, "Pantry"],
   // Fresh herbs are with the vegetables, dried ones with the spices.
   [/^(?!.*(?:färsk|fresh)).*(?:\btorkad|\bdried\b).*(?:basil|persilj|parsley|dill|timjan|thyme|oregano|rosmarin|rosemary|salvia|\bsage\b|mynta|\bmint\b|dragon|tarragon|koriander|coriander)/i, "Pantry"],
   [/disksvamp/i, "Other"],

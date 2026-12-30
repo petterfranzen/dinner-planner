@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { addDays, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
+import { addDays, currentWeekStart, dayAndMonth, dayName, dayNumber, dayShort, todayIndex } from "../dateUtils";
 import { texts, useLang, useTexts } from "../i18n";
 import { deleteRecipe, loadRecipe, setPhoto } from "../kitchen/recipes";
+import { othersIn, useHousehold } from "../kitchen/household";
 import { loadWeek, setDinner, useWeek } from "../kitchen/plan";
 import { useKitchen, viewOf } from "../kitchen/useKitchen";
-import { ApiError, isConflict } from "../api/client";
+import { api, ApiError, isConflict } from "../api/client";
 import { atHome } from "../lib/aisles";
 import { formatAmount } from "../lib/ingredients";
 import { back, go } from "../lib/router";
@@ -15,18 +16,61 @@ import { Bench, Loose } from "../plate/Loose";
 import { DishArt, groundOf, Icon, Link, Loading, Sheet, Stepper, Unreachable } from "../ui/bits";
 import { PhotoButton } from "../ui/photo";
 import { useThisWeek } from "../ui/useWeekNow";
+import { askedServings } from "../ui/servings";
 import { sizeOf } from "../ui/title";
 import { toast } from "../ui/toast";
 
-export function RecipeScreen({ id }: { id: number }) {
+type Meals = Awaited<ReturnType<typeof api.plannedFor>>["meals"];
+
+/** The coming meals that lose their dish with the recipe. null = being looked up. */
+function useLosing(id: number, asked: boolean): Meals | "unknown" | null {
+  const [losing, setLosing] = useState<Meals | "unknown" | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    let here = true;
+    setLosing(null);
+    api.plannedFor(id, addDays(currentWeekStart(), todayIndex())).then(
+      ({ meals }) => here && setLosing(meals),
+      () => here && setLosing("unknown"),
+    );
+    return () => {
+      here = false;
+    };
+  }, [id, asked]);
+  return losing;
+}
+
+const MOST_DAYS = 6;
+
+function Losing({ meals }: { meals: Meals }) {
+  const t = useTexts();
+  const shown = meals.length > MOST_DAYS + 1 ? meals.slice(0, MOST_DAYS) : meals;
+  return (
+    <>
+      <p>{t.recipe.removeFrom}</p>
+      <ul>
+        {shown.map(({ date, mealType }) => (
+          <li key={date + mealType}>{t.recipe.removeDay(`${cap(dayName(date))} ${dayAndMonth(date)}`, mealType === "dinner" ? null : t.week.meals[mealType])}</li>
+        ))}
+        {shown.length < meals.length && <li>{t.recipe.removeMore(meals.length - shown.length)}</li>}
+      </ul>
+    </>
+  );
+}
+
+export function RecipeScreen({ id, signedIn }: { id: number; signedIn: boolean }) {
   const t = useTexts();
   const appLang = useLang();
   const { recipes, details, pantry, dish, minutes } = useKitchen();
   const recipe = details[id];
   const [failed, setFailed] = useState<"missing" | "unreachable" | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
-  const [servings, setServings] = useState<number | null>(null);
+  const [servings, setServings] = useState(askedServings);
   const [sheet, setSheet] = useState<"plan" | "more" | "delete" | null>(null);
+
+  const losing = useLosing(id, sheet === "delete");
+  const { household } = useHousehold(signedIn && sheet === "delete");
+  const others = household ? othersIn(household) : [];
 
   const load = useCallback(() => {
     setFailed(null);
@@ -109,7 +153,14 @@ export function RecipeScreen({ id }: { id: number }) {
         <section className="ingredients">
           <header>
             <h2>{t.recipe.ingredients}</h2>
-            <Stepper value={eating} onChange={setServings} />
+            <Stepper
+              value={eating}
+              onChange={(people) => {
+                setServings(people);
+                // Kept in the address, so it is still there after cooking or a reload.
+                history.replaceState(history.state, "", `/recipes/${id}?for=${people}`);
+              }}
+            />
           </header>
           <ul lang={lang}>
             {recipe.ingredients.map((i) => (
@@ -174,11 +225,17 @@ export function RecipeScreen({ id }: { id: number }) {
             <h2>{t.recipe.removeTitle}</h2>
             <p>
               {t.recipe.removeLead(<span lang={lang}>{recipe.title}</span>)}
+              {others.length > 0 && ` ${t.recipe.removeForAll(others)}`}
             </p>
+            <div className="losing" aria-live="polite">
+              {losing === "unknown" && <p>{t.recipe.removeFromUnknown}</p>}
+              {Array.isArray(losing) && (losing.length > 0 ? <Losing meals={losing} /> : <p>{t.recipe.removeFromNone}</p>)}
+            </div>
           </header>
           <div className="sheet-row">
             <button
               className="btn danger-btn"
+              disabled={losing === null}
               onClick={() =>
                 deleteRecipe(id).then(
                   () => {

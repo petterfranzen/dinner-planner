@@ -10,6 +10,8 @@ import { allNames, NOT_ITS_LAST_WORD } from "./sameWords";
 export interface ParsedLine {
   rawText: string;
   quantity: number | null;
+  /** The second number of a range: 3 in "2-3 morötter". */
+  most?: number;
   unit: string | null;
   name: string;
 }
@@ -73,11 +75,12 @@ export function parseLine(raw: string): ParsedLine {
   if (!match) return { rawText: text, quantity: null, unit: null, name: text };
   const quantity = amountOf(match[1]);
   // A range ("2-3 morötter") keeps its first number, as on the server.
-  let rest = text.slice(match[0].length).replace(/^(?:-|–|to|till)\s*\d+(?:[.,]\d+)?\s*/, "");
+  const upTo = text.slice(match[0].length).match(/^(?:-|–|to|till)\s*(\d+(?:[.,]\d+)?)\s*/);
+  let rest = text.slice(match[0].length + (upTo?.[0].length ?? 0));
   const word = rest.match(/^([a-zåäö]+)\.?(?:\s+|$)/i);
   const known = word && Object.hasOwn(UNITS, word[1].toLowerCase()) ? UNITS[word[1].toLowerCase()] : null;
   if (known && word) rest = rest.slice(word[0].length);
-  return { rawText: text, quantity, unit: known, name: rest.trim() || text };
+  return { rawText: text, quantity, ...(upTo && { most: Number(upTo[1].replace(",", ".")) }), unit: known, name: rest.trim() || text };
 }
 
 const NICE = [
@@ -228,6 +231,6 @@ export function isMarked(mark: string, ingredient: string): boolean {
   });
 }
 
-/** "Peppar" and "pepper" have no ending to take off, and are not always the same food. */
+/** "Peppar" and "pepper" have no ending to take off, and are not always the same food. Nor has "chicken": "chick" is in "chickpeas". */
 const singular = (word: string) =>
-  word.length > 5 && !/pepp[ae]r$/.test(word) ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;
+  word.length > 5 && !/(?:pepp[ae]r|chicken)$/.test(word) ? word.replace(/(?:erna|arna|orna|ar|er|or|en|et|es|s)$/, "") : word;

@@ -2,6 +2,7 @@ import { cap } from "../lib/text";
 import type { Texts } from "./en";
 
 /** Every text the app writes, in Swedish. See `en.ts`. */
+const lista = (words: string[]) => new Intl.ListFormat("sv").format(words);
 const antal = (n: number, ett: string, flera: string) => `${n} ${n === 1 ? ett : flera}`;
 const recipesAndPhotos = (recipes: number, photos: number) => [recipes > 0 && `${recipes} recept`, photos > 0 && antal(photos, "bild", "bilder")].filter(Boolean).join(" och ");
 
@@ -195,6 +196,8 @@ export const sv: Texts = {
     isOn: (title, day) => `${title} blir det på ${day}.`,
     isOff: (title) => `${title} är borttaget.`,
     someoneElse: "Någon annan ändrade den dagen alldeles nyss. Så här ser den ut nu.",
+    savedSome: (saved, missed, why) =>
+      `Sparat för ${lista(saved)}. Inte för ${lista(missed)}${why ? { changed: ": någon annan ändrade där", gone: ": receptet har tagits bort", lost: ": kontrollera uppkopplingen och försök igen" }[why] : ""}.`,
     leftovers: "Rester",
     out: "Äter ute",
     meals: { breakfast: "frukost", lunch: "lunch", dinner: "middag" },
@@ -209,6 +212,11 @@ export const sv: Texts = {
     doubled: (servings, day, next) => `Laga för ${servings} på ${day}. På ${next} blir det rester.`,
     takeOff: "Ta bort från veckan",
     freeAgain: (day) => `Nu är det ledigt på ${day} igen.`,
+    stillFor: (title, servings, day) => `${title} på ${day} är fortfarande för ${servings}.`,
+    cookFor: (servings) => `Laga för ${servings}`,
+    cooksFor: (servings, day) => `På ${day} lagas det för ${servings}.`,
+    staysFor: (title, servings, day) => `Rester av ${title} har planerats igen, så på ${day} lagas det fortfarande för ${servings}.`,
+    freeWithLeftovers: (days) => `Nu är det ledigt på ${lista(days)} igen: resterna togs också bort.`,
   },
   pick: {
     label: (day) => `Middag på ${day}`,
@@ -268,6 +276,12 @@ export const sv: Texts = {
     remove: "Ta bort receptet",
     removeTitle: "Ta bort receptet?",
     removeLead: (title) => <>{title} försvinner från dina recept och från alla veckor där det är planerat. Det går inte att ångra.</>,
+    removeForAll: (names) => `Det försvinner för ${lista(names)} också.`,
+    removeFrom: "Kommande dagar som blir utan:",
+    removeFromNone: "Det är inte planerat någon kommande dag.",
+    removeFromUnknown: "Det gick inte att se vilka kommande dagar det är planerat.",
+    removeDay: (date, meal) => (meal ? `${date} (${meal})` : date),
+    removeMore: (n) => `och ${n} till`,
     removeYes: "Ta bort",
     removeNo: "Behåll",
     removed: (title) => `${title} är borttaget.`,

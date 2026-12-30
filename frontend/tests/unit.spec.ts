@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { categorize, parseIngredientLine } from "../../backend/src/services/ingredientParser";
-import type { ShoppingListItem } from "../src/types";
+import type { Recipe, RecipeWithIngredients, ShoppingListItem } from "../src/types";
 import { guessAisle, toRows } from "../src/lib/aisles";
 import { formatAmount, isMarked, lineOf, parseLine, readLines, sameFood } from "../src/lib/ingredients";
 import { keepUnits, splitLeftovers, stepsOf } from "../src/lib/text";
 import { FORMAT, readRecipeFile } from "../src/lib/recipeFile";
+import { findRecipes } from "../src/lib/search";
 import { findTimes, inWords, roughMinutes } from "../src/lib/timers";
 import { STARTERS } from "./starterFile";
 
@@ -19,11 +20,24 @@ test("a food made of others is in its own aisle, in recipes, on saved lists and 
 });
 
 test("roots, herbs, stock and such have the right aisle, also in recipes saved without one", () => {
-  const foods = { cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
+  const foods = { lasagneplattor: "Pantry", "lasagne sheets": "Pantry", gochujang: "Pantry", ale: "Pantry", öl: "Pantry", folköl: "Pantry", cauliflower: "Produce", palsternackor: "Produce", palsternacka: "Produce", parsnips: "Produce", rödbetor: "Produce", jordärtskockor: "Produce", "färsk salvia": "Produce", "fresh sage": "Produce", högrev: "Meat & Fish", "ground turmeric": "Pantry", gurkmeja: "Pantry", sausages: "Meat & Fish", "torkad salvia": "Pantry", "torkad basilika": "Pantry", "dried basil": "Pantry", svampbuljong: "Pantry", "chicken stock": "Pantry", "prawn crackers": "Pantry", disksvamp: "Other", champinjoner: "Produce", kantareller: "Produce", hamburgerbröd: "Bakery" };
   for (const [name, aisle] of Object.entries(foods)) {
     expect(categorize(name), name).toBe(aisle);
     expect(guessAisle(name), name).toBe(aisle);
     expect(toRows([{ name, category: "Other", quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
+  }
+});
+
+test("lasagne sheets and beer are in the pantry, but not what is cooked with them", () => {
+  const foods = {
+    "ost till lasagne": "Dairy", "riven ost till lasagne": "Dairy", "färs till lasagne": "Meat & Fish", lasagnefärs: "Meat & Fish", "mince for lasagne": "Meat & Fish", "cheese for the lasagne": "Dairy",
+    "beer can chicken": "Meat & Fish", "kyckling i öl": "Meat & Fish", "chicken in beer": "Meat & Fish", "ale-battered cod": "Meat & Fish", "beer-battered cod": "Meat & Fish", "kyckling med gochujang": "Meat & Fish", "gochujang chicken": "Meat & Fish",
+    "färska lasagneplattor": "Pantry", "lasagneplattor, färska": "Pantry", lasagne: "Pantry", "dried lasagna noodles": "Pantry", "gochujang paste": "Pantry", "mörkt öl": "Pantry", "öl till grytan": "Pantry", "öl (ljust)": "Pantry", "brown ale": "Pantry", "beer for the batter": "Pantry", "ale or stout": "Pantry", "ginger beer": "Pantry",
+    mjölk: "Dairy", vitlök: "Produce", ölkorv: "Meat & Fish",
+  };
+  for (const [name, aisle] of Object.entries(foods)) {
+    for (const sorted of [categorize(name), guessAisle(name)]) expect(sorted, name).toBe(aisle);
+    expect(toRows([{ name, category: aisle, quantity: 1, unit: null }])[0].aisle, name).toBe(aisle);
   }
 });
 
@@ -234,4 +248,27 @@ test("starters are sorted into the same aisles in both languages", () => {
       const [a, b] = [line, en.ingredients[i]].map((text) => guessAisle(parseLine(text).name));
       expect(b, `${id}: ${line} / ${en.ingredients[i]}`).toBe(a);
     });
+});
+
+test("search takes the way people write: filler words, no accents, a slip of the finger", () => {
+  const dishes: [string, string[]][] = [
+    ["Spaghetti carbonara", ["spaghetti", "bacon", "ägg"]],
+    ["Köttfärssås", ["nötfärs", "gul lök", "krossade tomater"]],
+    ["Citronkyckling i ugn", ["kycklinglårfilé", "citron"]],
+    ["Curry", ["chickpeas", "coconut milk", "olivolja"]],
+    ["Pannkakor med sylt", ["mjölk", "ägg", "lingonsylt"]],
+    ["Ale pie", ["öl", "beef"]],
+    ["Mjölkgröt", ["risgryn"]],
+  ];
+  const recipes = dishes.map(([title], i) => ({ id: i + 1, title, servings: 4 }) as Recipe);
+  const details = Object.fromEntries(dishes.map(([title, names], i) => [i + 1, { id: i + 1, title, servings: 4, ingredients: names.map((name) => ({ name })) } as RecipeWithIngredients]));
+  const found = (query: string) => findRecipes(query, recipes, details).map(({ recipe }) => recipe.title);
+  const wanted: Record<string, string[]> = {
+    "något med kyckling": ["Citronkyckling i ugn"], "something with chicken": ["Citronkyckling i ugn"], kyckling: ["Citronkyckling i ugn"], chicken: ["Citronkyckling i ugn"],
+    kottfarssas: ["Köttfärssås"], carbonra: ["Spaghetti carbonara"], carbonnara: ["Spaghetti carbonara"], crabonara: ["Spaghetti carbonara"], kykcling: ["Citronkyckling i ugn"],
+    "ugn kyckling": ["Citronkyckling i ugn"], "pannkakor med sylt": ["Pannkakor med sylt"], lok: ["Köttfärssås"], öl: ["Ale pie"], chickpeas: ["Curry"],
+    xyzzy: [], med: ["Pannkakor med sylt"],
+  };
+  for (const [query, titles] of Object.entries(wanted)) expect(found(query), query).toEqual(titles);
+  expect(found("ägg, bacon")).toEqual(["Spaghetti carbonara", "Pannkakor med sylt"]);
 });

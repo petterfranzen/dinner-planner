@@ -38,7 +38,9 @@ English; see [Swedish and English](#swedish-and-english).
 2. **The week** — tonight's dinner first, then the rest of the week: a recipe
    (with servings for that day), leftovers, a meal out or a note. Dinners move
    and swap by dragging or from the day's own menu. "Give me ideas" fills free
-   days from your own recipes. With social login on, each user's plan
+   days from your own recipes. When the last leftovers of a dinner are gone and
+   it is still planned for twice as many, the app offers to halve it, never by
+   itself: a number set by hand looks the same. With social login on, each user's plan
    is their own — see [Per-user data](#per-user-data).
 3. **Shopping list** — aggregates every ingredient from the week's planned
    recipes into one list, grouped into rough categories (Produce, Dairy,
@@ -388,7 +390,8 @@ camera until it has one. (`DELETE` on the same address is still there.)
 - **The painted picture:** a third WebP file, 560 pixels (45 to 76 kB for real recipe cards), made
   from the photo by the same kind of process after the upload is answered (table `dish`). It has
   the same access checks, counts in the same caps and goes with the photo. Until it
-  is made, or if it can't be, the app shows the photo itself. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
+  is made, or if it can't be, the app shows the photo itself. When the look changes (`DISH_STYLE`), the
+  server paints them all again in the background, one at a time, and shows the old one until then. `PUT /api/recipes/:id/photo/crop` says which circle of the photo
   it shows.
 - **Whose it is:** a picture that isn't the household's own, as with our starter recipes, is sent with
   `?site=` (who made it and its licence) and `?url=` (its page), which are shown with it. Another
@@ -396,7 +399,8 @@ camera until it has one. (`DELETE` on the same address is still there.)
 - **The starter recipes' photos** are files in `frontend/src/starters/photos`, a photo and a painted
   version of each. `photos.json` next to them says who took it, the licence (CC0, public domain,
   CC BY or CC BY-SA only) and its page, and the app lists them all at `/photos`. To add or change
-  one, write its entry there and run `backend/scripts/starter-photos.mjs`.
+  one, write its entry there and run `backend/scripts/starter-photos.mjs`; without a folder it paints
+  the ones there again.
 - **Where:** in the database (`photo`, and `recipe_photo` for which recipe has which). The
   same picture on several recipes is stored once, and goes with the last of them.
 - **Who sees it:** only the household; anyone else gets a `404`. The address changes with the

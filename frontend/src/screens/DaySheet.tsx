@@ -39,6 +39,19 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
     );
   }
 
+  /** Its leftovers go with it, unless the same dish is cooked another day before them. */
+  function takeOff() {
+    onClose();
+    const cooked = (d: DayView) => d.dinner.kind === "recipe" && d.title === title;
+    const theirs = days.filter((d) => {
+      if (dinner.kind !== "recipe" || d.day <= view.day || d.dinner.kind !== "leftovers" || d.dinner.detail !== title) return false;
+      return !days.some((other) => other.day !== view.day && other.day < d.day && cooked(other));
+    });
+    if (theirs.length === 0) return void setDinner(week, view.day, null, t.day.freeAgain(day));
+    const off = [view, ...theirs];
+    void setDinners(week, off.map((d) => [d.day, null]), t.day.freeWithLeftovers(off.map((d) => dayName(d.iso))), "after the first");
+  }
+
   return (
     <Sheet label={`${cap(day)}: ${title}`} onClose={onClose}>
       <header className="sheet-hero" data-ground={view.ground}>
@@ -52,7 +65,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
 
       {dinner.kind === "recipe" && (
         <div className="sheet-row">
-          <Link className="btn" to={`/recipes/${dinner.id}`}>
+          <Link className="btn" to={`/recipes/${dinner.id}?for=${dinner.servings}`}>
             {t.day.openRecipe}
           </Link>
           <Stepper value={dinner.servings} onChange={serve} />
@@ -97,12 +110,7 @@ export function DaySheet({ week, view, days, onClose, onChange }: Props) {
           </li>
         )}
         <li>
-          <button
-            onClick={() => {
-              onClose();
-              void setDinner(week, view.day, null, t.day.freeAgain(day));
-            }}
-          >
+          <button onClick={takeOff}>
             <Icon name="trash" /> {t.day.takeOff}
           </button>
         </li>

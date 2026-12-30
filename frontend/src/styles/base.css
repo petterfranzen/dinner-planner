@@ -132,6 +132,7 @@ legend { padding: 0; }
   .sheet-head { padding: 4.6rem var(--edge) 1rem; }
   .sheet-hero .art, .picks .art { display: none; }
 }
+.losing ul { list-style: disc; padding-left: 1.2rem; margin-top: 0.25rem; font-weight: 600; }
 .sheet-row { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem var(--edge) 0.5rem; }
 .notice .sheet-row { padding: 0.5rem 0 0; }
 .sheet-foot { position: sticky; z-index: 3; bottom: 0; padding: 0.9rem var(--edge) calc(0.9rem + env(safe-area-inset-bottom)); background: var(--paper); margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom)); }
@@ -170,10 +171,14 @@ legend { padding: 0; }
 .ideas [data-skipped] h3 { text-decoration: line-through; color: var(--ink-2); }
 
 .toaster { position: fixed; z-index: 40; left: 0; right: 0; bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 0.75rem); display: grid; justify-items: center; pointer-events: none; padding: 0 1rem; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.5rem; max-width: 32rem; padding: 0.4rem 0.5rem 0.4rem 1.25rem; min-height: 3.25rem; border-radius: 1.7rem; background: #35141f; color: #fff8ec; animation: rise 0.25s var(--ease); }
+.toast { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; max-width: 32rem; padding: 0.4rem 0.5rem 0.4rem 1.25rem; min-height: 3.25rem; border-radius: 1.7rem; background: #35141f; color: #fff8ec; animation: rise 0.25s var(--ease); }
 [data-theme="dark"] .toast { background: #faeede; color: #35141f; }
-.toast button { min-height: 2.75rem; padding: 0 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
-.toast span { flex: 1; padding: 0.3rem 0.5rem 0.3rem 0; }
+.toast button { margin-left: auto; min-height: 2.75rem; padding: 0 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+/* Two things to choose from have a row of their own, below the text. */
+.toast:has(button + button) { justify-content: flex-end; }
+.toast:has(button + button) span { flex-basis: 100%; }
+.toast:has(button + button) button { margin-left: 0; }
+.toast span { flex: 1 1 13rem; min-width: 0; padding: 0.3rem 0.5rem 0.3rem 0; }
 /* In a sheet it takes its own room, so that the last choices can be scrolled clear of it. */
 .sheet .toaster { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
 .sheet:has(.toast) { padding-bottom: 0.75rem; }
