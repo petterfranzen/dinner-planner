@@ -353,3 +353,101 @@ test("a mark still on its way isn't taken back by the next look at the list", as
   await page.clock.runFor(21_000);
   await expect(mark).toBeChecked();
 });
+
+const spare = (page: Page, name: RegExp) => basket(page).getByRole("checkbox", { name });
+const LOOK = 21_000; // the open list looks for changes every 20 seconds
+
+test("what was bought for a dinner taken off the plan stays in the basket and says so", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Röda linser/ })).toContainText("Linssoppa");
+  await page.getByRole("checkbox", { name: /^Röda linser/ }).click();
+  await expect.poll(() => server.shop.about).toMatchObject({ "röda linser": { name: "röda linser", dishes: [{ id: 2, title: "Linssoppa" }] } });
+
+  const soup = server.week.find((e) => e.recipe_id === 2)!;
+  server.week = server.week.filter((e) => e !== soup);
+  await page.clock.runFor(LOOK);
+  await expect(spare(page, /^Röda linser/)).toContainText("Bought for Linssoppa, no longer planned");
+  await expect(spare(page, /^Röda linser/)).toContainText("3 dl");
+  await expect(page.getByText("Gul lök")).toHaveCount(0);
+  await page.getByRole("button", { name: "Check the kitchen" }).click();
+  await expect(page.getByText("Röda linser")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to the list" }).click();
+
+  // Next week has nothing of it.
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(page.getByText("Nothing to buy yet")).toBeVisible();
+  await expect(basket(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "This week" }).click();
+
+  // Put back for more people: an ordinary row, which knows what there is.
+  server.week.push(soup);
+  server.recipes[1].ingredients[0].quantity = 5;
+  await page.clock.runFor(LOOK);
+  await expect(page.locator(".aisles").getByRole("checkbox", { name: /^Röda linser/ })).toContainText("3 dl already in the basket");
+  await expect(page.getByText("no longer planned")).toHaveCount(0);
+});
+
+test("what another dinner needs too stays an ordinary row, until that one goes as well", async ({ page, server }) => {
+  server.recipes[2].ingredients.push({ id: 399, raw_text: "gul lök", quantity: 1, unit: null, name: "gul lök" });
+  server.week.push({ day_of_week: 5, meal_type: "dinner", recipe_id: 3, servings_override: null, note: null });
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Gul lök/ })).toContainText("Linssoppa, Pannkakor");
+  await page.getByRole("checkbox", { name: /^Gul lök/ }).click();
+  server.week = server.week.filter((e) => e.recipe_id !== 2);
+  await page.clock.runFor(LOOK);
+  await expect(spare(page, /^Gul lök/)).toBeChecked();
+  await expect(basket(page)).not.toContainText("no longer planned");
+  // The recipe is deleted, not only taken off: the title is still known.
+  server.week = server.week.filter((e) => e.recipe_id !== 3);
+  server.recipes = server.recipes.filter((r) => r.id !== 3);
+  await page.clock.runFor(LOOK);
+  await expect(spare(page, /^Gul lök/)).toContainText("Bought for Linssoppa and Pannkakor, no longer planned");
+});
+
+test("with every dinner gone there is nothing to buy, but the basket is still there", async ({ page, server }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Potatis/ })).toContainText("Ugnslax");
+  await page.getByRole("checkbox", { name: /^Potatis/ }).click();
+  await expect.poll(() => server.shop.ticks).toEqual(["potatis"]);
+  server.week = [];
+  await page.clock.runFor(LOOK);
+  await expect(page.getByText("Nothing to buy yet")).toBeVisible();
+  await expect(spare(page, /^Potatis/)).toContainText("Bought for Ugnslax, no longer planned");
+  await expect(page.getByText("All done")).toHaveCount(0);
+
+  // Taken out: it stays under the finger for a moment, can be pressed back, and is then gone.
+  await spare(page, /^Potatis/).click();
+  await expect(spare(page, /^Potatis/)).not.toBeChecked();
+  await spare(page, /^Potatis/).click();
+  await expect(spare(page, /^Potatis/)).toBeChecked();
+  await expect.poll(() => server.shop.about).toMatchObject({ potatis: { name: "potatis", dishes: [{ id: 1 }] } });
+  await page.clock.runFor(1600);
+  await spare(page, /^Potatis/).click();
+  await page.clock.runFor(1600);
+  await expect(basket(page)).toHaveCount(0);
+  expect(server.shop.ticks).toEqual([]);
+});
+
+test("ticked without a connection while someone else takes the dinner off: nothing is lost", async ({ page, server, context }) => {
+  await page.goto("/shopping");
+  await expect(page.getByRole("checkbox", { name: /^Vitlök/ })).toContainText("Linssoppa");
+  await context.setOffline(true);
+  await page.getByRole("checkbox", { name: /^Vitlök/ }).click();
+  server.week = server.week.filter((e) => e.recipe_id !== 2);
+  await context.setOffline(false);
+  await page.clock.runFor(LOOK);
+  await expect(spare(page, /^Vitlök/)).toContainText("Bought for Linssoppa, no longer planned");
+  await expect.poll(() => server.shop.ticks).toHaveLength(1);
+});
+
+test("a changed recipe, a tick from before, and what is marked as at home", async ({ page, server }) => {
+  const about = (name: string) => ({ name, dishes: [{ id: 2, title: "Linssoppa" }] });
+  server.shop.ticks = ["kokosmjölk", "gammal", "ingefära"];
+  server.shop.about = { kokosmjölk: about("kokosmjölk"), ingefära: about("ingefära") };
+  server.pantry.push("ingefära");
+  await page.addInitScript(() => localStorage.setItem("dinner:language", "sv"));
+  await page.goto("/shopping");
+  // The soup is still planned, so it would be wrong to say it isn't.
+  await expect(spare(page, /^Kokosmjölk/)).toContainText("Köpt, men behövs inte längre den här veckan");
+  await expect(basket(page).getByRole("checkbox")).toHaveCount(1);
+});
